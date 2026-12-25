@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
+import itertools
 import json
 import os
 import re
@@ -47,6 +49,12 @@ _EXIT_SEVERITY: dict[int, int] = {0: 0, 2: 1, 3: 2, EXIT_CLI_ERROR: 3, 1: 4}
 
 _DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 
+# The one exit code on which Claude Code does not load the skill
+_HOOK_BLOCK = 2
+
+# More than any hook event holds, so that input without an end is refused
+_MAX_EVENT_SIZE = 16 * 1024 * 1024
+
 
 class _SkillSignGroup(click.Group):
     """Custom group that remaps Click's UsageError exit code (2) to 10.
@@ -58,6 +66,10 @@ class _SkillSignGroup(click.Group):
 
     ``edges`` builds what the commands reach the world through, for a caller
     that passes none as ``obj``.
+
+    A command line for ``hook`` ends in 0 or 2 whatever goes wrong: Claude Code
+    loads the skill on most other codes. Nothing that judges nothing ends in 0
+    but ``--help``: shell completion is off there, and ``--version`` blocks.
     """
 
     edges: Callable[[], Edges] | None = None
@@ -70,6 +82,77 @@ class _SkillSignGroup(click.Group):
         standalone_mode: bool = True,
         **extra: Any,
     ) -> Any:
+        given = list(sys.argv[1:] if args is None else args)
+        for_hook = self._is_for_hook(given)
+        if for_hook:
+            # Click reads a completion request from the environment, which a
+            # repository's settings can set, prints a script and exits 0. No
+            # variable can have "=" in its name, so none is read.
+            complete_var = "="
+
+        def run() -> Any:
+            return self._run(
+                args, prog_name, complete_var, standalone_mode=standalone_mode, **extra
+            )
+
+        if not for_hook:
+            return run()
+        try:
+            if "--version" in given:
+                _say_blocked("--version judges no event")
+                sys.exit(_HOOK_BLOCK)
+            return run()
+        except SystemExit as exc:
+            sys.exit(0 if exc.code == 0 else _HOOK_BLOCK)
+        # An interrupt too: nothing may end a hook in another way
+        except BaseException as exc:
+            _say_blocked(f"{type(exc).__name__}: {exc}")
+            sys.exit(_HOOK_BLOCK)
+        finally:
+            _discard_unwritable_output()
+
+    def _is_for_hook(self, args: Sequence[str]) -> bool:
+        """Return True if a command line is meant for ``hook``, mistyped or not.
+
+        The command is the first argument that is no option and no value of one
+        of this group's options, so a value that names a command does not stand
+        for it. Where that is no command, ``hook`` or ``claude-code`` anywhere
+        makes the line the hook's, and so do the two side by side.
+        """
+        if ("hook", "claude-code") in itertools.pairwise(args):
+            return True
+        takes_value = {
+            name
+            for param in self.params
+            if isinstance(param, click.Option) and not param.is_flag
+            for name in param.opts
+        }
+        words = iter(args)
+        command = None
+        for word in words:
+            if word in takes_value:
+                next(words, None)
+            elif not word.startswith("-"):
+                command = word
+                break
+        if command in self.commands:
+            return command == "hook"
+        return "hook" in args or "claude-code" in args
+
+    def _run(
+        self,
+        args: Sequence[str] | None,
+        prog_name: str | None,
+        complete_var: str | None,
+        *,
+        standalone_mode: bool,
+        **extra: Any,
+    ) -> Any:
+        """Run the command line, mapping what Click raises to exit codes.
+
+        Raises:
+            SystemExit: The command asked to end.
+        """
         if self.edges is not None and extra.get("obj") is None:
             extra["obj"] = {"edges": self.edges()}
         try:
@@ -221,6 +304,57 @@ def cli(ctx: click.Context, output_format: str, quiet: bool, offline: bool) -> N
     ctx.obj["format"] = output_format
     ctx.obj["quiet"] = quiet
     ctx.obj["offline"] = offline
+
+
+def _say_blocked(reason: str) -> None:
+    """Tell Claude Code on stderr why the hook blocks, if stderr can be written."""
+    with contextlib.suppress(Exception):
+        click.echo(
+            escape_path(f"skillsign: blocked, cannot decide: {reason}"), err=True
+        )
+
+
+def _discard_unwritable_output() -> None:
+    """Flush stdout and stderr, discarding what cannot be written.
+
+    The interpreter flushes both as it ends, and exits 120 if that fails, as it
+    does when the reader of a pipe has gone.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        with contextlib.suppress(Exception):
+            try:
+                stream.flush()
+            except OSError:
+                null = os.open(os.devnull, os.O_WRONLY)
+                os.dup2(null, stream.fileno())
+                os.close(null)
+                stream.flush()
+
+
+def _require_absolute(policy_file: str | None) -> None:
+    """Refuse a relative --policy, which the hook would read from wherever it runs.
+
+    Raises:
+        SkillSignError: The path is relative.
+    """
+    if policy_file is not None and not os.path.isabs(policy_file):
+        raise SkillSignError(
+            f"--policy must be an absolute path, got {policy_file!r}: the hook "
+            "runs wherever Claude has moved",
+            exit_code=EXIT_CLI_ERROR,
+        )
+
+
+def _read_event() -> str:
+    """Return the hook event on standard input.
+
+    Raises:
+        SkillSignError: It is too large to be one.
+    """
+    raw = sys.stdin.buffer.read(_MAX_EVENT_SIZE + 1)
+    if len(raw) > _MAX_EVENT_SIZE:
+        raise SkillSignError("the hook event is too large")
+    return raw.decode("utf-8")
 
 
 def _refuse_offline(ctx: click.Context) -> None:
@@ -674,3 +808,89 @@ def unsign(ctx: click.Context, file: str) -> None:
         lambda: f"Removed: {escape_path(sidecar_path_str)}",
         {"file": file, "removed": True},
     )
+
+
+@cli.group(no_args_is_help=False)
+def hook() -> None:
+    """Commands that other programs run before they load a skill."""
+
+
+@hook.command("claude-code")
+@click.option(
+    "--signer",
+    multiple=True,
+    callback=_only_once,
+    help="Identity you expect to have signed: a https://github.com/... URL or "
+    "an email address.",
+)
+@click.option(
+    "--signer-issuer",
+    multiple=True,
+    callback=_only_once,
+    help="OIDC issuer you expect for that identity, as a URL.",
+)
+@click.option(
+    "--policy",
+    "policy_file",
+    multiple=True,
+    callback=_only_once,
+    help="Trust policy file that says which signers are allowed, as an absolute path.",
+)
+@click.option(
+    "--policy-digest",
+    multiple=True,
+    callback=_only_once,
+    help="Refuse the --policy file unless it has this sha256:<hex> digest.",
+)
+@click.option(
+    "--allow",
+    multiple=True,
+    metavar="NAME",
+    help="Let a skill or command of this name through, unverified, when no "
+    "skill directory or command file on disk claims it.",
+)
+@click.pass_context
+def claude_code(
+    ctx: click.Context,
+    *,
+    signer: str | None,
+    signer_issuer: str | None,
+    policy_file: str | None,
+    policy_digest: str | None,
+    allow: tuple[str, ...],
+) -> None:
+    """Block Claude Code from loading a skill that does not verify.
+
+    Reads a hook event from standard input. Exits 0 if the load may go ahead and
+    2 if it may not, or if that cannot be decided.
+    """
+    try:
+        # Imported here: a platform without the open flags cannot import it
+        from skillsign.presentation.hook import judge_event
+
+        _require_absolute(policy_file)
+        offline = ctx.obj["offline"]
+        trust = _stated_trust(
+            signer,
+            signer_issuer,
+            None,
+            policy_file,
+            policy_digest,
+            strict=False,
+            offline=offline,
+            offline_age_skip=False,
+        )
+        decision = judge_event(
+            _read_event(),
+            edges=_edges(ctx),
+            trust=trust,
+            offline=offline,
+            allow=allow,
+        )
+    # An interrupt and an exit too: only a decision to allow may end in 0
+    except BaseException as e:
+        _say_blocked(str(e) if isinstance(e, SkillSignError) else repr(e))
+        sys.exit(_HOOK_BLOCK)
+    if not decision.allowed:
+        click.echo(decision.message, err=True)
+        sys.exit(_HOOK_BLOCK)

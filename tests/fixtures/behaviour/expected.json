@@ -37,17 +37,17 @@
   "json": {
    "exit": 0,
    "stderr": "",
-   "stdout": "Usage: skillsign [OPTIONS] COMMAND [ARGS]...\n\n  Cryptographic signing and verification for Claude Code SKILL.md files.\n\nOptions:\n  --version             Show the version and exit.\n  --format [text|json]  Output format (text or json).\n  --quiet               Suppress all stdout output.\n  --offline             Verify without any network request.\n  --help                Show this message and exit.\n\nCommands:\n  auth     Authentication commands.\n  inspect  Show signature metadata without verifying.\n  sign     Sign a SKILL.md file, writing a detached sidecar.\n  unsign   Delete the sidecar file for a given SKILL.md.\n  verify   Verify one or more SKILL.md files against their sidecars.\n"
+   "stdout": "Usage: skillsign [OPTIONS] COMMAND [ARGS]...\n\n  Cryptographic signing and verification for Claude Code SKILL.md files.\n\nOptions:\n  --version             Show the version and exit.\n  --format [text|json]  Output format (text or json).\n  --quiet               Suppress all stdout output.\n  --offline             Verify without any network request.\n  --help                Show this message and exit.\n\nCommands:\n  auth     Authentication commands.\n  hook     Commands that other programs run before they load a skill.\n  inspect  Show signature metadata without verifying.\n  sign     Sign a SKILL.md file, writing a detached sidecar.\n  unsign   Delete the sidecar file for a given SKILL.md.\n  verify   Verify one or more SKILL.md files against their sidecars.\n"
   },
   "quiet": {
    "exit": 0,
    "stderr": "",
-   "stdout": "Usage: skillsign [OPTIONS] COMMAND [ARGS]...\n\n  Cryptographic signing and verification for Claude Code SKILL.md files.\n\nOptions:\n  --version             Show the version and exit.\n  --format [text|json]  Output format (text or json).\n  --quiet               Suppress all stdout output.\n  --offline             Verify without any network request.\n  --help                Show this message and exit.\n\nCommands:\n  auth     Authentication commands.\n  inspect  Show signature metadata without verifying.\n  sign     Sign a SKILL.md file, writing a detached sidecar.\n  unsign   Delete the sidecar file for a given SKILL.md.\n  verify   Verify one or more SKILL.md files against their sidecars.\n"
+   "stdout": "Usage: skillsign [OPTIONS] COMMAND [ARGS]...\n\n  Cryptographic signing and verification for Claude Code SKILL.md files.\n\nOptions:\n  --version             Show the version and exit.\n  --format [text|json]  Output format (text or json).\n  --quiet               Suppress all stdout output.\n  --offline             Verify without any network request.\n  --help                Show this message and exit.\n\nCommands:\n  auth     Authentication commands.\n  hook     Commands that other programs run before they load a skill.\n  inspect  Show signature metadata without verifying.\n  sign     Sign a SKILL.md file, writing a detached sidecar.\n  unsign   Delete the sidecar file for a given SKILL.md.\n  verify   Verify one or more SKILL.md files against their sidecars.\n"
   },
   "text": {
    "exit": 0,
    "stderr": "",
-   "stdout": "Usage: skillsign [OPTIONS] COMMAND [ARGS]...\n\n  Cryptographic signing and verification for Claude Code SKILL.md files.\n\nOptions:\n  --version             Show the version and exit.\n  --format [text|json]  Output format (text or json).\n  --quiet               Suppress all stdout output.\n  --offline             Verify without any network request.\n  --help                Show this message and exit.\n\nCommands:\n  auth     Authentication commands.\n  inspect  Show signature metadata without verifying.\n  sign     Sign a SKILL.md file, writing a detached sidecar.\n  unsign   Delete the sidecar file for a given SKILL.md.\n  verify   Verify one or more SKILL.md files against their sidecars.\n"
+   "stdout": "Usage: skillsign [OPTIONS] COMMAND [ARGS]...\n\n  Cryptographic signing and verification for Claude Code SKILL.md files.\n\nOptions:\n  --version             Show the version and exit.\n  --format [text|json]  Output format (text or json).\n  --quiet               Suppress all stdout output.\n  --offline             Verify without any network request.\n  --help                Show this message and exit.\n\nCommands:\n  auth     Authentication commands.\n  hook     Commands that other programs run before they load a skill.\n  inspect  Show signature metadata without verifying.\n  sign     Sign a SKILL.md file, writing a detached sidecar.\n  unsign   Delete the sidecar file for a given SKILL.md.\n  verify   Verify one or more SKILL.md files against their sidecars.\n"
   }
  },
  "help-auth": {
@@ -99,6 +99,40 @@
    "exit": 0,
    "stderr": "",
    "stdout": "Usage: skillsign auth status [OPTIONS]\n\n  Show current authentication state.\n\nOptions:\n  --help  Show this message and exit.\n"
+  }
+ },
+ "help-hook": {
+  "json": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "Usage: skillsign hook [OPTIONS] COMMAND [ARGS]...\n\n  Commands that other programs run before they load a skill.\n\nOptions:\n  --help  Show this message and exit.\n\nCommands:\n  claude-code  Block Claude Code from loading a skill that does not verify.\n"
+  },
+  "quiet": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "Usage: skillsign hook [OPTIONS] COMMAND [ARGS]...\n\n  Commands that other programs run before they load a skill.\n\nOptions:\n  --help  Show this message and exit.\n\nCommands:\n  claude-code  Block Claude Code from loading a skill that does not verify.\n"
+  },
+  "text": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "Usage: skillsign hook [OPTIONS] COMMAND [ARGS]...\n\n  Commands that other programs run before they load a skill.\n\nOptions:\n  --help  Show this message and exit.\n\nCommands:\n  claude-code  Block Claude Code from loading a skill that does not verify.\n"
+  }
+ },
+ "help-hook-claude-code": {
+  "json": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "Usage: skillsign hook claude-code [OPTIONS]\n\n  Block Claude Code from loading a skill that does not verify.\n\n  Reads a hook event from standard input. Exits 0 if the load may go ahead and 2\n  if it may not, or if that cannot be decided.\n\nOptions:\n  --signer TEXT         Identity you expect to have signed: a\n                        https://github.com/... URL or an email address.\n  --signer-issuer TEXT  OIDC issuer you expect for that identity, as a URL.\n  --policy TEXT         Trust policy file that says which signers are allowed,\n                        as an absolute path.\n  --policy-digest TEXT  Refuse the --policy file unless it has this sha256:<hex>\n                        digest.\n  --allow NAME          Let a skill or command of this name through, unverified,\n                        when no skill directory or command file on disk claims\n                        it.\n  --help                Show this message and exit.\n"
+  },
+  "quiet": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "Usage: skillsign hook claude-code [OPTIONS]\n\n  Block Claude Code from loading a skill that does not verify.\n\n  Reads a hook event from standard input. Exits 0 if the load may go ahead and 2\n  if it may not, or if that cannot be decided.\n\nOptions:\n  --signer TEXT         Identity you expect to have signed: a\n                        https://github.com/... URL or an email address.\n  --signer-issuer TEXT  OIDC issuer you expect for that identity, as a URL.\n  --policy TEXT         Trust policy file that says which signers are allowed,\n                        as an absolute path.\n  --policy-digest TEXT  Refuse the --policy file unless it has this sha256:<hex>\n                        digest.\n  --allow NAME          Let a skill or command of this name through, unverified,\n                        when no skill directory or command file on disk claims\n                        it.\n  --help                Show this message and exit.\n"
+  },
+  "text": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "Usage: skillsign hook claude-code [OPTIONS]\n\n  Block Claude Code from loading a skill that does not verify.\n\n  Reads a hook event from standard input. Exits 0 if the load may go ahead and 2\n  if it may not, or if that cannot be decided.\n\nOptions:\n  --signer TEXT         Identity you expect to have signed: a\n                        https://github.com/... URL or an email address.\n  --signer-issuer TEXT  OIDC issuer you expect for that identity, as a URL.\n  --policy TEXT         Trust policy file that says which signers are allowed,\n                        as an absolute path.\n  --policy-digest TEXT  Refuse the --policy file unless it has this sha256:<hex>\n                        digest.\n  --allow NAME          Let a skill or command of this name through, unverified,\n                        when no skill directory or command file on disk claims\n                        it.\n  --help                Show this message and exit.\n"
   }
  },
  "help-inspect": {
@@ -457,7 +491,7 @@
   },
   "text": {
    "exit": 10,
-   "stderr": "Usage: skillsign [OPTIONS] COMMAND [ARGS]...\n\n  Cryptographic signing and verification for Claude Code SKILL.md files.\n\nOptions:\n  --version             Show the version and exit.\n  --format [text|json]  Output format (text or json).\n  --quiet               Suppress all stdout output.\n  --offline             Verify without any network request.\n  --help                Show this message and exit.\n\nCommands:\n  auth     Authentication commands.\n  inspect  Show signature metadata without verifying.\n  sign     Sign a SKILL.md file, writing a detached sidecar.\n  unsign   Delete the sidecar file for a given SKILL.md.\n  verify   Verify one or more SKILL.md files against their sidecars.\n",
+   "stderr": "Usage: skillsign [OPTIONS] COMMAND [ARGS]...\n\n  Cryptographic signing and verification for Claude Code SKILL.md files.\n\nOptions:\n  --version             Show the version and exit.\n  --format [text|json]  Output format (text or json).\n  --quiet               Suppress all stdout output.\n  --offline             Verify without any network request.\n  --help                Show this message and exit.\n\nCommands:\n  auth     Authentication commands.\n  hook     Commands that other programs run before they load a skill.\n  inspect  Show signature metadata without verifying.\n  sign     Sign a SKILL.md file, writing a detached sidecar.\n  unsign   Delete the sidecar file for a given SKILL.md.\n  verify   Verify one or more SKILL.md files against their sidecars.\n",
    "stdout": ""
   }
  },
