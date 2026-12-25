@@ -19,10 +19,10 @@ from cryptography.hazmat.primitives.asymmetric.utils import Prehashed
 from cryptography.hazmat.primitives.hashes import SHA256
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
-from skillsign.canonical import canonicalize
 from skillsign.cli import cli
-from skillsign.digest import compute_digest
+from skillsign.digest import compute_skill_digest
 from skillsign.sidecar import read_sidecar
+from skillsign.skill_tree import read_skill_tree
 from tests.conftest import (
     ISSUER,
     TEST_CA_CERT,
@@ -152,9 +152,8 @@ def _patch_sigstore(skill_file: Path, *, san_email: str | None = None):
     )
 
     # Compute the real digest so the signature is valid
-    raw = skill_file.read_bytes()
-    canonical_bytes = canonicalize(raw)
-    digest_bytes = compute_digest(canonical_bytes, _SKILL_ID, _SKILL_VERSION)
+    entries = read_skill_tree(skill_file).entries
+    digest_bytes = compute_skill_digest(entries, _SKILL_ID, _SKILL_VERSION)
 
     mock_bundle = _make_mock_bundle(cert, key, digest_bytes)
 
@@ -197,7 +196,7 @@ def test_sign_cli_produces_parseable_sidecar(tmp_path: Path) -> None:
 
     # Read back with sidecar reader — must not raise
     sidecar = read_sidecar(sidecar_path)
-    assert sidecar["version"] == 1
+    assert sidecar["version"] == 2
     assert sidecar["skill_id"] == _SKILL_ID
     assert sidecar["skill_version"] == _SKILL_VERSION
     assert sidecar["signer"] == _SIGNER_URL

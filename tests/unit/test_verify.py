@@ -5,7 +5,6 @@ from typing import Any
 
 import pytest
 
-from skillsign.canonical import canonicalize
 from skillsign.errors import SkillSignError
 from skillsign.verify import (
     ExpectedSigner,
@@ -22,6 +21,7 @@ from tests.conftest import (
     SIGNER_URL,
     SKILL_ID,
     FakeTrustedRoot,
+    file_entry,
     make_ca,
     make_signed_sidecar,
     make_test_cert,
@@ -40,9 +40,8 @@ def _verify(
     trusted_root: Any = _ROOT,
     expected: ExpectedSigner = _EXPECTED,
 ) -> tuple[VerificationResult, dict[str, Any]]:
-    return _verify_parsed_inputs(
-        canonicalize(content), sidecar, None, trusted_root, expected
-    )
+    found = (file_entry("SKILL.md", content),)
+    return _verify_parsed_inputs(found, sidecar, None, trusted_root, expected)
 
 
 # ---------------------------------------------------------------------------

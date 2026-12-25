@@ -11,7 +11,7 @@ from click.testing import CliRunner
 
 from skillsign.cli import cli
 from tests.conftest import ISSUER, SIGNER_EMAIL, SIGNER_URL, FakeTrustedRoot
-from tests.integration.conftest import setup_files
+from tests.integration.conftest import make_skill, setup_files, sign_to_disk
 
 _EXPECT = ["--signer", SIGNER_URL, "--signer-issuer", ISSUER]
 
@@ -488,7 +488,8 @@ def test_verify_unmatched_argument_exits_10_beside_a_match(
 def test_verify_directory_reports_an_unsigned_nested_skill(
     runner: CliRunner, tmp_path: Path, trust_root: None
 ) -> None:
-    setup_files(tmp_path)
+    (tmp_path / "signed").mkdir()
+    setup_files(tmp_path / "signed")
     nested = tmp_path / ".claude" / "skills" / "x"
     nested.mkdir(parents=True)
     (nested / "SKILL.MD").write_text("# unsigned\n")
@@ -676,3 +677,114 @@ def test_usage_error_escapes_newlines_in_a_file_name(runner: CliRunner) -> None:
 
     assert result.exit_code == 10
     assert "x\\nVERIFIED" in result.output
+
+
+# ---------------------------------------------------------------------------
+# Version 1 sidecars, sidecars that are not files, and files that cannot be read
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("command", [["verify", *_EXPECT], ["inspect"]])
+@pytest.mark.parametrize("with_log_index", [True, False])
+def test_version_1_sidecar_fails_and_says_to_sign_again(
+    runner: CliRunner, tmp_path: Path, command: list[str], with_log_index: bool
+) -> None:
+    skill_path, sidecar_path = setup_files(tmp_path)
+    text = sidecar_path.read_text().replace("version: 2", "version: 1")
+    if not with_log_index:
+        text = text.replace("rekor_log_index: 12345\n", "")
+    sidecar_path.write_text(text)
+
+    result = runner.invoke(cli, [*command, str(skill_path)])
+
+    assert result.exit_code == 1
+    assert "skillsign sign --force" in result.output
+
+
+@pytest.mark.parametrize("kind", ["link", "dangling", "fifo"])
+def test_inspect_of_a_sidecar_that_is_not_a_file_exits_1(
+    runner: CliRunner, tmp_path: Path, kind: str
+) -> None:
+    skill_file = make_skill(tmp_path)
+    sidecar_path = tmp_path / "SKILL.md.skillsign"
+    if kind == "fifo":
+        os.mkfifo(sidecar_path)
+    else:
+        sidecar_path.symlink_to("SKILL.md" if kind == "link" else "nothing")
+
+    result = runner.invoke(cli, ["inspect", str(skill_file)])
+
+    assert result.exit_code == 1
+    assert "not a regular file" in result.output
+
+
+def test_unsign_removes_a_dangling_link(runner: CliRunner, tmp_path: Path) -> None:
+    skill_file = make_skill(tmp_path)
+    sidecar_path = tmp_path / "SKILL.md.skillsign"
+    sidecar_path.symlink_to("nothing")
+
+    result = runner.invoke(cli, ["unsign", str(skill_file)])
+
+    assert result.exit_code == 0, result.output
+    assert not sidecar_path.is_symlink()
+
+
+def test_sign_force_writes_over_a_sidecar_spelled_another_way(
+    runner: CliRunner, tmp_path: Path, sigstore: object
+) -> None:
+    skill_file = make_skill(tmp_path)
+    (tmp_path / "skill.md.SKILLSIGN").write_text("old")
+
+    result = runner.invoke(cli, ["sign", "--force", str(skill_file)])
+
+    assert result.exit_code == 0, result.output
+    assert [p.name.casefold() for p in tmp_path.glob("*.*")].count(
+        "skill.md.skillsign"
+    ) == 1
+    verified = runner.invoke(cli, ["verify", *_EXPECT, str(skill_file)])
+    assert verified.exit_code == 0, verified.output
+
+
+def _tampered_beside_unreadable(root: Path) -> tuple[Path, Path]:
+    """Create a tampered skill and a signed one with an unreadable file."""
+    tampered = make_skill(root / "a")
+    sign_to_disk(tampered)
+    tampered.write_text("changed")
+    unreadable = make_skill(root / "b")
+    sign_to_disk(unreadable)
+    (unreadable.parent / "scripts" / "run.sh").chmod(0)
+    return tampered, unreadable
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="permissions do not apply")
+@pytest.mark.parametrize("output_format", ["text", "json"])
+def test_unreadable_file_does_not_lose_the_other_results(
+    runner: CliRunner, tmp_path: Path, sigstore: object, output_format: str
+) -> None:
+    tampered, unreadable = _tampered_beside_unreadable(tmp_path)
+    args = ["--format", output_format, "verify", *_EXPECT]
+
+    both = runner.invoke(cli, [*args, str(unreadable), str(tampered)])
+    alone = runner.invoke(cli, [*args, str(unreadable)])
+
+    assert both.exit_code == 1, both.output
+    assert alone.exit_code == 10, alone.output
+    assert "cannot read" in both.stderr
+    if output_format == "json":
+        results = json.loads(both.stdout)
+        assert [item["result"] for item in results] == ["ERROR", "TAMPERED"]
+    else:
+        assert "TAMPERED" in both.stdout
+
+
+def test_unexpected_error_from_one_file_counts_as_exit_10(
+    runner: CliRunner, tmp_path: Path
+) -> None:
+    skill_path, _ = setup_files(tmp_path)
+
+    with patch("skillsign.verify.verify_skill", side_effect=RuntimeError("boom")):
+        result = runner.invoke(cli, ["verify", *_EXPECT, str(skill_path)])
+
+    assert result.exit_code == 10
+    assert "ERROR" in result.stderr
+    assert "boom" in result.stderr
