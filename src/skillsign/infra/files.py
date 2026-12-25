@@ -81,7 +81,13 @@ def _require_covered(errors: Sequence[OSError], covered: Sequence[PurePath]) -> 
     """
     directories = set(covered)
     for error in errors:
-        if directories.isdisjoint(PurePath(error.filename).parents):
+        path = PurePath(error.filename)
+        # ".." can leave a directory that the path is spelled under
+        if not any(
+            ".." not in path.relative_to(parent).parts
+            for parent in path.parents
+            if parent in directories
+        ):
             _refuse(error)
 
 

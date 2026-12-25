@@ -2,6 +2,8 @@
 
 import unicodedata
 
+from strictyaml.ruamel import Loader, ScalarToken, scan
+
 # Control, format, line and paragraph separators
 _HIDDEN_CATEGORIES = frozenset({"Cc", "Cf", "Zl", "Zp"})
 
@@ -26,3 +28,21 @@ def find_hidden_character(text: str) -> str | None:
                     name = "a carriage return without a line feed"
                 return f"line {number} holds U+{ord(character):04X} ({name})"
     return None
+
+
+def find_multiline_value(text: str) -> int | None:
+    """Return the line of a YAML key or value written over several lines, or None.
+
+    YAML joins such lines into one value, quoted or not, so a line that reads as
+    an entry of its own can be part of the value above it. ``text`` must already
+    have parsed. Lines are counted from 1.
+    """
+    return next(
+        (
+            token.start_mark.line + 1
+            for token in scan(text, Loader)
+            if isinstance(token, ScalarToken)
+            and token.start_mark.line != token.end_mark.line
+        ),
+        None,
+    )

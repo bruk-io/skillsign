@@ -148,6 +148,18 @@ def test_unlistable_directory_raises(tmp_path: Path) -> None:
         (tmp_path / "locked").chmod(0o755)
 
 
+def test_dotdot_does_not_hide_an_unlistable_directory_behind_a_signed_skill(
+    tmp_path: Path,
+) -> None:
+    _touch(tmp_path, "a/SKILL.md", "b/SKILL.md", "b/hidden/SKILL.md")
+    (tmp_path / "a" / "SKILL.md.skillsign").write_text("signed\n")
+    (tmp_path / "b" / "hidden").chmod(0)
+    try:
+        _assert_exit_10(tmp_path, "a", "a/../b")
+    finally:
+        (tmp_path / "b" / "hidden").chmod(0o755)
+
+
 def test_link_into_an_unreadable_directory_raises(tmp_path: Path) -> None:
     _touch(tmp_path, "skills/SKILL.md", "locked/inner/SKILL.md")
     (tmp_path / "skills" / "linked").symlink_to(tmp_path / "locked" / "inner")

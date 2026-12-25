@@ -327,7 +327,7 @@ skill_version: 1.2.0
 
 `skill_version` is an opaque string — any versioning convention is acceptable (see Section 6.5). Authors must update `skill_version` before each re-signing to distinguish releases.
 
-**YAML parsing restrictions**: The `skillsign.yaml` manifest MUST be parsed with the same YAML restrictions as the sidecar file (Section 6.1): no duplicate keys, no anchors/aliases, no tags, no multi-document streams, and a maximum file size of 64KB. Violations MUST cause signing to fail with exit code `10`. The manifest MUST also be rejected, before it is parsed, for any character that Section 10.1 refuses in a policy file.
+**YAML parsing restrictions**: The `skillsign.yaml` manifest MUST be parsed with the same YAML restrictions as the sidecar file (Section 6.1): no duplicate keys, no anchors/aliases, no tags, no multi-document streams, and a maximum file size of 64KB. Violations MUST cause signing to fail with exit code `10`. The manifest MUST also be rejected, before it is parsed, for any character that Section 10.1 refuses in a policy file. As in a policy file, every key and value is on one line: a manifest with a key or value that does not end on the line it starts on, block scalars (`|`, `>`) included, MUST be rejected with exit code `10`.
 
 `skillsign.yaml` is an ordinary file of the skill, so it is covered: changing it after signing makes verification fail. `skill_id` and `skill_version` are also signed as fields of their own (Section 5.2), and the sidecar is the record of what they were.
 
@@ -570,6 +570,8 @@ require_signer_id_match: true
 
 **YAML parsing restrictions**: The policy file MUST be parsed with the same YAML restrictions as the sidecar file (Section 6.1): no duplicate keys, no anchors/aliases, no tags, no multi-document streams, and a maximum file size of 64KB. A file that is not exactly in this format makes `verify` exit `10` before any file is checked, and so does a file that is missing or unreadable.
 
+**Every key and value is on one line.** YAML joins the lines of a quoted or plain value, so a line that reads as a rule, a `deny` rule among them, could be part of the value above it. A policy with a key or value that does not end on the line it starts on, block scalars (`|`, `>`) included, MUST be rejected with exit code `10`.
+
 **No hidden characters.** A YAML parser ends a line, and so a comment, at a bare carriage return, U+0085, U+2028 and U+2029, while git and many editors do not, so what reads as a comment could be a live rule. Before the YAML is parsed, the file MUST be rejected with exit code `10` if it holds any control, format, line separator or paragraph separator character (Unicode categories `Cc`, `Cf`, `Zl`, `Zp`). The exceptions are line feed, a carriage return directly before a line feed, tab, and one byte order mark at the start of the file. The message names the character and the line, counted by line feeds. This also refuses such a character inside a comment, including the zero width joiner of a joined emoji.
 
 **`version` is required** and is `1`. A policy file with an unknown or missing `version` MUST be rejected. A v0.2 CLI MUST NOT attempt to evaluate a policy with `version: 2` or higher.
@@ -790,6 +792,7 @@ v0.2 changes neither the version 2 signed bytes nor the version 2 sidecar format
 | Sidecar version 2 covers the whole skill directory, byte for byte. Version 1 is `MALFORMED_SIDECAR` and is not verified. | The author reviews every file of the skill and signs it again with `skillsign sign --force`. A consumer gets the new copy. |
 | Files are signed as raw bytes, `.git` included. Symbolic links and special files are refused, and there are size limits (Section 5.1). | Keep a skill in a subdirectory of its repository, set `* -text` in `.gitattributes`, and remove links. |
 | A policy file or `skillsign.yaml` that holds a hidden character, such as a bare carriage return or a zero width space, even in a comment, is refused with exit `10`. | Remove the character that the message names. |
+| A `skillsign.yaml` with a key or value written over several lines is refused with exit `10`. | Write each key and value on one line. |
 | Only a `SKILL.md` can be signed. | Remove other sidecars with `skillsign unsign`, and keep what must be covered inside a skill directory. |
 | `default: allow` is refused, an `allow` rule must say who signed, and a policy needs at least one rule. | Use `default: deny` with `allow` rules that pin `signer` with `issuer`, or `signer_org`. |
 | `signer_org` matches only GitHub Actions workflows, and `max_age_days` is refused in a `deny` rule. | Name a person by `signer` and `issuer`, and put age limits in `allow` rules. |
