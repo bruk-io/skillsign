@@ -472,7 +472,7 @@ A successful result shows the issuer beside the signer, in text output and as `i
 
 A path that cannot be followed, such as a link that leads nowhere, exits `10` and is never read as a pattern.
 
-An argument that matches no file, and a directory that cannot be listed or that holds no such file, make the command exit `10`, even when other arguments match. Text output ends with the number of files checked.
+An argument that matches no file, and a directory that cannot be listed or that holds no such file, make the command exit `10`, even when other arguments match. The exception is what cannot be searched inside the directory of a `SKILL.md` that has a sidecar and is being checked: a directory that cannot be listed, or a link that cannot be followed. Verifying that skill reads everything below it, so it fails on it, and the other files are still checked. Text output ends with the number of files checked.
 
 A file name can look like an option, and a wildcard expanded by the shell (or by the CLI's argument parser on Windows) can yield one. `sign`, `verify`, `inspect` and `unsign` therefore exit `10` when an argument before `--` starts with `-` and names an existing path, and `verify` exits `10` when `--signer`, `--signer-issuer`, `--signer-org`, `--policy` or `--policy-digest` is given more than once. The first `--` is the separator, so where a path called `--` exists, they also exit `10` unless a second `--` follows to name it: otherwise a wildcard such as `*` would drop it unchecked. Put `--` before file names that come from a wildcard or a list, or write them as `./NAME`. Beside a path called `--`, write `./NAME` or quote the pattern.
 
