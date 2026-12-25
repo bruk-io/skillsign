@@ -607,3 +607,23 @@ def test_an_error_from_the_trust_root_is_invalid_cert(
     assert judged.entry is None
     assert judged.outcome.result is VerificationResult.INVALID_CERT
     assert "the check broke" in str(judged.outcome.details.error)
+
+
+def test_an_error_while_building_the_chain_is_invalid_cert(tmp_path: Path) -> None:
+    # What is no certificate fails in pyOpenSSL with a TypeError, not with the
+    # error that a chain that does not verify raises
+    skill_path, _ = setup_files(tmp_path)
+    root = as_trust_root(make_trust_root())
+    assert root is not None
+
+    judged = judge(
+        read_skill_tree(skill_path),
+        read_skill_sidecar(find_sidecar(skill_path).path),
+        None,
+        dataclasses.replace(root, fulcio_certs=lambda _: [object()]),
+        Trust(_EXPECTED, None),
+    )
+
+    assert judged.entry is None
+    assert judged.outcome.result is VerificationResult.INVALID_CERT
+    assert "Certificate chain validation failed" in str(judged.outcome.details.error)

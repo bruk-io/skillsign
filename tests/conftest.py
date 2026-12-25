@@ -298,6 +298,9 @@ def write_sidecar_yaml(sidecar: dict, path: Path) -> None:
     ]
     for cert_line in sidecar["certificate"].splitlines():
         lines.append(f"  {cert_line}")
+    if chain := sidecar.get("certificate_chain"):
+        lines.append("certificate_chain: |")
+        lines.extend(f"  {line}" for line in chain.splitlines())
     lines.append(f"signature: {sidecar['signature']}")
     lines.append("files:")
     for entry in sidecar["files"]:
