@@ -351,3 +351,29 @@ def test_matched_directory_inside_a_matched_skill_may_hold_none(
     monkeypatch.chdir(tmp_path)
 
     assert "skills/a/SKILL.md" in expand_paths(["skills/**/*"])
+
+
+@pytest.mark.parametrize("skill", ["SKILL.md", "skill.md", "Skill.MD"])
+def test_directory_with_a_skill_md_is_one_skill(tmp_path: Path, skill: str) -> None:
+    _touch(
+        tmp_path,
+        skill,
+        "reference.md",
+        "docs/notes.md",
+        ".hidden/SKILL.md",
+        "docs/inner/SKILL.md",
+    )
+    assert _expand(tmp_path, ".") == sorted(
+        [".hidden/SKILL.md", "docs/inner/SKILL.md", skill]
+    )
+
+
+def test_skill_directory_matched_by_a_pattern_is_one_skill(tmp_path: Path) -> None:
+    _touch(tmp_path, "skills/a/SKILL.md", "skills/a/reference.md")
+    assert _expand(tmp_path, "skills/*") == ["skills/a/SKILL.md"]
+
+
+def test_skill_directory_still_follows_a_symlinked_directory(tmp_path: Path) -> None:
+    _touch(tmp_path, "skill/SKILL.md", "elsewhere/SKILL.md")
+    (tmp_path / "skill" / "linked").symlink_to(tmp_path / "elsewhere")
+    assert _expand(tmp_path, "skill") == ["skill/SKILL.md", "skill/linked/SKILL.md"]
