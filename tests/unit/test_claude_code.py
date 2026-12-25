@@ -185,6 +185,33 @@ def test_frontmatter_name_that_cannot_be_read(block: bytes) -> None:
     assert frontmatter_name(head) == FrontmatterName(readable=False)
 
 
+@pytest.mark.parametrize(
+    "head",
+    [
+        b"---\nname: plug-skill---\n---\n",
+        b"---\nname: plug-skill---\n",
+        b'---\nname: "plug---skill"\n---\n',
+        b"---\nname: a\n# ---\nname: b\n---\n",
+        b"---\ndescription: a --- b\nname: front-name\n---\n",
+        b"---\nname: front-name\n  ---\n---\n",
+        b"---\xef\xbb\xbf\nname: plug-skill\n---\n",
+        b"---\xc2\xa0\nname: plug-skill\n---\n",
+        b"--- x\nname: plug-skill\n---\n",
+        b"----\nname: plug-skill\n---\n",
+    ],
+)
+def test_frontmatter_that_claude_code_may_split_elsewhere_is_unreadable(
+    head: bytes,
+) -> None:
+    assert frontmatter_name(head) == FrontmatterName(readable=False)
+
+
+def test_ascii_whitespace_may_follow_the_opening_dashes() -> None:
+    head = b"--- \t\v\f\r\nname: front-name\n---\n"
+
+    assert frontmatter_name(head) == FrontmatterName("front-name")
+
+
 def test_frontmatter_that_does_not_end_is_unreadable() -> None:
     assert not frontmatter_name(b"---\nname: front-name\n").readable
 
