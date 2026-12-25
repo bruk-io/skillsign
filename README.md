@@ -163,7 +163,9 @@ For a user or managed install, name the interpreter and the script by absolute p
 - `HOME`, `XDG_DATA_HOME` and `XDG_CACHE_HOME` move the cached trust root. With `--offline` the cached copy is used unchecked, so a repository could supply its own certificate authority. Leave `--offline` out of the hook
 - `HOME` and `CLAUDE_CONFIG_DIR` change where your own skills are searched for
 
-Review the `env` block of a repository's settings before you start Claude Code in it.
+Another `PreToolUse` hook on `Skill` can also get round the check, including one from the repository's own settings. It can return `updatedInput`, which replaces the input of the call, so the skill that loads is not the one SkillSign judged. A security review reproduced this on Claude Code 2.1.358.
+
+Review the `env` and `hooks` blocks of a repository's settings before you start Claude Code in it.
 
 ### What it does not cover
 
@@ -179,6 +181,7 @@ The hook searches `.claude/skills`, `.claude/commands` and `.claude/workflows` i
 ### What it blocks that you might not expect
 
 - **Plugin and built-in skills**, and typed built-in commands such as `/init`, unless you add `--allow <name>`. An allowed name is **not verified**, and a skill from a place the hook does not search can use it. Claude may call a plugin skill as `plugin:skill` or `skill`, so allow the names you see blocked.
+- **A skill in a nested `.claude/skills`**, below the working directory and the project directory, even when signed: the hook does not search there. It loads only with `--allow <name>`, and is then **not verified**. That includes the `dir:name` form of a name. A name that holds `/`, such as `apps/web:deploy`, cannot be allowed at all: the hook blocks it before it looks at `--allow`.
 - **A single-file command** (`.claude/commands/<name>.md`), with or without `--allow`. A command file cannot be verified.
 - **Every skill and command, while there is a workflow script**: any `.js` file directly in a searched `workflows` directory, your configuration directory's included. A workflow's name is stated in its JavaScript, which the hook does not read, and Claude Code can load it in place of a signed skill of that name. Move the script out to use the hook.
 - **A skill called by a frontmatter `name` that differs from its directory**, even when signed, because Claude Code may then load a nested skill the hook never saw. Call it by its directory name.
