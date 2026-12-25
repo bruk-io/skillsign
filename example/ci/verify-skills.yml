@@ -43,7 +43,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: bruk-io/skillsign
-          ref: 05dab1fb82915aba8b313523ad2a117e9d996ac1
+          ref: b8b06635dfef8643b83ff791de30b5cc0c50bf69
           path: skillsign
           persist-credentials: false
 
