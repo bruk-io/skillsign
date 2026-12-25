@@ -479,10 +479,18 @@ def test_every_link_in_the_built_pages_leads_somewhere() -> None:
 def test_every_link_in_the_readme_leads_somewhere() -> None:
     readme = ROOT / "README.md"
     links = markdown_links(readme.read_text())
+    deployed = [link for link in links if link.startswith(BUILD_LINK)]
+    others = [link for link in links if link not in deployed]
 
-    # The published site is out of date, so the README does not send readers there
-    assert [link for link in links if link.startswith("https://skillsign.ai")] == []
-    assert broken_links(readme, links, build=BUILD) == []
+    assert deployed
+    assert broken_links(readme, others, build=BUILD) == []
+
+
+def test_every_link_in_the_readme_to_the_site_is_in_the_build() -> None:
+    require_build()
+    readme = ROOT / "README.md"
+
+    assert broken_links(readme, markdown_links(readme.read_text()), build=BUILD) == []
 
 
 @pytest.mark.parametrize(
