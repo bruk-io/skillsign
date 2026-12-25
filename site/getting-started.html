@@ -34,7 +34,7 @@
     <section class="page-header">
       <h1 class="heading-xl">Getting Started</h1>
       <p class="text-muted header-subtitle">
-        Install SkillSign, sign your first skill, and verify it — all in under a minute.
+        Install SkillSign, sign your first skill, and verify it.
       </p>
     </section>
 
@@ -287,11 +287,127 @@ Signer: you@example.com</bh-code-block>
           <bh-stack gap="sm">
             <h3 class="heading-sm">GitHub Actions example</h3>
             <p class="text-muted">
-              Copy the workflow in
-              <a href="https://github.com/bruk-io/skillsign/tree/main/example/ci">example/ci</a>.
+              Save the workflow below as <code class="code-inline">.github/workflows/verify-skills.yml</code>.
+              The policy file goes with it: copy
+              <a href="https://github.com/bruk-io/skillsign/blob/main/example/ci/.skillsign-policy.yaml">.skillsign-policy.yaml</a>
+              to the root of your repository, put your signer in it and update the digest in the workflow.
               Never run the verifier with <code class="code-inline">uv run</code> from inside the
               repository being checked: a file there can run in its place.
             </p>
+            <p class="text-muted">
+              The workflow pins a SkillSign commit from before policy rules had
+              <code class="code-inline">signer_repo</code> and <code class="code-inline">signer_ref</code>.
+              With either in your policy, the job fails with exit code 10. To use them, change
+              <code class="code-inline">ref:</code> to the full id of a later SkillSign commit that you have reviewed.
+            </p>
+            <bh-code-block language="yaml" header filename="verify-skills.yml"># Verify every SKILL.md in a repository on pull requests and pushes to main.
+#
+# Where the files go in your repository:
+#   verify-skills.yml        .github/workflows/verify-skills.yml
+#   .skillsign-policy.yaml   .skillsign-policy.yaml, at the root
+#
+# Edit the signer in the policy, then put the new digest after
+# --policy-digest below. Compute it with either of:
+#   sha256sum .skillsign-policy.yaml
+#   shasum -a 256 .skillsign-policy.yaml
+#
+# Review both files: a pull request that changes both of them changes whom you
+# trust, and the digest does not stop it.
+#
+# If the signer you name is a reusable workflow, anyone able to call it can
+# sign as it.
+#
+# Keep each skill in a directory below the repository root: a signature covers
+# every file in the skill's directory, .git included.
+#
+# Only the files that the checkout puts on the runner are verified. A submodule
+# is not checked out, so the job fails in a repository that has one.
+#
+# A pull request that adds or changes a skill fails until that skill is signed
+# again. The workflow signer in the shipped policy does not do that for a pull
+# request: it names sign.yml on main. To sign on your own machine instead:
+#
+#   1. In the policy, name each person who signs, by email address and the
+#      issuer of their sign-in. For a sign-in with GitHub:
+#        - allow:
+#            signer: you@example.com
+#            issuer: https://github.com/login/oauth
+#      "skillsign auth login" prints both values. The address is published in
+#      the sidecar and in the public transparency log.
+#   2. Beside SKILL.md, write skillsign.yaml with a skill_id of the form
+#      host/owner/name and a version:
+#        skill_id: github.com/my-org/my-skill
+#        skill_version: 1.0.0
+#      With an email signer the owner in skill_id is not checked against the
+#      signer. With a workflow signer it must be the workflow's owner.
+#   3. Get SkillSign at the commit below, outside your repository, and run it
+#      by path. "uv run" inside a repository can run a file of that repository.
+#        uv sync --frozen --no-dev --python 3.15 --project /path/to/skillsign
+#        /path/to/skillsign/.venv/bin/skillsign sign path/to/SKILL.md
+#      It opens a browser to sign in. Add --force to sign a skill again.
+#   4. Commit SKILL.md.skillsign with the files it lists, which are all those in
+#      the skill's directory. Check that there is nothing else there.
+
+name: Verify skills
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+
+    steps:
+      # Your repository and SkillSign sit side by side, so that the search below
+      # does not find SkillSign's own SKILL.md files.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: repo
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: bruk-io/skillsign
+          ref: b8b06635dfef8643b83ff791de30b5cc0c50bf69
+          path: skillsign
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.12"
+          require-checksums: "true"
+          enable-cache: false
+
+      # uv sync --frozen installs the dependencies locked at that commit, which
+      # uvx would ignore. It runs here, outside your repository, so that uv
+      # reads none of your files.
+      - name: Install SkillSign
+        run: uv sync --frozen --no-dev --python 3.15 --project skillsign
+
+      # A submodule is an empty directory here: its skills would be passed over.
+      - name: Refuse submodules
+        working-directory: repo
+        run: |
+          files="$(git ls-files -s)"
+          if grep '^160000 ' &lt;&lt;&lt; "$files"; then
+            echo 'Submodules are not checked out, so their skills cannot be verified.'
+            exit 1
+          fi
+
+      # The verifier is named by its path. "uv run skillsign" would run a file
+      # called skillsign in your repository instead.
+      - name: Verify skills
+        working-directory: repo
+        run: |
+          ../skillsign/.venv/bin/skillsign verify \
+            --policy .skillsign-policy.yaml \
+            --policy-digest sha256:ce52cc5d23f3fa6f2351b995bd94c932e43b3b96e1576d763a672ad391058dd8 \
+            '**/SKILL.md'</bh-code-block>
           </bh-stack>
         </bh-stack>
       </div>

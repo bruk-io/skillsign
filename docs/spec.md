@@ -624,15 +624,16 @@ No rule names a digest or a version (Section 11).
 
 ### 10.5 CI Integration
 
-```yaml
-# .github/workflows/verify-skills.yml
-- name: Verify skills
-  run: |
-    skillsign verify \
-      --policy .skillsign-policy.yaml \
-      --policy-digest sha256:<hex> \
-      '**/SKILL.md'
+A complete GitHub Actions workflow and its policy file are in [`example/ci`](https://github.com/bruk-io/skillsign/tree/main/example/ci). The workflow installs SkillSign outside the repository being checked, and runs this in that repository, naming the verifier by its path:
+
+```bash
+../skillsign/.venv/bin/skillsign verify \
+  --policy .skillsign-policy.yaml \
+  --policy-digest sha256:ce52cc5d23f3fa6f2351b995bd94c932e43b3b96e1576d763a672ad391058dd8 \
+  '**/SKILL.md'
 ```
+
+The workflow pins a SkillSign commit that predates `signer_repo` and `signer_ref`. A policy that names either makes its job fail with exit code `10`, until `ref:` names a later commit.
 
 Note: the CLI performs its own glob expansion and does not rely on shell globbing. The pattern is evaluated by the CLI using standard doublestar matching, consistent across shells and operating systems. Quote it to keep the shell from expanding it first. Leave `--quiet` off, so that a failure says why.
 

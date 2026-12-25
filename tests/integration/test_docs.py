@@ -243,6 +243,31 @@ def test_every_version_shown_is_the_package_version() -> None:
     assert set(samples + badges) == {VERSION}
 
 
+def test_the_ci_example_on_the_site_is_the_one_in_the_repository() -> None:
+    page = ROOT / "site" / "getting-started.html"
+    workflow = (ROOT / "example" / "ci" / "verify-skills.yml").read_text()
+
+    (shown,) = [b for b in code_blocks(page) if b.startswith("# Verify every")]
+
+    assert shown.rstrip() == workflow.rstrip()
+
+
+def test_the_specification_shows_the_command_of_the_ci_example() -> None:
+    workflow = (ROOT / "example" / "ci" / "verify-skills.yml").read_text()
+
+    def verifications(text: str) -> list[list[str]]:
+        return [args for args in commands_in(text) if args[:1] == ["verify"]]
+
+    (expected,) = verifications(workflow.split("run: |")[-1])
+    shown = [
+        args
+        for block in code_blocks(ROOT / "docs" / "spec.md")
+        for args in verifications(block)
+    ]
+
+    assert expected in shown
+
+
 def samples_of(command: str) -> list[tuple[list[str], str]]:
     """Return each block that shows a command with its output.
 

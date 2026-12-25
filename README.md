@@ -68,7 +68,7 @@ rules:
 
 An organisation is wider than a signer: any of its repositories and workflows counts, and so does anyone who can call a public reusable workflow of it that signs what it is given. Whoever can write your Sigstore cache can forge any signer offline. Read the specification's security considerations before relying on either.
 
-To verify every skill of a repository in GitHub Actions, copy the [CI example](https://github.com/bruk-io/skillsign/tree/main/example/ci): a workflow and a policy file.
+To verify every skill of a repository in GitHub Actions, copy the [CI example](https://github.com/bruk-io/skillsign/tree/main/example/ci): a workflow and a policy file. The workflow pins a SkillSign commit from before policy rules had `signer_repo` and `signer_ref`: with either in your policy, the job fails with exit code 10. To use them, change its `ref:` to the full id of a later SkillSign commit that you have reviewed.
 
 ## Claude Code Hook
 
