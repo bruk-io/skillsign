@@ -10,12 +10,12 @@ The model covers four levels:
 
 - **System Context** — Actors (skill author, skill consumer, CI pipeline), the SkillSign system, and external systems (Sigstore, GitHub OIDC, TUF)
 - **Containers** — CLI tool, skill files, TUF cache
-- **Components** — 9 components inside the CLI (canonical form processor, signing engine, verification engine, policy engine, sidecar manager, manifest reader, TUF client, Rekor client, auth handler)
-- **Dynamic Views** — 14 flows covering signing, verification, policy evaluation, and all error paths
+- **Components** — 11 components inside the CLI (auth handler, skill tree and digest, signing engine, Sigstore signer, verification engine, policy engine, sidecar manager, manifest reader, TUF client, Rekor client, Claude Code hook)
+- **Dynamic Views** — 14 flows covering signing, verification, policy evaluation and the error paths
 
 ## Verification Results
 
-All 8 verification result codes have dedicated dynamic views:
+The dynamic views show how each of the 8 verification results comes about:
 
 | Result | Exit Code | Meaning |
 |--------|-----------|---------|

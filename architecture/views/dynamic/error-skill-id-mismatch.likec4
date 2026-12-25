@@ -1,45 +1,39 @@
 views {
 
   dynamic view errorSkillIdMismatch {
-    title 'Flows / Skill Consumer / SKILL_ID_MISMATCH — Owner Path Inconsistency'
-    description 'The skill_id owner does not match the signer owner, indicating possible namespace squatting (Section 8.2 step 11, Section 8.3)'
+    title 'Flows / Skill Consumer / SKILL_ID_MISMATCH'
+    description 'The skill_id owner is not the signer owner (Sections 8.2 step 11 and 8.3)'
     variant sequence
 
     skillConsumer -> skillsign.cli.verificationEngine {
       title 'Runs: skillsign verify --signer you@example.com --signer-issuer https://github.com/login/oauth ./SKILL.md'
       navigateTo verificationFlow
-      notes '''
-        Sidecar parsing, canonical form, digest comparison, ECDSA signature,
-        cert chain, SAN match, EKU, and SET temporal binding all pass.
-        The signature is cryptographically valid.
-        Click to see full verification steps.
-      '''
     }
+
+    skillsign.cli.verificationEngine -> skillsign.cli.sidecarManager 'Reads and parses the sidecar'
+
+    skillsign.cli.sidecarManager -> skillsign.skillFiles 'Reads SKILL.md.skillsign'
+
+    skillsign.cli.verificationEngine -> skillsign.cli.skillTree 'Reads and hashes the files'
+
+    skillsign.cli.skillTree -> skillsign.skillFiles 'Reads the skill directory'
 
     skillsign.cli.verificationEngine -> skillsign.cli.verificationEngine {
-      title 'Owner-path consistency check fails'
+      title 'Compares the owners'
       notes '''
-        This check only applies to URI signers (CI path).
-        Email signers skip this check entirely — see verification flow step 11.
-
-        Comparison algorithm (Section 8.3):
-        1. From skill_id, extract {host}/{owner} (e.g., github.com/anthropic)
-        2. From signer URL, extract {host}/{first-path-segment}
-           (percent-decode path first to prevent %2F bypass)
-        3. Compare case-insensitively after lowercasing both owner segments
-
-        Example: skill_id "github.com/anthropic/linter" signed by
-        "https://github.com/random-user" — owners don't match.
-
-        Hard failure (exit 1) by default. Downgrade to warning via:
-        - CLI flag: --allow-id-mismatch
-        - Policy file: require_signer_id_match: false
-
-        Legitimate use case: third-party auditor signing another org's skill.
+        Only for a URL signer: the host and owner of skill_id against those of the
+        signer, ignoring case, after percent-decoding the signer path. A policy
+        with require_signer_id_match: false makes a mismatch a warning. An
+        --allow-id-mismatch flag is planned.
       '''
     }
 
-    skillsign.cli.verificationEngine -> skillConsumer 'SKILL_ID_MISMATCH — exit code 1'
+    skillsign.cli.verificationEngine -> skillConsumer {
+      title 'SKILL_ID_MISMATCH, exit code 1'
+      notes '''
+        A hard failure by default.
+      '''
+    }
   }
 
 }

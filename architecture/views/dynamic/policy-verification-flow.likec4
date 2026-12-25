@@ -2,65 +2,47 @@ views {
 
   dynamic view policyVerificationFlow {
     title 'Flows / Skill Consumer / Policy Verification'
-    description 'Verification with --strict mode and trust policy enforcement (Sections 8.2 + 10)'
+    description 'Verification with --strict and a trust policy (Sections 8.2 and 10)'
     variant sequence
 
     skillConsumer -> skillsign.cli.verificationEngine 'Runs: skillsign verify --policy .skillsign-policy.yaml --strict ./SKILL.md'
 
-    skillsign.cli.verificationEngine -> skillsign.cli.verificationEngine {
-      title 'Completes full cryptographic verification'
-      navigateTo verificationFlow
-      notes '''
-        Same verification as the base flow: sidecar parsing,
-        canonical form, digest comparison, ECDSA signature,
-        cert chain, SAN match, EKU, SET temporal binding,
-        and SKILL_ID_MISMATCH owner-path check.
-        Click to see full verification steps.
-      '''
-    }
-
-    skillsign.cli.verificationEngine -> skillsign.cli.rekorClient 'Delegates live Rekor query for strict mode verification'
-
-    skillsign.cli.rekorClient -> rekor {
-      title 'Queries log entry by rekor_log_id, confirms digest match and timestamp validity via HTTPS/JSON'
-      notes '''
-        In strict mode, rekorClient queries Rekor live to confirm the log entry
-        exists as a hashedrekord/v0.0.1, the entry digest matches, and the
-        rekor_timestamp falls within the certificate notBefore/notAfter window.
-        Provides a public audit trail guarantee beyond SET verification.
-        Note: --strict and --offline are mutually exclusive (exit code 10).
-      '''
-    }
-
-    skillsign.cli.verificationEngine -> skillsign.cli.policyEngine 'Passes verified signer identity, rekor_timestamp, and skill_id [Phase 2]'
+    skillsign.cli.verificationEngine -> skillsign.cli.policyEngine 'Reads the policy before any skill file'
 
     skillsign.cli.policyEngine -> skillsign.skillFiles {
-      title 'Reads .skillsign-policy.yaml trust policy'
+      title 'Reads the file that --policy names'
       notes '''
-        Callers may use --policy-digest <sha256:hex> to pin the policy file.
-        The CLI computes the policy file SHA-256 before parsing and rejects
-        mismatches, mitigating unsigned policy file tampering (Section 9.1, Section 11).
+        --policy-digest pins its SHA-256. Anything wrong with the file, or a
+        digest that differs, exits 10 before any skill is checked.
       '''
     }
 
-    skillsign.cli.policyEngine -> skillsign.cli.verificationEngine {
-      title 'Returns policy evaluation result'
+    skillsign.cli.verificationEngine -> skillsign.cli.verificationEngine {
+      title 'Runs the checks of the base flow'
+      navigateTo verificationFlow
+    }
+
+    skillsign.cli.verificationEngine -> skillsign.cli.rekorClient 'Fetches the log entry (step 10)'
+
+    skillsign.cli.rekorClient -> rekor {
+      title 'Gets the entry at the log index'
       notes '''
-        Policy evaluation (Section 10):
-        1. Validate policy: version must be 1, default is required, reject unknown fields
-        2. If SKILL_ID_MISMATCH flagged by verification engine and
-           require_signer_id_match is not false, fail with SKILL_ID_MISMATCH (exit 1)
-        3. Evaluate rules in declaration order (first-match-wins)
-        4. Each rule: signer and/or signer_org and/or max_age_days (AND semantics)
-        5. signer_org: extract first path segment, lowercase, compare
-           (matches GitHub Actions signers only, not individuals)
-        6. max_age_days: must be a positive integer (0 rejected at parse time, exit 10);
-           auto-enables strict mode, verifies rekor_timestamp
-        7. If no rule matches, apply default action (allow or deny)
+        Its body, log index, log ID and integrated time must equal those of
+        the sidecar. --strict cannot be used with --offline.
       '''
     }
 
-    skillsign.cli.verificationEngine -> skillConsumer 'Returns VERIFIED (0), POLICY_FAIL (3), or verification failure (1)'
+    skillsign.cli.verificationEngine -> skillsign.cli.policyEngine {
+      title 'Applies the rules (step 12)'
+      notes '''
+        Matched against the certificate identity and issuer, the signed
+        skill_id and the authenticated time. The first matching rule decides,
+        and no match is a deny. A rule with max_age_days confirms the entry
+        with Rekor as --strict does.
+      '''
+    }
+
+    skillsign.cli.verificationEngine -> skillConsumer 'VERIFIED (0), POLICY_FAIL (3) or a verification failure (1)'
   }
 
 }
