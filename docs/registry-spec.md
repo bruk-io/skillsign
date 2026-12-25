@@ -59,14 +59,37 @@ accounts. The registry accepts a claim only when:
   used before and has the audience of a claim for exactly that publisher list
   (Section 4.1);
 - `repository_owner` equals the owner of the namespace, ignoring case;
-- `repository` is the claim repository;
+- `repository` is the claim repository, and `repository_id` is the one recorded at
+  the namespace's first claim, where there has been one;
 - `ref` is that repository's default branch, and the event is `push` or
   `workflow_dispatch`, not one that code from a fork can start.
 
 Holding an email identity is not proof. An interactive sign-in certificate carries an
-email address, not a GitHub user name, so it cannot show who owns a path. Membership
-of an organisation is not proof either: only someone who can change the claim
-repository can claim the namespace. Owners should protect its default branch.
+email address, not a GitHub user name, so it cannot show who owns a path.
+
+The proof shows control of the claim repository, not ownership of the organisation,
+and no claim in the token says what role a person holds there. An ordinary member may
+be able to get that control:
+
+- **Where the claim repository does not exist**, whoever can put a repository of that
+  name in the organisation can make the first claim. By default GitHub lets every
+  member create a repository, and become its admin, or transfer one in. An admin of
+  any repository in the organisation can also rename it to that name, so restricting
+  repository creation is not enough on its own.
+- **Where it exists**, whoever can run a workflow on its default branch can claim.
+  That includes every member if the organisation's base permission is write and the
+  branch is not protected.
+
+Owners should therefore create the claim repository and make the first claim
+themselves, before anyone else does, even if they do not yet mean to publish. They
+should give write access to it only to people who may claim the namespace, protect its
+default branch, and have the claim workflow read the publisher list from a committed
+file, not from inputs that whoever starts it can set.
+
+The first claim fixes the claim repository by its numeric ID. A later claim from a
+repository with another ID, such as one created under the same name after the first
+was deleted, renamed or transferred away, is refused and changes nothing until a
+registry operator has reviewed it. This holds after the proof has expired.
 
 ### 3.3 What the registry records
 
@@ -74,6 +97,7 @@ repository can claim the namespace. Owners should protect its default branch.
 |---|---|
 | `namespace` | `github.com/{owner}` |
 | `owner_id` | The numeric `repository_owner_id` from the claim token |
+| `claim_repository_id` | The numeric `repository_id` from the first claim token |
 | `publishers` | The workflows allowed to release under the namespace (below) |
 | `verified_at` | When ownership was last proved |
 
@@ -255,6 +279,15 @@ also require a minimum `skillsign` version where it is installed.
 
 ## 6. What a registry does not solve
 
+- **A first claim by someone other than the owner.** Until the first claim, anyone
+  who can get control of the claim repository as Section 3.2 describes can register
+  the namespace, name their own publishers and release or withdraw under it. The
+  consumer's signer trust still limits which releases verify, but real releases can be
+  kept out or withdrawn. The claim repository ID does not help, because it is the one
+  the first claim set. An organisation owner, who has admin on every repository,
+  recovers by removing the others' access to the claim repository and claiming again
+  from it, or through a registry operator if it is gone. Withdrawals already made
+  stay.
 - **A compromised publisher.** Whoever can run a listed publisher workflow, or
   change what it runs, can release anything it is listed for, including an old build
   that was never released. A workflow commit pin does not cover what that commit
@@ -282,3 +315,6 @@ also require a minimum `skillsign` version where it is installed.
    proof for each request that its issuers can give.
 6. Should a consumer be able to stay on an older release? Records would need a
    signed history of the number, digest and sidecar hash of each release.
+7. Should a first claim need evidence that only an organisation owner can give? One
+   candidate is installing a registry GitHub App that asks for an organisation
+   permission, which a repository admin cannot install.
