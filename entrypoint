@@ -65,6 +65,8 @@ function cmd_check() {
     uv run mypy src/
     scripts/check-architecture
     uv run pytest tests/ --ignore=tests/e2e
+    # Import the e2e tests without running them: nothing here can sign.
+    env -u SKILLSIGN_E2E uv run pytest tests/e2e --collect-only -q
     make build
     smoke_built_wheel
     scripts/check-pins
