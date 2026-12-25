@@ -177,18 +177,20 @@ Opening browser for GitHub authentication...
             </div>
             <bh-stack gap="sm">
               <p class="text-muted">
-                Verify a skill file and its sidecar:
+                Verify a skill file and its sidecar, stating who you expect to have signed it.
+                Both <code class="code-inline">--signer</code> and
+                <code class="code-inline">--signer-issuer</code> are required:
               </p>
-              <bh-code-block language="bash">$ uv run skillsign verify ./SKILL.md
+              <bh-code-block language="bash">$ uv run skillsign verify \
+    --signer you@example.com \
+    --signer-issuer https://github.com/login/oauth \
+    ./SKILL.md
 
-✓ Sidecar parsed (version: 1)
-✓ Digest verified (sha256:e3b0c4...)
-✓ Signature valid (ECDSA P-256)
-✓ Certificate chain verified
-✓ Identity: https://github.com/your-username
-✓ Rekor entry confirmed
-
-VERIFIED — signed by github.com/your-username</bh-code-block>
+./SKILL.md: VERIFIED
+  Signer: you@example.com
+  Issuer: https://github.com/login/oauth
+  Skill:  github.com/your-username/your-skill v1.0.0
+1 file checked</bh-code-block>
             </bh-stack>
           </div>
 
@@ -202,23 +204,10 @@ VERIFIED — signed by github.com/your-username</bh-code-block>
                 For higher assurance, use <code class="code-inline">--strict</code> to require
                 live Rekor confirmation:
               </p>
-              <bh-code-block language="bash">$ uv run skillsign verify --strict ./SKILL.md</bh-code-block>
-            </bh-stack>
-          </div>
-
-          <div class="tutorial-step">
-            <div class="tutorial-step-header">
-              <span class="step-badge">3</span>
-              <h3 class="heading-sm">With trust policy (optional)</h3>
-            </div>
-            <bh-stack gap="sm">
-              <p class="text-muted">
-                Enforce organizational trust rules:
-              </p>
-              <bh-code-block language="bash">$ uv run skillsign verify --policy .skillsign-policy.yaml ./SKILL.md</bh-code-block>
-              <p class="text-muted">
-                Policy files can restrict which signers, organizations, and signature ages are acceptable.
-              </p>
+              <bh-code-block language="bash">$ uv run skillsign verify --strict \
+    --signer you@example.com \
+    --signer-issuer https://github.com/login/oauth \
+    ./SKILL.md</bh-code-block>
             </bh-stack>
           </div>
         </div>
@@ -281,8 +270,9 @@ VERIFIED — signed by github.com/your-username</bh-code-block>
   run: |
     pip install uv
     uv run skillsign verify \
-      --policy .skillsign-policy.yaml \
-        ./skills/**/*.md</bh-code-block>
+      --signer https://github.com/my-org/my-repo/.github/workflows/sign.yml@refs/heads/main \
+      --signer-issuer https://token.actions.githubusercontent.com \
+      './skills/**/*.md'</bh-code-block>
           </bh-stack>
         </bh-stack>
       </div>
