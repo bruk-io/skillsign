@@ -67,7 +67,8 @@ class _SkillSignGroup(click.Group):
     that passes none as ``obj``.
 
     A command line for ``hook`` ends in 0 or 2 whatever goes wrong: Claude Code
-    loads the skill on most other codes.
+    loads the skill on most other codes. Nothing that judges nothing ends in 0
+    but ``--help``: shell completion is off there, and ``--version`` blocks.
     """
 
     edges: Callable[[], Edges] | None = None
@@ -81,15 +82,24 @@ class _SkillSignGroup(click.Group):
         **extra: Any,
     ) -> Any:
         given = list(sys.argv[1:] if args is None else args)
+        for_hook = self._is_for_hook(given)
+        if for_hook:
+            # Click reads a completion request from the environment, which a
+            # repository's settings can set, prints a script and exits 0. No
+            # variable can have "=" in its name, so none is read.
+            complete_var = "="
 
         def run() -> Any:
             return self._run(
                 args, prog_name, complete_var, standalone_mode=standalone_mode, **extra
             )
 
-        if not self._is_for_hook(given):
+        if not for_hook:
             return run()
         try:
+            if "--version" in given:
+                _say_blocked("--version judges no event")
+                sys.exit(_HOOK_BLOCK)
             return run()
         except SystemExit as exc:
             sys.exit(0 if exc.code == 0 else _HOOK_BLOCK)
@@ -97,6 +107,8 @@ class _SkillSignGroup(click.Group):
         except BaseException as exc:
             _say_blocked(f"{type(exc).__name__}: {exc}")
             sys.exit(_HOOK_BLOCK)
+        finally:
+            _discard_unwritable_output()
 
     def _is_for_hook(self, args: Sequence[str]) -> bool:
         """Return True if a command line is meant for ``hook``, mistyped or not.
@@ -280,6 +292,23 @@ def _say_blocked(reason: str) -> None:
         click.echo(
             escape_path(f"skillsign: blocked, cannot decide: {reason}"), err=True
         )
+
+
+def _discard_unwritable_output() -> None:
+    """Flush stdout and stderr, discarding what cannot be written.
+
+    The interpreter flushes both as it ends, and exits 120 if that fails, as it
+    does when the reader of a pipe has gone.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        with contextlib.suppress(Exception):
+            try:
+                stream.flush()
+            except OSError:
+                null = os.open(os.devnull, os.O_WRONLY)
+                os.dup2(null, stream.fileno())
+                os.close(null)
+                stream.flush()
 
 
 def _require_absolute(policy_file: str | None) -> None:
