@@ -20,7 +20,9 @@ Write `src/skillsign/domain/claude_code.py` (new), pure, using `str` or `PurePos
 - Read the frontmatter `name` from the first bytes of a `SKILL.md`: a plain or quoted one-line value, "none", or "unreadable". Do not use a full YAML parser.
 - Pick the skills whose directory name or frontmatter `name` equals the requested name, ignoring case.
 - Say whether a command file claims the name (`commands/<a>/<b>.md` claims `a:b`).
-- Turn the results for the skills found into allow or block, with a message naming the skill and each result, control characters escaped with `escape_path` from the whole-skill-signature work. First, before anything that allows: block when a command file claims the name, ignoring case, unless a skill found has a directory of exactly that name, in the same case, and is VERIFIED; and, when the skills found match by frontmatter `name` only, block when a searched skill has an unreadable `name`. After that, allow only when every skill found is VERIFIED, or none is found and `--allow` applies. `--allow` applies to a name it lists only when no skill and no command file claims it, no searched skill has an unreadable `name`, and, for a typed command, `command_source` is a value the captured events show for a built-in or plugin command (the documentation names `builtin` and `plugin`).
+- Turn the results for the skills found into allow or block, with a message naming the skill and each result, control characters escaped with `escape_path` from the whole-skill-signature work. When any skill is found, allow only when one of them has a directory of exactly the requested name, in the same case, and every one of them is VERIFIED. A match by frontmatter `name` alone never allows: the security review saw `Skill(front-name)` load `sub/.claude/skills/front-name` while `.claude/skills/dir-name` with `name: front-name` was the skill found (see the fixtures' `README.md`). A block for want of the exact directory says so and names the directories that matched. When none is found, allow only when `--allow` applies: to a name it lists, when no command file claims it, no searched skill has an unreadable `name` and, for a typed command, `command_source` is `builtin`, `bundled` or `plugin`. A typed built-in skill reports `bundled`, not `builtin`; only a built-in command reports `builtin`.
+
+A typed command for a project skill carries its directory name, even when typed by its frontmatter `name`, so it meets the exact-directory rule.
 
 Tests with no mocks and no I/O go in `tests/unit/test_claude_code.py`; they take the event text as literals copied from the captured events.
 
@@ -32,7 +34,8 @@ Tests with no mocks and no I/O go in `tests/unit/test_claude_code.py`; they take
 - The places include the project directory, its parents and the config directory, and `<home>/.claude` only when no config directory is given.
 - A skill is picked by directory name and by frontmatter `name`, ignoring case.
 - The decision blocks an unknown name and allows it with `--allow`; it blocks with `--allow` when a command file claims the name, a `name` is unreadable or `command_source` is a project or user one; it blocks when any one of several results is not VERIFIED.
-- Without `--allow`, a VERIFIED frontmatter-name match beside a command file that claims the name is blocked, and so is a VERIFIED directory match in another case. A VERIFIED directory of exactly that name is allowed beside the same file.
-- Without `--allow`, a VERIFIED frontmatter-name match beside a searched skill with an unreadable `name` is blocked.
+- A typed `bundled`, `builtin` or `plugin` name that is listed in `--allow` is allowed.
+- A VERIFIED match by frontmatter `name` only is blocked, with and without `--allow`, and so is a VERIFIED directory match in another case. A unit test uses the case the security review observed.
+- A VERIFIED directory of exactly the requested name is allowed, beside a command file that claims the name too.
 - Control characters in a skill name or path are escaped in the message.
 - `./entrypoint check` passes, and nothing under `tests/e2e/` was run (it signs against real Sigstore).

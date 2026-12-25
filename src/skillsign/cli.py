@@ -13,11 +13,13 @@ import click
 from cryptography import x509
 
 from skillsign import __version__
+from skillsign.digest import FileEntry, escape_path
 from skillsign.errors import SkillSignError
 from skillsign.exit_codes import EXIT_CLI_ERROR, EXIT_UNSIGNED
 
-# Spec severity order: 1 (hard failure) > 3 (POLICY_FAIL) > 2 (UNSIGNED) > 0 (VERIFIED)
-_EXIT_SEVERITY: dict[int, int] = {0: 0, 2: 1, 3: 2, 1: 3}
+# Spec severity order: 1 (hard failure) > 10 (a file that could not be checked)
+# > 3 (POLICY_FAIL) > 2 (UNSIGNED) > 0 (VERIFIED)
+_EXIT_SEVERITY: dict[int, int] = {0: 0, 2: 1, 3: 2, EXIT_CLI_ERROR: 3, 1: 4}
 
 
 class _SkillSignGroup(click.Group):
@@ -52,7 +54,7 @@ class _SkillSignGroup(click.Group):
             exc.show()
             sys.exit(EXIT_CLI_ERROR)
         except click.UsageError as exc:
-            message = _printable(exc.format_message())
+            message = escape_path(exc.format_message())
             click.UsageError(message, ctx=exc.ctx).show()
             sys.exit(EXIT_CLI_ERROR)
         except click.exceptions.Exit as exc:
@@ -63,16 +65,8 @@ class _SkillSignGroup(click.Group):
             sys.exit(EXIT_CLI_ERROR)
 
 
-def _printable(value: object) -> str:
-    """Return a value as text with every unprintable character escaped.
-
-    A file name or a sidecar field with a newline in it could otherwise print a
-    line of its own, such as one that says VERIFIED.
-    """
-    return "".join(
-        c if c.isprintable() else c.encode("unicode_escape").decode("ascii")
-        for c in str(value)
-    )
+# What sidecar.py and skill_tree.py open files with. Windows has neither.
+_REQUIRED_OPEN_FLAGS = ("O_NOFOLLOW", "O_NONBLOCK")
 
 
 class _FileCommand(click.Command):
@@ -110,6 +104,22 @@ class _FileCommand(click.Command):
                 )
         return super().parse_args(ctx, args)
 
+    def invoke(self, ctx: click.Context) -> Any:
+        """Exit 10 where files cannot be opened safely, else run the command.
+
+        The check comes first because the modules that read a skill cannot even
+        be imported there.
+        """
+        if not all(hasattr(os, name) for name in _REQUIRED_OPEN_FLAGS):
+            _error(
+                ctx,
+                f"Error: skillsign {ctx.info_name} does not run on this platform. "
+                "Windows is not supported: it cannot open a file without following "
+                "a link",
+            )
+            sys.exit(EXIT_CLI_ERROR)
+        return super().invoke(ctx)
+
 
 def _only_once(
     ctx: click.Context, param: click.Parameter, values: tuple[str, ...]
@@ -143,10 +153,22 @@ def _output(ctx: click.Context, text_fn: Callable[[], str], json_obj: Any) -> No
         click.echo(text_fn())
 
 
+def _error_lines(meta: dict[str, Any]) -> list[str]:
+    """Return the lines of a result's error, each one escaped.
+
+    Only a message built from lines has more than one, so that no file name or
+    signed value can add a line.
+    """
+    if "error" not in meta:
+        return []
+    lines = meta.get("error_lines", (meta["error"],))
+    return [escape_path(str(line)) for line in lines]
+
+
 def _error(ctx: click.Context, message: str) -> None:
     """Print an error to stderr, on one line, unless --quiet is set."""
     if not _is_quiet(ctx):
-        click.echo(_printable(message), err=True)
+        click.echo(escape_path(message), err=True)
 
 
 @click.group(cls=_SkillSignGroup)
@@ -192,8 +214,8 @@ def login(ctx: click.Context) -> None:
     _output(
         ctx,
         lambda: (
-            f"Authenticated as: {_printable(token.identity)}\n"
-            f"Issuer: {_printable(token.federated_issuer)}"
+            f"Authenticated as: {escape_path(token.identity)}\n"
+            f"Issuer: {escape_path(token.federated_issuer)}"
         ),
         {"identity": token.identity, "issuer": token.federated_issuer},
     )
@@ -233,8 +255,8 @@ def status(ctx: click.Context) -> None:
         _output(
             ctx,
             lambda: (
-                f"Authenticated as: {_printable(token.identity)}\n"
-                f"Issuer: {_printable(token.federated_issuer)}"
+                f"Authenticated as: {escape_path(token.identity)}\n"
+                f"Issuer: {escape_path(token.federated_issuer)}"
             ),
             {
                 "authenticated": True,
@@ -264,11 +286,16 @@ def sign(ctx: click.Context, file: str, *, force: bool = False) -> None:
     """Sign a SKILL.md file, writing a detached sidecar."""
     from skillsign.sidecar import write_sidecar
     from skillsign.signing import sign_skill
+    from skillsign.skill_tree import find_sidecar
+
+    def show_files(entries: Sequence[FileEntry]) -> None:
+        if not _is_quiet(ctx):
+            click.echo(_format_files_to_sign(entries), err=True)
 
     skill_path = Path(file)
     try:
-        sidecar_data = sign_skill(skill_path, force=force)
-        sidecar_path = Path(str(skill_path) + ".skillsign")
+        sidecar_data = sign_skill(skill_path, force=force, on_files=show_files)
+        sidecar_path = find_sidecar(skill_path).path
         write_sidecar(sidecar_data, sidecar_path)
     except SkillSignError as e:
         _error(ctx, f"Error: {e}")
@@ -279,7 +306,12 @@ def sign(ctx: click.Context, file: str, *, force: bool = False) -> None:
     _output(
         ctx,
         lambda: _format_sign_output(str(skill_path), sidecar_path_str, signer),
-        {"file": str(skill_path), "sidecar": sidecar_path_str, "signer": signer},
+        {
+            "file": str(skill_path),
+            "sidecar": sidecar_path_str,
+            "signer": signer,
+            "files": [entry.path for entry in sidecar_data["files"]],
+        },
     )
 
 
@@ -287,8 +319,9 @@ def _format_verification_output(
     file: str, result_value: str, meta: dict[str, Any]
 ) -> str:
     """Format a single file's verification result for display."""
-    file = _printable(file)
-    meta = {key: _printable(value) for key, value in meta.items()}
+    file = escape_path(file)
+    error_lines = _error_lines(meta)
+    meta = {key: escape_path(str(value)) for key, value in meta.items()}
     if result_value == "VERIFIED":
         return (
             f"{file}: VERIFIED\n"
@@ -298,18 +331,29 @@ def _format_verification_output(
         )
     if result_value == "UNSIGNED":
         return f"{file}: UNSIGNED (no sidecar found)"
-    lines = [f"{file}: {result_value}"]
-    if "error" in meta:
-        lines.append(f"  {meta['error']}")
+    return "\n".join(
+        [f"{file}: {result_value}", *(f"  {line}" for line in error_lines)]
+    )
+
+
+def _format_files_to_sign(entries: Sequence[FileEntry]) -> str:
+    """Format what a signature is about to cover, warning of hidden files."""
+    paths = [entry.path for entry in entries]
+    lines = [f"Files to sign ({len(paths)}):"]
+    lines += [f"  {escape_path(path)}" for path in paths]
+    hidden = [p for p in paths if any(s.startswith(".") for s in p.split("/"))]
+    if hidden:
+        listed = ", ".join(escape_path(path) for path in hidden)
+        lines.append(f"Warning: hidden files are included: {listed}")
     return "\n".join(lines)
 
 
 def _format_sign_output(skill_path: str, sidecar_path: str, signer: str) -> str:
     """Format sign command output for display."""
     return (
-        f"Signed: {_printable(skill_path)}\n"
-        f"Sidecar: {_printable(sidecar_path)}\n"
-        f"Signer: {_printable(signer)}"
+        f"Signed: {escape_path(skill_path)}\n"
+        f"Sidecar: {escape_path(sidecar_path)}\n"
+        f"Signer: {escape_path(signer)}"
     )
 
 
@@ -339,20 +383,23 @@ def _format_inspect_output(
     file: str, data: dict[str, Any], subject_cn: str, issuer_cn: str
 ) -> str:
     """Format inspect metadata for display."""
-    file = _printable(file)
-    data = {key: _printable(value) for key, value in data.items()}
-    subject_cn, issuer_cn = _printable(subject_cn), _printable(issuer_cn)
+    file = escape_path(file)
+    paths = [escape_path(entry.path) for entry in data.get("files", ())]
+    data = {key: escape_path(str(value)) for key, value in data.items()}
+    subject_cn, issuer_cn = escape_path(subject_cn), escape_path(issuer_cn)
     lines = [
         f"{file}: SIGNED",
-        f"  Signer:           {data['signer']}",
-        f"  Skill ID:         {data['skill_id']}",
-        f"  Skill Version:    {data['skill_version']}",
-        f"  Timestamp:        {data['timestamp']}",
-        f"  Digest:           {data['digest']}",
-        f"  Rekor Log ID:     {data['rekor_log_id']}",
-        f"  Rekor Timestamp:  {data['rekor_timestamp']}",
-        f"  Cert Subject CN:  {subject_cn}",
-        f"  Cert Issuer CN:   {issuer_cn}",
+        f"  Signer:                {data['signer']}",
+        f"  Skill ID:              {data['skill_id']}",
+        f"  Skill Version:         {data['skill_version']}",
+        f"  Timestamp (unsigned):  {data['timestamp']}",
+        f"  Digest:                {data['digest']}",
+        f"  Rekor Log ID:          {data['rekor_log_id']}",
+        f"  Rekor Timestamp:       {data['rekor_timestamp']}",
+        f"  Cert Subject CN:       {subject_cn}",
+        f"  Cert Issuer CN:        {issuer_cn}",
+        f"  Files:                 {len(paths)}",
+        *(f"    {path}" for path in paths),
     ]
     return "\n".join(lines)
 
@@ -386,8 +433,10 @@ def verify(
 ) -> None:
     """Verify one or more SKILL.md files against their sidecars.
 
-    FILES may be paths, glob patterns (e.g. 'skills/**/*.md') or directories.
-    A directory checks the *.md files in it and every SKILL.md below it.
+    FILES may be paths, glob patterns (e.g. 'skills/**/SKILL.md') or directories.
+    A directory checks every SKILL.md in it and below it. A directory with a
+    SKILL.md of its own is one skill. One without also checks the other *.md
+    files directly in it, which are reported because they cannot be signed.
     """
     from skillsign.files import expand_paths
     from skillsign.verify import ExpectedSigner, exit_code_for, verify_skill
@@ -409,24 +458,25 @@ def verify(
             result, meta = verify_skill(
                 skill_path, expected_signer=expected_signer, strict=strict
             )
-        except SkillSignError as e:
-            if e.exit_code == EXIT_CLI_ERROR:
-                _error(ctx, f"Error: {e}")
-                sys.exit(EXIT_CLI_ERROR)
-            _error(ctx, f"{file}: ERROR — {e}")
-            severity = _EXIT_SEVERITY.get(e.exit_code, 0)
-            if severity > _EXIT_SEVERITY.get(worst_exit, 0):
-                worst_exit = e.exit_code
+        # Whatever stops one file, the others are still checked
+        except Exception as e:
+            if isinstance(e, SkillSignError):
+                exit_code, message = e.exit_code, str(e)
+            else:
+                exit_code, message = EXIT_CLI_ERROR, f"{type(e).__name__}: {e}"
+            _error(ctx, f"{file}: ERROR — {message}")
+            if _EXIT_SEVERITY[exit_code] > _EXIT_SEVERITY[worst_exit]:
+                worst_exit = exit_code
             results.append(
                 {
                     "file": file,
                     "result": "ERROR",
-                    "exit_code": e.exit_code,
+                    "exit_code": exit_code,
                     "signer": None,
                     "issuer": None,
                     "skill_id": None,
                     "skill_version": None,
-                    "error": str(e),
+                    "error": escape_path(message),
                 }
             )
             continue
@@ -444,7 +494,7 @@ def verify(
                 "issuer": meta.get("issuer"),
                 "skill_id": meta.get("skill_id"),
                 "skill_version": meta.get("skill_version"),
-                "error": meta.get("error"),
+                "error": "\n".join(_error_lines(meta)) or None,
             }
         )
 
@@ -460,20 +510,18 @@ def verify(
 def inspect(ctx: click.Context, file: str) -> None:
     """Show signature metadata without verifying."""
     from skillsign.sidecar import read_sidecar
-
-    skill_path = Path(file)
-    sidecar_path = Path(str(skill_path) + ".skillsign")
-
-    if not sidecar_path.exists():
-        _output(
-            ctx,
-            lambda: f"{_printable(file)}: UNSIGNED (no sidecar found)",
-            {"file": file, "signed": False},
-        )
-        sys.exit(EXIT_UNSIGNED)
+    from skillsign.skill_tree import find_sidecar, sidecar_exists
 
     try:
-        data = read_sidecar(sidecar_path)
+        location = find_sidecar(Path(file))
+        if not sidecar_exists(location):
+            _output(
+                ctx,
+                lambda: f"{escape_path(file)}: UNSIGNED (no sidecar found)",
+                {"file": file, "signed": False},
+            )
+            sys.exit(EXIT_UNSIGNED)
+        data = read_sidecar(location.path)
     except SkillSignError as e:
         _error(ctx, f"Error: {e}")
         sys.exit(e.exit_code)
@@ -494,6 +542,7 @@ def inspect(ctx: click.Context, file: str) -> None:
             "rekor_timestamp": data["rekor_timestamp"],
             "cert_subject_cn": subject_cn,
             "cert_issuer_cn": issuer_cn,
+            "files": [entry.path for entry in data.get("files", ())],
         },
     )
 
@@ -503,13 +552,19 @@ def inspect(ctx: click.Context, file: str) -> None:
 @click.pass_context
 def unsign(ctx: click.Context, file: str) -> None:
     """Delete the sidecar file for a given SKILL.md."""
-    skill_path = Path(file)
-    sidecar_path = Path(str(skill_path) + ".skillsign")
+    from skillsign.skill_tree import find_sidecar, sidecar_exists
 
-    if not sidecar_path.exists():
+    try:
+        location = find_sidecar(Path(file))
+    except SkillSignError as e:
+        _error(ctx, f"Error: {e}")
+        sys.exit(e.exit_code)
+    sidecar_path = location.path
+
+    if not sidecar_exists(location):
         _output(
             ctx,
-            lambda: f"{_printable(file)}: no sidecar found",
+            lambda: f"{escape_path(file)}: no sidecar found",
             {"file": file, "removed": False},
         )
         sys.exit(EXIT_UNSIGNED)
@@ -523,6 +578,6 @@ def unsign(ctx: click.Context, file: str) -> None:
     sidecar_path_str = str(sidecar_path)
     _output(
         ctx,
-        lambda: f"Removed: {_printable(sidecar_path_str)}",
+        lambda: f"Removed: {escape_path(sidecar_path_str)}",
         {"file": file, "removed": True},
     )
