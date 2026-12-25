@@ -27,6 +27,8 @@ uv run skillsign verify \
   ./SKILL.md
 ```
 
+When the file names come from a wildcard or a list, put `--` before them so none is read as an option.
+
 ## What It Does
 
 - **`sign`** — Authenticates via GitHub OIDC, gets a short-lived Fulcio certificate, signs your SKILL.md, records the signature in Rekor, and writes a detached `.skillsign` sidecar
@@ -43,6 +45,8 @@ uv run skillsign verify \
 | 2 | UNSIGNED (no sidecar found) |
 | 3 | POLICY_FAIL |
 | 10 | CLI/usage error |
+
+Treat every code but 0 as failure. Deleting a sidecar turns a changed skill from 1 (TAMPERED) into 2 (UNSIGNED).
 
 ## Signing Modes
 
@@ -80,9 +84,9 @@ CI signing is convenient for automation. Developer signing is stronger for trust
 
 ## What SkillSign Protects Against
 
-- **Tampered skills** — Any modification after signing is detected (digest mismatch)
+- **Tampered skills** — Changes to the signed `SKILL.md` are detected, except to line endings, trailing spaces and tabs, trailing blank lines and a leading byte order mark, which are normalised before signing
 - **Impersonation** — Signer identity is bound to a Fulcio certificate via GitHub OIDC; forgery fails verification
-- **Supply chain risk** — The SKILL.md file itself is signed; tampering with the skill content is detected (does not cover transitive dependencies)
+- **Supply chain risk** — Only the `SKILL.md` file is signed. Scripts and other files beside it, and skills it loads, are not covered: they can be changed or replaced and `verify` still reports VERIFIED
 
 ## Roadmap
 

@@ -78,7 +78,7 @@ A verifier names who it trusts by **both** values:
 
 ### 4.3 Revocation
 
-Because certificates are short-lived, traditional revocation is not required. The transparency log provides an audit trail. Consumers can check Rekor directly or rely on a registry that indexes and monitors the log.
+A signature cannot be withdrawn: a certificate's short life limits when its key can sign, but what was signed during it keeps verifying, and `verify` consults no revocation list or denylist. The transparency log provides an audit trail. Consumers can check Rekor directly or rely on a registry that indexes and monitors the log.
 
 ---
 
@@ -396,11 +396,15 @@ A successful result shows the issuer beside the signer, in text output and as `i
 
 1. A path that exists is checked as that path. A file called `deploy[1]/SKILL.md` is verified itself, not treated as a pattern. If it contains `*`, `?` or `[` and, read as a pattern, also matches other files (a file literally called `skills/*.md` beside `skills/a.md`, or `deploy[1]` beside `deploy1`), the argument has two readings and exits `10`. Writing `[[]`, `[*]` or `[?]` for the literal character names the existing path alone.
 2. A directory gives every `*.md` file directly in it and every file named `SKILL.md` at any depth, ignoring case and including hidden and symlinked directories. Each real directory is searched once, and a symlink loop ends.
-3. Anything else containing `*`, `?` or `[` is a glob pattern, with `**` for any depth. It matches hidden directories and ignores case in every part from the first one with a wildcard: `**/*.md` finds `.claude/skills/x/SKILL.MD`. A leading directory that exists as typed is searched as that directory, so `proj[1]/skills/**/*.md` looks in `proj[1]`. If its name, read as a pattern, also matches another directory beside it, such as `proj1`, the argument has two readings and exits `10`; writing `[[]` for a literal `[` (`[*]` for `*`, `[?]` for `?`) names the one directory. `**` is always a pattern. A matched directory is treated as in rule 2. Every path the pattern matches is checked, including a symlinked one that leads to files also reached another way, so one file may be checked under two paths. Under `**`, a link back to a directory already on the path is not entered. A pattern whose links lead back to the same directories too many times exits `10`.
+3. Anything else containing `*`, `?` or `[` is a glob pattern, with `**` for any depth. It matches hidden directories and ignores case in every part from the first one with a wildcard: `**/*.md` finds `.claude/skills/x/SKILL.MD`. A leading directory that exists as typed is searched as that directory, so `proj[1]/skills/**/*.md` looks in `proj[1]`. If its name, read as a pattern, also matches another directory beside it, such as `proj1`, the argument has two readings and exits `10`; writing `[[]` for a literal `[` (`[*]` for `*`, `[?]` for `?`) names the one directory. `**` is always a pattern. A matched directory is treated as in rule 2; one with no skill file is not an error only when it is inside another matched directory that has one, as with `skills/**/*`. Every path the pattern matches is checked, including a symlinked one that leads to files also reached another way, so one file may be checked under two paths. Under `**`, a link back to a directory already on the path is not entered. A pattern whose links lead back to the same directories too many times exits `10`.
 
 A path that cannot be followed, such as a link that leads nowhere, exits `10` and is never read as a pattern.
 
 An argument that matches no file, and a directory that cannot be listed or that holds no such file, make the command exit `10`, even when other arguments match. Text output ends with the number of files checked.
+
+A file name can look like an option, and a wildcard expanded by the shell (or by the CLI's argument parser on Windows) can yield one. `sign`, `verify`, `inspect` and `unsign` therefore exit `10` when an argument before `--` starts with `-` and names an existing path, and `verify` exits `10` when `--signer` or `--signer-issuer` is given more than once. Put `--` before file names that come from a wildcard or a list, or write them as `./NAME`.
+
+Text output and error messages show unprintable characters, such as newlines in a file name or a sidecar field, as backslash escapes.
 
 ### 9.2 Global Flags
 
@@ -408,7 +412,7 @@ An argument that matches no file, and a directory that cannot be listed or that 
 |------|-------------|
 | `--format json` | Output machine-readable JSON |
 | `--quiet` | Suppress output, use exit codes only |
-| `--offline` | Skip Rekor log checks (no network required). When a policy contains `max_age_days`, the CLI will exit with code `10` and an explanatory message, since `max_age_days` requires network access to confirm `rekor_timestamp`. Pass `--offline-age-skip` alongside `--offline` to explicitly acknowledge this degraded check and proceed. Not yet exposed by the CLI (Section 8.2) |
+| `--offline` | Use the cached trust root and make no live Rekor query (no network required). The signed entry timestamp is still verified. When a policy contains `max_age_days`, the CLI will exit with code `10` and an explanatory message, since `max_age_days` requires network access to confirm `rekor_timestamp`. Pass `--offline-age-skip` alongside `--offline` to explicitly acknowledge this degraded check and proceed. Not yet exposed by the CLI (Section 8.2) |
 | `--offline-age-skip` | Used alongside `--offline`. Acknowledges that `max_age_days` policy rules cannot be verified without network access and proceeds without evaluating them. Without this flag, `--offline` with a `max_age_days` policy exits with code `10` |
 
 ### 9.3 Exit Codes

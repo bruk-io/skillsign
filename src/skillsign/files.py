@@ -29,15 +29,18 @@ def expand_paths(args: Sequence[str], *, max_repeats: int = _MAX_REPEATS) -> lis
     also matches other files as a pattern: then it has two readings and raises.
     A directory gives its ``*.md`` files and every ``SKILL.md`` below it.
     Anything else with ``*?[`` in it is a glob pattern that matches hidden
-    entries and ignores case. Names are compared without regard to case
-    throughout. Searching a directory that cannot be listed raises too.
+    entries and ignores case from the first part with a wildcard on; the
+    directories before it are used as typed. A directory the pattern matches
+    must hold a skill file, unless it is inside a matched one that does.
+    Searching a directory that cannot be listed raises too.
 
     A leading directory of a pattern that is there as typed is searched as that
     directory. If its name, read as a pattern, matches another directory beside
     it as well, the argument has two readings and raises.
 
     Raises:
-        SkillSignError: An argument yields no file or has two readings.
+        SkillSignError: An argument or a directory it matches yields no file, or
+            an argument has two readings.
     """
     files: dict[str, None] = {}
     for arg in args:
@@ -49,7 +52,11 @@ def expand_paths(args: Sequence[str], *, max_repeats: int = _MAX_REPEATS) -> lis
 
 
 def _expand(arg: str, max_repeats: int) -> list[str]:
-    """Return the sorted files for one argument."""
+    """Return the sorted files for one argument.
+
+    Raises:
+        SkillSignError: A directory that a pattern matches holds no skill file.
+    """
     if os.path.exists(arg):
         named = sorted(_skill_files(arg)) if os.path.isdir(arg) else [arg]
         if not _GLOB_CHARS.isdisjoint(arg):
@@ -59,18 +66,37 @@ def _expand(arg: str, max_repeats: int) -> list[str]:
     if _GLOB_CHARS.isdisjoint(arg):
         return []
     literal = _count_literal_parts(PurePath(arg).parts)
-    return sorted(_pattern_files(arg, literal, max_repeats))
+    found, empty = _pattern_files(arg, literal, max_repeats)
+    if empty:
+        raise SkillSignError(
+            f"no skill file in {empty[0]!r}, which {arg!r} matches",
+            exit_code=EXIT_CLI_ERROR,
+        )
+    return sorted(found)
 
 
-def _pattern_files(pattern: str, literal: int, max_repeats: int) -> set[str]:
-    """Return the files a pattern gives when its first parts are taken as typed."""
+def _pattern_files(
+    pattern: str, literal: int, max_repeats: int
+) -> tuple[set[str], list[str]]:
+    """Return what a pattern gives when its first parts are taken as typed.
+
+    That is the files, and the matched directories that hold no skill file and
+    are not inside a matched directory that does.
+    """
     found: set[str] = set()
+    filled: set[PurePath] = set()
+    bare: list[str] = []
     for match in _matches(pattern, literal, max_repeats):
-        if os.path.isdir(match):
-            found.update(_skill_files(match))
-        else:
+        if not os.path.isdir(match):
             found.add(match)
-    return found
+            continue
+        files = set(_skill_files(match))
+        found.update(files)
+        if files:
+            filled.add(PurePath(match))
+        else:
+            bare.append(match)
+    return found, sorted(d for d in bare if filled.isdisjoint(PurePath(d).parents))
 
 
 def _require_no_other_files(arg: str, named: Sequence[str], max_repeats: int) -> None:
@@ -81,7 +107,7 @@ def _require_no_other_files(arg: str, named: Sequence[str], max_repeats: int) ->
     """
     typed = {PurePath(path) for path in named}
     for literal in _readings(PurePath(arg).parts):
-        matched = _pattern_files(arg, literal, max_repeats)
+        matched, _ = _pattern_files(arg, literal, max_repeats)
         others = sorted(path for path in matched if PurePath(path) not in typed)
         if others:
             raise SkillSignError(

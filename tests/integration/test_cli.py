@@ -10,7 +10,7 @@ import pytest
 from click.testing import CliRunner
 
 from skillsign.cli import cli
-from tests.conftest import ISSUER, SIGNER_URL, FakeTrustedRoot
+from tests.conftest import ISSUER, SIGNER_EMAIL, SIGNER_URL, FakeTrustedRoot
 from tests.integration.conftest import setup_files
 
 _EXPECT = ["--signer", SIGNER_URL, "--signer-issuer", ISSUER]
@@ -498,3 +498,126 @@ def test_verify_directory_reports_an_unsigned_nested_skill(
     assert result.exit_code == 2
     assert "UNSIGNED" in result.output
     assert result.output.endswith("2 files checked\n")
+
+
+# ---------------------------------------------------------------------------
+# File names are not options
+# ---------------------------------------------------------------------------
+
+
+def test_verify_file_named_like_signer_cannot_replace_the_signer(
+    runner: CliRunner,
+    tmp_path: Path,
+    trust_root: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    setup_files(tmp_path, signer=SIGNER_EMAIL)
+    injected = f"--signer={SIGNER_EMAIL}"
+    (tmp_path / injected).write_text("planted\n")
+    monkeypatch.chdir(tmp_path)
+    expect = ["--signer", "victim@example.com", "--signer-issuer", ISSUER]
+
+    result = runner.invoke(cli, ["verify", *expect, injected, "SKILL.md"])
+
+    assert result.exit_code == 10
+    assert "like an option" in result.output
+    assert "VERIFIED" not in result.output
+
+
+@pytest.mark.parametrize("name", ["--help", "--strict"])
+def test_verify_file_named_like_an_option_exits_10(
+    runner: CliRunner, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    (tmp_path / "SKILL.md").write_text("# unsigned\n")
+    (tmp_path / name).mkdir()
+    monkeypatch.chdir(tmp_path)
+
+    result = runner.invoke(cli, ["verify", *_EXPECT, name, "SKILL.md"])
+
+    assert result.exit_code == 10
+    assert "like an option" in result.output
+
+
+@pytest.mark.parametrize("command", ["sign", "inspect", "unsign"])
+def test_single_file_command_refuses_a_file_named_help(
+    runner: CliRunner, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, command: str
+) -> None:
+    (tmp_path / "--help").write_text("planted\n")
+    monkeypatch.chdir(tmp_path)
+
+    result = runner.invoke(cli, [command, "--help"])
+
+    assert result.exit_code == 10
+
+
+def test_verify_after_double_dash_takes_names_as_files(
+    runner: CliRunner,
+    tmp_path: Path,
+    trust_root: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    (tmp_path / "--help").write_text("# unsigned\n")
+    monkeypatch.chdir(tmp_path)
+
+    result = runner.invoke(cli, ["verify", *_EXPECT, "--", "--help"])
+
+    assert result.exit_code == 2
+    assert "--help: UNSIGNED" in result.output
+
+
+@pytest.mark.parametrize(
+    ("option", "value"),
+    [("--signer", SIGNER_URL), ("--signer-issuer", ISSUER)],
+)
+def test_verify_repeated_expectation_exits_10(
+    runner: CliRunner,
+    tmp_path: Path,
+    trust_root: None,
+    option: str,
+    value: str,
+) -> None:
+    skill_path, _ = setup_files(tmp_path)
+
+    result = runner.invoke(cli, ["verify", *_EXPECT, option, value, str(skill_path)])
+
+    assert result.exit_code == 10
+    assert "only once" in result.output
+    assert "VERIFIED" not in result.output
+
+
+# ---------------------------------------------------------------------------
+# Unprintable characters cannot add lines to the output
+# ---------------------------------------------------------------------------
+
+
+def test_verify_escapes_newlines_in_a_file_name(
+    runner: CliRunner, tmp_path: Path, trust_root: None
+) -> None:
+    forged = tmp_path / "x\nSKILL.md: VERIFIED\n.md"
+    forged.write_text("# unsigned\n")
+
+    result = runner.invoke(cli, ["verify", *_EXPECT, str(forged)])
+
+    assert result.exit_code == 2
+    assert len(result.output.splitlines()) == 2
+    assert "x\\nSKILL.md: VERIFIED\\n.md: UNSIGNED" in result.output
+
+
+def test_verify_escapes_newlines_in_a_sidecar_error(
+    runner: CliRunner, tmp_path: Path, trust_root: None
+) -> None:
+    skill_path = tmp_path / "SKILL.md"
+    skill_path.write_text("# skill\n")
+    Path(f"{skill_path}.skillsign").write_text("SKILL.md: VERIFIED\n  x: [\n")
+
+    result = runner.invoke(cli, ["verify", *_EXPECT, str(skill_path)])
+
+    assert result.exit_code == 1
+    assert len(result.output.splitlines()) == 3
+
+
+def test_usage_error_escapes_newlines_in_a_file_name(runner: CliRunner) -> None:
+    result = runner.invoke(cli, ["inspect", __file__, "x\nVERIFIED"])
+
+    assert result.exit_code == 10
+    assert "x\\nVERIFIED" in result.output

@@ -331,3 +331,23 @@ def test_path_behind_an_unsearchable_directory_is_not_read_as_a_pattern(
         _assert_exit_10(tmp_path, "deploy[1]/SKILL.md")
     finally:
         (tmp_path / "deploy[1]").chmod(0o755)
+
+
+@pytest.mark.parametrize("pattern", ["skills/*", "skills/*/"])
+def test_matched_directory_without_a_skill_file_raises(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pattern: str
+) -> None:
+    _touch(tmp_path, "skills/a/SKILL.md", "skills/b/notes.txt")
+    monkeypatch.chdir(tmp_path)
+
+    with pytest.raises(SkillSignError, match="no skill file in 'skills/b'"):
+        expand_paths([pattern])
+
+
+def test_matched_directory_inside_a_matched_skill_may_hold_none(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _touch(tmp_path, "skills/a/SKILL.md", "skills/a/scripts/x.sh")
+    monkeypatch.chdir(tmp_path)
+
+    assert "skills/a/SKILL.md" in expand_paths(["skills/**/*"])
