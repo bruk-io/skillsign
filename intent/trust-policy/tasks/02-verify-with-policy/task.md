@@ -24,6 +24,7 @@ In `src/skillsign/domain/verify.py` and `src/skillsign/presentation/verify.py`:
 In `src/skillsign/presentation/cli.py`:
 
 - `--signer` and `--signer-issuer` stop being required by Click, and `verify` gains `--policy <file>`.
+- `--policy` exits `10` when given twice, as `--signer` does: declare it with `multiple=True` and `callback=_only_once`, so that a later value cannot replace an earlier one. `_only_once` in `cli.py` returns `values[0]`, which raises for an option that is absent. It must return `None` then, for `--policy` and for `--signer` and `--signer-issuer`, which are no longer required.
 - Before any path is expanded: exit `10`, naming what is missing, for no stated trust or for only one of `--signer` and `--signer-issuer` (also beside `--policy`). Then read the policy file once through a new `src/skillsign/infra/policy.py` (only if it is a regular file, at most 64KB plus one byte, otherwise `InfraError` with exit `10`), parse it, and call `effective_mode`. No policy file is looked for unless `--policy` names it.
 - With a policy in use, an UNSIGNED result keeps its name and counts as exit `3`. `_EXIT_SEVERITY` already ranks `1`, `3`, `2`, `0`.
 
@@ -32,6 +33,7 @@ Correct the comment on `EXIT_POLICY_FAIL` in `src/skillsign/domain/exit_codes.py
 ## Done when
 
 - With no `--signer`, `--signer-issuer` or `--policy`, and with only one of the first two (with or without `--policy`), `verify` exits `10`, names what is missing and reports no file as VERIFIED.
+- `--policy` given twice exits `10` with no file result, and `verify` with any of `--signer`, `--signer-issuer` and `--policy` left out does not end in a traceback.
 - `verify_skill` cannot be called without `trust`, and an empty `Trust` raises; a unit test shows it.
 - `--policy` alone and `--signer` with `--signer-issuer` each verify a skill signed with the test trust root; a denied good signature is POLICY_FAIL, exit `3`, and the output names the rule or says none matched.
 - A tampered, wrong-signer or malformed input under the same policy keeps its result and exit `1`, and a sidecar naming an allowed signer over another certificate is not VERIFIED. With several files, `1` outranks `3`, which outranks `2`, which outranks `0`.
