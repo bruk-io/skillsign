@@ -10,6 +10,13 @@ from click.testing import CliRunner
 
 from skillsign.cli import cli
 
+_EXPECT = [
+    "--signer",
+    "https://github.com/test-org/repo",
+    "--signer-issuer",
+    "https://github.com/login/oauth",
+]
+
 
 @pytest.fixture
 def runner() -> CliRunner:
@@ -88,7 +95,7 @@ def test_exit_10_for_sign_missing_file(runner: CliRunner) -> None:
 
 
 def test_exit_10_for_verify_missing_file(runner: CliRunner) -> None:
-    result = runner.invoke(cli, ["verify", "/nonexistent/does-not-exist.md"])
+    result = runner.invoke(cli, ["verify", *_EXPECT, "/nonexistent/does-not-exist.md"])
     assert result.exit_code == 10
 
 
@@ -404,7 +411,9 @@ def test_verify_json_unsigned(runner: CliRunner) -> None:
             "skillsign.verify.verify_skill",
             return_value=(VerificationResult.UNSIGNED, mock_meta),
         ):
-            result = runner.invoke(cli, ["--format", "json", "verify", str(skill)])
+            result = runner.invoke(
+                cli, ["--format", "json", "verify", *_EXPECT, str(skill)]
+            )
 
         assert result.exit_code == 2
         data = json.loads(result.output)
@@ -424,6 +433,7 @@ def test_verify_json_verified(runner: CliRunner) -> None:
 
         mock_meta = {
             "signer": "https://github.com/test-org/repo",
+            "issuer": "https://github.com/login/oauth",
             "skill_id": "github.com/test-org/my-skill",
             "skill_version": "1.0.0",
         }
@@ -431,7 +441,9 @@ def test_verify_json_verified(runner: CliRunner) -> None:
             "skillsign.verify.verify_skill",
             return_value=(VerificationResult.VERIFIED, mock_meta),
         ):
-            result = runner.invoke(cli, ["--format", "json", "verify", str(skill)])
+            result = runner.invoke(
+                cli, ["--format", "json", "verify", *_EXPECT, str(skill)]
+            )
 
         assert result.exit_code == 0
         data = json.loads(result.output)
@@ -459,7 +471,7 @@ def test_verify_json_multi_file(runner: CliRunner) -> None:
             return_value=(VerificationResult.UNSIGNED, mock_meta),
         ):
             result = runner.invoke(
-                cli, ["--format", "json", "verify", str(skill1), str(skill2)]
+                cli, ["--format", "json", "verify", *_EXPECT, str(skill1), str(skill2)]
             )
 
         assert result.exit_code == 2

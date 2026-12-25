@@ -2,8 +2,8 @@
 
 Success needs all of: an unchanged file, a valid signature, a signed entry
 timestamp (SET) from Rekor over that signature, a Fulcio certificate chain that
-is valid at the time the SET authenticates, issued to the signer the sidecar
-names. No time that the sidecar merely asserts is trusted.
+is valid at the time the SET authenticates, and the signer and issuer that the
+caller expects. No time that the sidecar merely asserts is trusted.
 
 The trust root comes from the Sigstore TUF repository. Verification fails when
 it cannot be refreshed; cached data is read only when offline is requested.
@@ -15,6 +15,7 @@ entry for this signature.
 import base64
 import datetime
 import logging
+from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
 from typing import Any
@@ -40,6 +41,7 @@ from OpenSSL.crypto import (
 from skillsign.canonical import canonicalize
 from skillsign.digest import compute_digest
 from skillsign.errors import SkillSignError
+from skillsign.exit_codes import EXIT_CLI_ERROR
 from skillsign.infra.rekor import query_rekor_entry, verify_set
 from skillsign.infra.tuf import get_trusted_root as _get_trusted_root
 from skillsign.log_entry import (
@@ -54,6 +56,63 @@ _logger = logging.getLogger(__name__)
 
 _PEM_CERT_BEGIN = "-----BEGIN CERTIFICATE-----"
 _PEM_CERT_END = "-----END CERTIFICATE-----"
+
+_GITHUB_PREFIX = "https://github.com/"
+
+# Fulcio certificate extensions that carry the OIDC issuer. The first is a DER
+# UTF8String; the older second one holds the bare string.
+_ISSUER_V2_OID = x509.ObjectIdentifier("1.3.6.1.4.1.57264.1.8")
+_ISSUER_V1_OID = x509.ObjectIdentifier("1.3.6.1.4.1.57264.1.1")
+_DER_UTF8_STRING = 0x0C
+
+
+@dataclass(frozen=True)
+class ExpectedSigner:
+    """The identity and OIDC issuer that the caller of verify trusts."""
+
+    identity: str
+    issuer: str
+
+    def __post_init__(self) -> None:
+        """Reject anything but a GitHub URL or an email address, and no issuer.
+
+        Raises:
+            SkillSignError: The identity or the issuer cannot be used.
+        """
+        if not (
+            _is_github_identity(self.identity) or _is_email_identity(self.identity)
+        ):
+            raise SkillSignError(
+                f"--signer must be a {_GITHUB_PREFIX}... URL or an email address, "
+                f"got {self.identity!r}",
+                exit_code=EXIT_CLI_ERROR,
+            )
+        if not self.issuer:
+            raise SkillSignError(
+                "--signer-issuer must not be empty", exit_code=EXIT_CLI_ERROR
+            )
+
+
+def _is_github_identity(identity: str) -> bool:
+    """Return True for a GitHub URL as it can appear in a certificate SAN."""
+    return (
+        identity.startswith(_GITHUB_PREFIX)
+        and len(identity) > len(_GITHUB_PREFIX)
+        and not any(c.isspace() for c in identity)
+    )
+
+
+def _is_email_identity(identity: str) -> bool:
+    """Return True for a single email address."""
+    local, separator, domain = identity.partition("@")
+    return bool(
+        separator
+        and local
+        and "." in domain
+        and "@" not in domain
+        and "://" not in identity
+        and not any(c.isspace() for c in identity)
+    )
 
 
 def _split_pem_certs(pem_chain: str) -> list[str]:
@@ -261,6 +320,7 @@ def _verify_parsed_inputs(
     sidecar: dict[str, Any],
     cert: x509.Certificate | None,
     trusted_root: Any,
+    expected_signer: ExpectedSigner,
     strict: bool = False,
 ) -> tuple[VerificationResult, dict[str, Any]]:
     """Pure verification given all pre-read inputs.
@@ -273,6 +333,7 @@ def _verify_parsed_inputs(
     sidecar: validated sidecar dict from read_sidecar()
     cert: parsed leaf certificate, or None to parse from sidecar["certificate"]
     trusted_root: Sigstore TrustedRoot for chain validation, or None
+    expected_signer: the identity and issuer the certificate must carry
     strict: when True, perform live Rekor verification (step 10)
     """
     meta: dict[str, Any] = {
@@ -356,10 +417,11 @@ def _verify_parsed_inputs(
     if chain_result is not None:
         return chain_result
 
-    # Step 8: Verify SAN matches signer field and EKU contains codeSigning
-    san_result = _verify_san_and_eku(cert, sidecar["signer"], meta)
+    # Step 8: Verify SAN, issuer and EKU
+    san_result = _verify_san_and_eku(cert, sidecar["signer"], expected_signer, meta)
     if san_result is not None:
         return san_result
+    meta = {**meta, "issuer": expected_signer.issuer}
 
     # Step 10 (strict mode): Require the live log entry to match.
     if strict:
@@ -378,6 +440,7 @@ def _verify_parsed_inputs(
 def verify_skill(
     skill_file: Path,
     *,
+    expected_signer: ExpectedSigner,
     offline: bool = False,
     strict: bool = False,
 ) -> tuple[VerificationResult, dict[str, Any]]:
@@ -393,6 +456,7 @@ def verify_skill(
       3. Read skill file and compute canonical form
       4-11. Delegate to _verify_parsed_inputs()
 
+    The expected_signer is who the caller trusts to have signed the file.
     With offline=True the cached trust root is used without refreshing it.
     The strict parameter enables live Rekor verification (step 10).
 
@@ -429,19 +493,54 @@ def verify_skill(
     trusted_root = _get_trusted_root(offline=offline)
 
     return _verify_parsed_inputs(
-        canonical_bytes, sidecar, None, trusted_root, strict=strict
+        canonical_bytes, sidecar, None, trusted_root, expected_signer, strict=strict
     )
+
+
+def certificate_issuer(cert: x509.Certificate) -> str | None:
+    """Return the OIDC issuer a Fulcio certificate records, or None."""
+    for oid, is_der in ((_ISSUER_V2_OID, True), (_ISSUER_V1_OID, False)):
+        try:
+            extension = cert.extensions.get_extension_for_oid(oid)
+        except x509.ExtensionNotFound:
+            continue
+        if not isinstance(extension.value, x509.UnrecognizedExtension):
+            return None
+        raw = extension.value.value
+        content = _der_utf8_content(raw) if is_der else raw
+        if content is None:
+            return None
+        try:
+            return content.decode("utf-8")
+        except UnicodeDecodeError:
+            return None
+    return None
+
+
+def _der_utf8_content(der: bytes) -> bytes | None:
+    """Return the content of a DER UTF8String, or None if it is not exactly one."""
+    if len(der) < 2 or der[0] != _DER_UTF8_STRING:
+        return None
+    length, start = der[1], 2
+    if length & 0x80:
+        start = 2 + (length & 0x7F)
+        length = int.from_bytes(der[2:start])
+    content = der[start:]
+    return content if len(content) == length else None
 
 
 def _verify_san_and_eku(
     cert: x509.Certificate,
-    expected_signer: str,
+    sidecar_signer: str,
+    expected_signer: ExpectedSigner,
     meta: dict[str, Any],
 ) -> tuple[VerificationResult, dict[str, Any]] | None:
-    """Verify the certificate SAN and EKU per Section 8.2 step 8.
+    """Verify the certificate SAN, issuer and EKU per Section 8.2 step 8.
 
-    Extracts the SAN from the certificate — tries URI first, then email.
-    Compares against the expected signer (case-sensitive exact match).
+    Extracts the SAN from the certificate, trying URI first, then email.
+    It must equal both the expected identity and the sidecar's signer, and the
+    certificate's issuer must equal the expected issuer (all case-sensitive
+    exact matches).
 
     Returns None if checks pass. Returns a failure tuple otherwise.
     """
@@ -460,17 +559,25 @@ def _verify_san_and_eku(
         pass
 
     # Case-sensitive exact match per spec Section 8.2 step 8
-    if cert_san != expected_signer:
-        return (
-            VerificationResult.IDENTITY_MISMATCH,
-            {
-                **meta,
-                "error": (
-                    f"SAN mismatch: certificate has {cert_san!r}, "
-                    f"sidecar signer is {expected_signer!r}"
-                ),
-            },
+    issuer = certificate_issuer(cert)
+    error: str | None = None
+    if cert_san != expected_signer.identity:
+        error = (
+            f"Signer mismatch: certificate has {cert_san!r}, "
+            f"expected {expected_signer.identity!r}"
         )
+    elif cert_san != sidecar_signer:
+        error = (
+            f"SAN mismatch: certificate has {cert_san!r}, "
+            f"sidecar signer is {sidecar_signer!r}"
+        )
+    elif issuer != expected_signer.issuer:
+        error = (
+            f"Issuer mismatch: certificate has {issuer!r}, "
+            f"expected {expected_signer.issuer!r}"
+        )
+    if error is not None:
+        return (VerificationResult.IDENTITY_MISMATCH, {**meta, "error": error})
 
     # Verify EKU contains id-kp-codeSigning (OID 1.3.6.1.5.5.7.3.3)
     try:

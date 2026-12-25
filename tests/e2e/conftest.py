@@ -13,9 +13,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from cryptography import x509
 
 from skillsign.sidecar import read_sidecar, write_sidecar
 from skillsign.signing import sign_skill
+from skillsign.verify import ExpectedSigner, certificate_issuer
 
 SKILL_CONTENT = """\
 # E2E Test Skill
@@ -51,6 +53,19 @@ class SignedArtifacts:
     sidecar_text: str
     signer: str
     sidecar_fields: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def expected_signer(self) -> ExpectedSigner:
+        """Return the signer of the sidecar and the issuer of its certificate."""
+        pem = self.sidecar_fields["certificate"].encode()
+        issuer = certificate_issuer(x509.load_pem_x509_certificate(pem))
+        return ExpectedSigner(self.signer, issuer or "")
+
+    @property
+    def verify_options(self) -> list[str]:
+        """Return the CLI options that name the expected signer."""
+        expected = self.expected_signer
+        return ["--signer", expected.identity, "--signer-issuer", expected.issuer]
 
 
 def _load_cached() -> SignedArtifacts | None:
