@@ -4,7 +4,11 @@ import base64
 import dataclasses
 import json
 import time
+from collections.abc import Callable
+from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
+from unittest.mock import patch
 
 from cryptography.hazmat.primitives.asymmetric.ec import ECDSA
 from cryptography.hazmat.primitives.asymmetric.utils import Prehashed
@@ -12,9 +16,55 @@ from cryptography.hazmat.primitives.hashes import SHA256
 from cryptography.hazmat.primitives.serialization import Encoding
 
 from skillsign.app import real_edges
+from skillsign.domain.skill_tree import MAX_BYTES, MAX_DEPTH, MAX_ENTRIES, MAX_FILES
 from skillsign.infra.signer import Signed
 from skillsign.presentation.edges import Edges
 from tests.conftest import SIGNER_URL, TEST_LOG_ID, FakeTrustedRoot, make_test_cert
+
+# The third-party calls that go to the network, or ask the provider or CI
+AMBIENT = "id.detect_credential"
+TRUST_CONFIG = "sigstore.sign.ClientTrustConfig.production"
+SIGNING_CONTEXT = "sigstore.sign.SigningContext.from_trust_config"
+REKOR = "urllib.request.urlopen"
+
+
+def trust_config(
+    source: Callable[[bool], Any] = lambda offline: FakeTrustedRoot(),
+) -> Any:
+    """Replace the fetch of Sigstore's trust configuration.
+
+    ``source(offline)`` gives the trust root, or None where there is none.
+    """
+
+    def production(offline: bool = False) -> SimpleNamespace:
+        return SimpleNamespace(trusted_root=source(offline))
+
+    return patch(TRUST_CONFIG, side_effect=production)
+
+
+def push_past(skill_dir: Path, limit: str) -> None:
+    """Add to a skill directory until it is past one of the skill limits.
+
+    A name that is not a limit is a ValueError.
+
+    Raises:
+        ValueError: There is no such limit.
+    """
+    big = skill_dir / "past-the-limit"
+    big.mkdir()
+    if limit == "MAX_FILES":
+        for number in range(MAX_FILES + 1):
+            (big / f"{number}").touch()
+    elif limit == "MAX_BYTES":
+        with (big / "large").open("wb") as handle:
+            handle.truncate(MAX_BYTES + 1)
+    elif limit == "MAX_ENTRIES":
+        for number in range(MAX_ENTRIES + 1):
+            (big / f"{number}").mkdir()
+    elif limit == "MAX_DEPTH":
+        big.joinpath(*["d"] * MAX_DEPTH).mkdir(parents=True)
+    else:
+        raise ValueError(limit)
 
 
 def make_jwt(**claims: Any) -> str:

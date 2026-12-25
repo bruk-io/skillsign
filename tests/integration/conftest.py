@@ -16,6 +16,7 @@ from cryptography.hazmat.primitives.asymmetric.ec import ECDSA
 from cryptography.hazmat.primitives.asymmetric.utils import Prehashed
 from cryptography.hazmat.primitives.hashes import SHA256
 from cryptography.hazmat.primitives.serialization import Encoding
+from sigstore.oidc import Issuer
 
 from skillsign.presentation.skills import find_sidecar
 from tests.adapters import sign_skill, write_sidecar
@@ -24,11 +25,16 @@ from tests.conftest import (
     SKILL_ID,
     SKILL_VERSION,
     TEST_LOG_ID,
-    FakeTrustedRoot,
     make_signed_sidecar,
     make_test_cert,
     sign_set,
     write_sidecar_yaml,
+)
+from tests.integration.fake_edges import (
+    AMBIENT,
+    SIGNING_CONTEXT,
+    make_jwt,
+    trust_config,
 )
 
 pytestmark = pytest.mark.integration
@@ -79,22 +85,26 @@ class _FakeSigner:
         return bundle
 
 
+@pytest.fixture(autouse=True)
+def no_interactive_login() -> Iterator[None]:
+    """Fail a test that would open a browser to log in, instead of waiting."""
+    refused = AssertionError("a test reached the interactive login")
+    with patch.object(Issuer, "identity_token", side_effect=refused):
+        yield
+
+
 @pytest.fixture
 def sigstore() -> Iterator[MagicMock]:
-    """Fake the Sigstore edge: signing and the trust root.
+    """Fake the Sigstore edge: identity, signing and the trust root.
 
-    Returns the mock that asks for the identity token.
+    Returns the mock that asks for the ambient identity token.
     """
     context = MagicMock()
     context.signer.return_value.__enter__.return_value = _FakeSigner()
     with (
-        patch("skillsign.infra.auth.get_identity_token") as token,
-        patch("skillsign.infra.signer.ClientTrustConfig"),
-        patch(
-            "skillsign.infra.signer.SigningContext.from_trust_config",
-            return_value=context,
-        ),
-        patch("skillsign.infra.tuf.get_trusted_root", return_value=FakeTrustedRoot()),
+        patch(AMBIENT, return_value=make_jwt()) as token,
+        trust_config(),
+        patch(SIGNING_CONTEXT, return_value=context),
     ):
         yield token
 

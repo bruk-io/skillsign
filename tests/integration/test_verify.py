@@ -6,6 +6,7 @@ root and the Rekor query.
 
 import base64
 import hashlib
+import io
 import json
 import os
 from collections.abc import Callable, Iterator
@@ -19,11 +20,9 @@ from cryptography.hazmat.primitives.asymmetric.ec import ECDSA
 from cryptography.hazmat.primitives.asymmetric.utils import Prehashed
 from cryptography.hazmat.primitives.hashes import SHA256
 
-from skillsign.domain import skill_tree
 from skillsign.domain.digest import compute_skill_digest
 from skillsign.domain.errors import SkillSignError
 from skillsign.domain.verify import ExpectedSigner, VerificationResult, exit_code_for
-from skillsign.infra.rekor import RekorRecord
 from skillsign.presentation.skills import read_skill_tree
 from tests.adapters import log_entry_from_sidecar, read_sidecar, verify_skill
 from tests.conftest import (
@@ -38,13 +37,14 @@ from tests.conftest import (
     write_sidecar_yaml,
 )
 from tests.integration.conftest import make_skill, setup_files, sign_to_disk
+from tests.integration.fake_edges import REKOR, push_past, trust_config
 
 _EXPECTED = ExpectedSigner(SIGNER_URL, ISSUER)
 
 
 @pytest.fixture(autouse=True)
 def trust_root() -> Iterator[None]:
-    with patch("skillsign.infra.tuf.get_trusted_root", return_value=FakeTrustedRoot()):
+    with trust_config():
         yield
 
 
@@ -124,7 +124,6 @@ def test_tampered_wrong_key_signature(tmp_path: Path) -> None:
 
 
 def test_unreadable_skill_file_raises_error(tmp_path: Path) -> None:
-    from skillsign.domain.errors import SkillSignError
 
     skill_path, _ = setup_files(tmp_path)
     skill_path.unlink()
@@ -163,7 +162,7 @@ def test_changed_log_entry_is_invalid_cert(
     skill_path, sidecar_path = setup_files(tmp_path)
     _edit(sidecar_path, field, value)
 
-    with patch("skillsign.infra.rekor.query_rekor_entry") as query:
+    with patch(REKOR) as query:
         result, _meta = verify_skill(
             skill_path, expected_signer=_EXPECTED, strict=strict
         )
@@ -198,11 +197,11 @@ def test_failed_refresh_fails_without_reading_offline_data(tmp_path: Path) -> No
     skill_path, _ = setup_files(tmp_path)
     asked: list[bool] = []
 
-    def source(offline: bool = False) -> Any:
+    def source(offline: bool) -> Any:
         asked.append(offline)
         return FakeTrustedRoot() if offline else None
 
-    with patch("skillsign.infra.tuf.get_trusted_root", source):
+    with trust_config(source):
         result, meta = verify_skill(skill_path, expected_signer=_EXPECTED)
 
     assert result == VerificationResult.INVALID_CERT
@@ -213,10 +212,10 @@ def test_failed_refresh_fails_without_reading_offline_data(tmp_path: Path) -> No
 def test_offline_reads_offline_data(tmp_path: Path) -> None:
     skill_path, _ = setup_files(tmp_path)
 
-    def source(offline: bool = False) -> Any:
+    def source(offline: bool) -> Any:
         return FakeTrustedRoot() if offline else None
 
-    with patch("skillsign.infra.tuf.get_trusted_root", source):
+    with trust_config(source):
         result, meta = verify_skill(skill_path, expected_signer=_EXPECTED, offline=True)
 
     assert result == VerificationResult.VERIFIED, meta
@@ -239,15 +238,11 @@ def _rekor_entry(sidecar_path: Path) -> dict[str, Any]:
 
 
 def _strict(skill_path: Path, **rekor: Any) -> tuple[VerificationResult, dict]:
-    if isinstance(rekor.get("return_value"), dict):
-        answer = rekor["return_value"]
-        rekor["return_value"] = RekorRecord(
-            body=answer.get("body", ""),
-            integratedTime=answer.get("integratedTime"),
-            logID=answer.get("logID"),
-            logIndex=answer.get("logIndex"),
-        )
-    with patch("skillsign.infra.rekor.query_rekor_entry", **rekor):
+    """Verify with --strict, Rekor answering as told."""
+    if "return_value" in rekor:
+        answer = json.dumps({"uuid": rekor["return_value"]}).encode()
+        rekor["return_value"] = io.BytesIO(answer)
+    with patch(REKOR, **rekor):
         return verify_skill(skill_path, expected_signer=_EXPECTED, strict=True)
 
 
@@ -303,7 +298,7 @@ def test_strict_rejects_another_entry_field(
 
 def test_strict_query_failure_is_invalid_cert(tmp_path: Path) -> None:
     skill_path, _ = setup_files(tmp_path)
-    result, meta = _strict(skill_path, side_effect=SkillSignError("refused"))
+    result, meta = _strict(skill_path, side_effect=OSError("refused"))
     assert result == VerificationResult.INVALID_CERT
     assert "failed" in meta["error"]
 
@@ -477,18 +472,10 @@ def test_sidecar_that_is_not_a_file_is_tampered(tmp_path: Path, kind: str) -> No
 
 
 @pytest.mark.parametrize(
-    ("limit", "value"),
-    [
-        ("MAX_FILES", 2),
-        ("MAX_BYTES", 10),
-        ("MAX_ENTRIES", 2),
-        ("MAX_DEPTH", 0),
-    ],
+    "limit", ["MAX_FILES", "MAX_BYTES", "MAX_ENTRIES", "MAX_DEPTH"]
 )
-def test_skill_past_a_limit_is_tampered(
-    signed_skill: Path, monkeypatch: pytest.MonkeyPatch, limit: str, value: int
-) -> None:
-    monkeypatch.setattr(skill_tree, limit, value)
+def test_skill_past_a_limit_is_tampered(signed_skill: Path, limit: str) -> None:
+    push_past(signed_skill.parent, limit)
     result, meta = _verify(signed_skill)
     assert result == VerificationResult.TAMPERED
     assert "more than" in meta["error"]
