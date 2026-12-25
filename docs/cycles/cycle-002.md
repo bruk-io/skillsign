@@ -1,5 +1,7 @@
 # Cycle 002
 
+Dated record: this note describes the project at the time it was written.
+
 ## Batch
 - Issues: #4, #5, #6
 - Agents: 1 implementation (lead), 2 reviewers (code-reviewer, crypto-reviewer)

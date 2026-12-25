@@ -2,7 +2,7 @@
 
 SkillSign's architecture is modeled using the [C4 methodology](https://c4model.com/) and built with [LikeC4](https://likec4.dev/).
 
-The interactive architecture site is available at [architecture/](architecture/).
+The interactive architecture site is available at [architecture/](../../architecture/).
 
 ## Overview
 

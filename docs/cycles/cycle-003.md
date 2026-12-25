@@ -1,5 +1,7 @@
 # Cycle 003
 
+Dated record: this note describes the project at the time it was written.
+
 ## Batch
 - Issues: #7, #8, #9 (sidecar writer, sidecar reader, verification engine)
 - Agents: 2 implementation (parallel sidecar writer + reader, then verification engine), 5 reviewers (code, crypto, identity, input-surface, consistency)
