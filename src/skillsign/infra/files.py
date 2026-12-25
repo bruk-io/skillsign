@@ -23,9 +23,16 @@ type _Select = Callable[[Sequence[str], bool], list[str]]
 # Says whether a walk descends from a directory into one of its subdirectories
 type _Follow = Callable[[str, str], bool]
 
+# Told of each part of a tree that cannot be searched
+type _Refused = Callable[[OSError], None]
+
 
 def expand_paths(
-    args: Sequence[str], *, select: _Select, max_repeats: int = _MAX_REPEATS
+    args: Sequence[str],
+    *,
+    select: _Select,
+    covers: Callable[[str], bool] | None = None,
+    max_repeats: int = _MAX_REPEATS,
 ) -> list[str]:
     """Return the files that the arguments name, in order and without repeats.
 
@@ -38,7 +45,10 @@ def expand_paths(
     entries and ignores case from the first part with a wildcard on; the
     directories before it are used as typed. A directory the pattern matches
     must hold a skill file, unless it is inside a matched one that does.
-    Searching a directory that cannot be listed raises too.
+    Searching a directory that cannot be listed raises too, unless it is inside
+    the directory of a returned file for which ``covers`` is True: the caller
+    says by that that checking the file searches the whole directory, and so
+    fails on it for that file alone.
 
     A leading directory of a pattern that is there as typed is searched as that
     directory. If its name, read as a pattern, matches another directory beside
@@ -49,30 +59,52 @@ def expand_paths(
             an argument has two readings.
     """
     files: dict[str, None] = {}
+    unsearched: list[OSError] = []
+    refused = _refuse if covers is None else unsearched.append
     for arg in args:
-        found = _expand(arg, select, max_repeats)
+        found = _expand(arg, select, max_repeats, refused)
         if not found:
+            # What could not be searched may be why, so it is what is said
+            for error in unsearched:
+                _refuse(error)
             raise InfraError(f"no files matched {arg!r}", 10)
         files.update(dict.fromkeys(found))
+    if unsearched and covers is not None:
+        _require_covered(unsearched, [PurePath(f).parent for f in files if covers(f)])
     return list(files)
 
 
-def _expand(arg: str, select: _Select, max_repeats: int) -> list[str]:
+def _require_covered(errors: Sequence[OSError], covered: Sequence[PurePath]) -> None:
+    """Refuse what could not be searched and is inside no covered directory.
+
+    It raises InfraError when there is such a part.
+    """
+    directories = set(covered)
+    for error in errors:
+        if directories.isdisjoint(PurePath(error.filename).parents):
+            _refuse(error)
+
+
+def _expand(
+    arg: str, select: _Select, max_repeats: int, refused: _Refused
+) -> list[str]:
     """Return the sorted files for one argument.
 
     Raises:
         InfraError: A directory that a pattern matches holds no skill file.
     """
     if os.path.exists(arg):
-        named = sorted(_skill_files(arg, select)) if os.path.isdir(arg) else [arg]
+        named = [arg]
+        if os.path.isdir(arg):
+            named = sorted(_skill_files(arg, select, refused))
         if not _GLOB_CHARS.isdisjoint(arg):
-            _require_no_other_files(arg, named, select, max_repeats)
+            _require_no_other_files(arg, named, select, max_repeats, refused)
         return named
     _require_no_broken_path(arg)
     if _GLOB_CHARS.isdisjoint(arg):
         return []
     literal = _count_literal_parts(PurePath(arg).parts)
-    found, empty = _pattern_files(arg, literal, select, max_repeats)
+    found, empty = _pattern_files(arg, literal, select, max_repeats, refused)
     if empty:
         raise InfraError(
             f"no skill file in {empty[0]!r}, which {arg!r} matches",
@@ -82,7 +114,7 @@ def _expand(arg: str, select: _Select, max_repeats: int) -> list[str]:
 
 
 def _pattern_files(
-    pattern: str, literal: int, select: _Select, max_repeats: int
+    pattern: str, literal: int, select: _Select, max_repeats: int, refused: _Refused
 ) -> tuple[set[str], list[str]]:
     """Return what a pattern gives when its first parts are taken as typed.
 
@@ -92,11 +124,11 @@ def _pattern_files(
     found: set[str] = set()
     filled: set[PurePath] = set()
     bare: list[str] = []
-    for match in _matches(pattern, literal, max_repeats):
+    for match in _matches(pattern, literal, max_repeats, refused):
         if not os.path.isdir(match):
             found.add(match)
             continue
-        files = set(_skill_files(match, select))
+        files = set(_skill_files(match, select, refused))
         found.update(files)
         if files:
             filled.add(PurePath(match))
@@ -106,7 +138,11 @@ def _pattern_files(
 
 
 def _require_no_other_files(
-    arg: str, named: Sequence[str], select: _Select, max_repeats: int
+    arg: str,
+    named: Sequence[str],
+    select: _Select,
+    max_repeats: int,
+    refused: _Refused,
 ) -> None:
     """Refuse an existing path that, read as a pattern, matches other files too.
 
@@ -115,7 +151,7 @@ def _require_no_other_files(
     """
     typed = {PurePath(path) for path in named}
     for literal in _readings(PurePath(arg).parts):
-        matched, _ = _pattern_files(arg, literal, select, max_repeats)
+        matched, _ = _pattern_files(arg, literal, select, max_repeats, refused)
         others = sorted(path for path in matched if PurePath(path) not in typed)
         if others:
             raise InfraError(
@@ -205,14 +241,17 @@ def _require_one_reading(above: Sequence[str], part: str) -> None:
             )
 
 
-def _skill_files(directory: str, select: _Select) -> Iterator[str]:
+def _skill_files(directory: str, select: _Select, refused: _Refused) -> Iterator[str]:
     """Yield the files to check at any depth below ``directory``."""
-    for parent, _, names in _walk(directory, _each_directory_once(directory)):
+    follow = _each_directory_once(directory)
+    for parent, _, names in _walk(directory, follow, refused):
         for name in select(names, parent == directory):
             yield os.path.join(parent, name)
 
 
-def _matches(pattern: str, literal: int, max_repeats: int) -> Iterator[str]:
+def _matches(
+    pattern: str, literal: int, max_repeats: int, refused: _Refused
+) -> Iterator[str]:
     """Yield the paths that match a glob pattern, ignoring case.
 
     The first ``literal`` parts, and the parts without ``*?[`` that follow them,
@@ -243,7 +282,7 @@ def _matches(pattern: str, literal: int, max_repeats: int) -> Iterator[str]:
     follow = _each_path_without_loops(base) if max_depth is None else _each_path
     searched: set[str] = set()
     repeats = 0
-    for parent, subdirectories, names in _walk(base, follow):
+    for parent, subdirectories, names in _walk(base, follow, refused):
         real = os.path.realpath(parent)
         repeats += real in searched
         searched.add(real)
@@ -263,18 +302,20 @@ def _matches(pattern: str, literal: int, max_repeats: int) -> Iterator[str]:
             subdirectories.clear()
 
 
-def _walk(top: str, follow: _Follow) -> Iterator[tuple[str, list[str], list[str]]]:
+def _walk(
+    top: str, follow: _Follow, refused: _Refused
+) -> Iterator[tuple[str, list[str], list[str]]]:
     """Walk a tree as ``os.walk`` does, through the links that ``follow`` allows.
 
     Real directories are visited before symlinked ones. Clearing the yielded
     list of subdirectories stops the descent. A directory that cannot be listed
-    goes to ``_refuse``.
+    or a link that cannot be followed goes to ``refused``.
     """
     for parent, subdirectories, names in os.walk(
-        top, onerror=_refuse, followlinks=True
+        top, onerror=refused, followlinks=True
     ):
         for name in names:
-            _require_readable_link(os.path.join(parent, name))
+            _require_readable_link(os.path.join(parent, name), refused)
         subdirectories.sort(
             key=lambda name: (os.path.islink(os.path.join(parent, name)), name)
         )
@@ -319,7 +360,7 @@ def _each_path(_: str, __: str) -> bool:
     return True
 
 
-def _require_readable_link(path: str) -> None:
+def _require_readable_link(path: str, refused: _Refused) -> None:
     """Refuse a symlink whose target cannot be inspected.
 
     ``os.walk`` lists such a link as a file, so a directory behind it would be
@@ -332,7 +373,7 @@ def _require_readable_link(path: str) -> None:
     except FileNotFoundError:
         return
     except OSError as e:
-        _refuse(e)
+        refused(e)
 
 
 def _refuse(error: OSError) -> None:
