@@ -8,6 +8,7 @@ _build/ left from an earlier build says nothing about the tree as it is now.
 """
 
 import html
+import importlib
 import json
 import os
 import re
@@ -522,3 +523,19 @@ def test_the_draft_advisory_is_not_part_of_the_built_site() -> None:
 
     assert "**Status: draft.**" in advisory.read_text()
     assert f"  {advisory.name}\n" in excluded.partition("\n\n")[0] + "\n"
+
+
+def test_the_changelog_names_library_parts_that_exist() -> None:
+    changelog = (ROOT / "CHANGELOG.md").read_text()
+    rows = [line for line in changelog.splitlines() if line.startswith("| `")]
+    now = " ".join(row.split("|")[2] for row in rows)
+    names = re.findall(r"`(skillsign\.[a-z_.]+)\.([A-Za-z_]+)", now)
+
+    assert f"## {VERSION} " in changelog
+    assert names
+    for module, name in names:
+        assert hasattr(importlib.import_module(module), name), f"{module}.{name}"
+    assert (
+        broken_links(ROOT / "CHANGELOG.md", markdown_links(changelog), build=BUILD)
+        == []
+    )
