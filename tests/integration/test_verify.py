@@ -187,6 +187,12 @@ def test_wrong_signer_is_identity_mismatch(tmp_path: Path) -> None:
     assert result == VerificationResult.IDENTITY_MISMATCH
 
 
+def test_signer_who_is_not_the_owner_is_skill_id_mismatch(tmp_path: Path) -> None:
+    skill_path, _ = setup_files(tmp_path, skill_id="github.com/other-org/x")
+    result, _meta = verify_skill(skill_path, expected_signer=_EXPECTED)
+    assert result == VerificationResult.SKILL_ID_MISMATCH
+
+
 def test_verified_email_signer(tmp_path: Path) -> None:
     skill_path, _ = setup_files(tmp_path, signer=SIGNER_EMAIL)
     result, meta = verify_skill(
