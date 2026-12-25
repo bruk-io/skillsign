@@ -1,0 +1,29 @@
+---
+kind: task
+step: 4
+delivers: [R1, R12, R13, R14]
+depends: [02-verify-with-policy]
+size: 3
+---
+# Task: Add --policy-digest and --signer-org
+
+## What to build
+
+Read `intent/trust-policy/spec.md` and step 4 of `intent/trust-policy/plan.md`. Build on `main` as it is when you start: the trusted-verification, whole-skill-signature, owner-standards and hardened-delivery work lands first and moves or renames files. The paths below are those of `main` with only trusted-verification built. Where a file has moved (owner-standards splits `src/skillsign/` into `domain/`, `infra/`, `presentation/` and `app.py`), change it where it now is, keep pure decisions apart from I/O and satisfy the import and purity check.
+
+Step 4 of the plan: two options on `verify` in `src/skillsign/cli.py`, using the `--policy` handling and `Trust` of task 02 and `signer_org_policy` of task 01.
+
+- `--policy-digest <value>`: the value is `sha256:` and 64 lowercase hex characters, and needs `--policy`. The policy bytes are read once, hashed with SHA-256, compared, and then those same bytes are parsed. A mismatch, a badly formed value or no `--policy` exits `10`.
+- `--signer-org <org>`: builds the policy with `signer_org_policy` and uses it as `--policy` would. It exits `10` when given with `--policy`, `--signer` or `--signer-issuer`. It is the third way to state trust, so the message for no stated trust names it too, and it makes an unsigned file count as exit `3`.
+
+All these errors are found before the first skill file is read.
+
+## Done when
+
+- The right digest verifies; a wrong digest, a badly formed one and `--policy-digest` without `--policy` each exit `10` with no file result.
+- The bytes hashed are the bytes parsed: the policy file is read once.
+- `--signer-org` verifies a GitHub Actions workflow identity of that organisation and reports POLICY_FAIL, exit `3`, for any other signer.
+- `--signer-org` with `--policy`, `--signer` or `--signer-issuer` exits `10`, as does a value with an uppercase letter.
+- An unsigned file is UNSIGNED with exit `3` under `--signer-org`.
+- The exit `10` message for no stated trust names all three ways.
+- `uv run ruff check . && uv run ruff format --check . && uv run mypy src/ && uv run pytest tests/unit tests/integration` passes, or `./entrypoint check` where it exists. Nothing signs against real Sigstore.
