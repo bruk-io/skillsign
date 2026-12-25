@@ -2,159 +2,74 @@ views {
 
   dynamic view signingFlow {
     title 'Flows / Skill Author / Signing'
-    description 'How a skill author signs a SKILL.md file using the SkillSign CLI (Section 7.2)'
+    description 'How a skill author signs a skill with the SkillSign CLI (Section 7.2)'
     variant sequence
 
     skillAuthor -> skillsign.cli.signingEngine 'Runs: skillsign sign ./SKILL.md'
 
-    skillsign.cli.signingEngine -> skillsign.cli.manifestReader {
-      title 'Reads and validates manifest'
+    skillsign.cli.signingEngine -> skillsign.cli.skillTree {
+      title 'Reads and hashes every file of the skill (steps 1-2)'
       notes '''
-        1. Reads skillsign.yaml for skill_id and skill_version
-        2. Validates skill_id format (3 segments, ASCII only, max 255 chars)
-        3. Validates skill_version (non-empty, printable ASCII, max 255 chars)
+        Only a SKILL.md can be signed. Every file under its directory is
+        covered, hidden ones and .git too, except its own sidecar. Links and
+        special files are refused, and there are limits (Section 5.1).
       '''
     }
 
-    skillsign.cli.manifestReader -> skillsign.skillFiles 'Reads skillsign.yaml manifest'
+    skillsign.cli.skillTree -> skillsign.skillFiles 'Reads the skill directory'
 
-    skillsign.cli.signingEngine -> skillsign.skillFiles {
-      title 'Checks for existing sidecar (step 3)'
+    skillsign.cli.signingEngine -> skillsign.cli.manifestReader 'Reads skill_id and skill_version (step 3)'
+
+    skillsign.cli.manifestReader -> skillsign.skillFiles 'Reads skillsign.yaml'
+
+    skillsign.cli.signingEngine -> skillsign.cli.sidecarManager {
+      title 'Refuses to replace a sidecar without --force (step 4)'
+    }
+
+    skillsign.cli.signingEngine -> skillsign.cli.skillTree {
+      title 'Computes the digest (step 5)'
       notes '''
-        signing.py checks sidecar_path.exists() directly on the filesystem.
-        If a .skillsign sidecar already exists, fail with exit code 10 unless --force.
-        Prevents accidental re-signing with a different key.
+        SHA-256 over "skillsign:v2", the RFC 8785 JSON of the file list,
+        skill_id and skill_version, separated by null bytes. The CLI then
+        lists the covered files on stderr.
       '''
     }
 
-    skillsign.cli.signingEngine -> skillsign.cli.canonicalProcessor {
-      title 'Requests canonical form and digest (steps 4-5)'
-      notes '''
-        Canonical form: strip BOM, normalize line endings,
-        strip trailing whitespace per line, single trailing newline.
-        Digest over: "skillsign:v1" + \0 + canonical + \0 + skill_id + \0 + skill_version
-      '''
-    }
-
-    skillsign.cli.signingEngine -> skillsign.skillFiles 'Reads SKILL.md file bytes (step 4)'
-
-    skillsign.cli.signingEngine -> skillsign.cli.authHandler 'Requests OIDC authentication (step 6)'
-
-    skillsign.cli.authHandler -> skillsign.cli.authHandler {
-      title 'Detects authentication mode'
-      notes '''
-        auth.py tries ambient credential detection first (detect_credential("sigstore")).
-        If an ambient OIDC token is found (CI environment), uses it directly.
-        Otherwise, falls back to interactive browser-based OAuth.
-        The mode determines the SAN type on the resulting Fulcio certificate
-        and therefore the trust properties of the signature.
-      '''
-    }
+    skillsign.cli.signingEngine -> skillsign.cli.authHandler 'Requests an identity token (step 6)'
 
     skillsign.cli.authHandler -> github {
-      title 'CI path: ambient OIDC token from GitHub Actions'
+      title 'CI: ambient OIDC token from GitHub Actions'
       notes '''
-        GitHub Actions runtime generates a JWT signed by GitHub's private key.
-        Claims include: repository, workflow, ref, sha, run_id.
-        The signer cannot forge this token — only code running inside
-        the actual GitHub Actions workflow receives it.
-
-        Fulcio verifies the JWT against GitHub's public OIDC keys and issues
-        a certificate with a URI SAN encoding the exact workflow identity:
+        The certificate then has a URI SAN naming the workflow:
         https://github.com/{org}/{repo}/.github/workflows/{workflow}.yml@refs/heads/{branch}
-
-        Trust properties:
-        - Identity is scoped to a specific repo, workflow, and branch
-        - No human credentials involved — ephemeral, per-run
-        - Enables signer_org policy matching (extract org from URL path)
-        - Attacker must compromise repo write access AND trigger CI to abuse
       '''
     }
 
     skillsign.cli.authHandler -> sigstoreDex {
-      title 'Interactive path: browser-based OAuth via Sigstore Dex'
+      title 'Otherwise: browser sign-in through Sigstore Dex'
       notes '''
-        Opens browser to oauth2.sigstore.dev/auth (Dex instance).
-        User picks an identity provider: Google, GitHub, or Microsoft.
-        Dex verifies the OAuth flow and issues a JWT to Fulcio.
-
-        Fulcio verifies the Dex JWT and issues a certificate with an
-        email SAN (RFC822Name) — the email from the chosen OAuth provider
-        (e.g., user@gmail.com).
-
-        Trust properties:
-        - Identity is a person (email), not scoped to any repo or org
-        - Proves email ownership only — says nothing about authorization
-        - Cannot match signer_org policy (no URL to extract org from)
-        - SKILL_ID_MISMATCH owner-path check is skipped for email signers
-        - Attacker only needs the email account credentials to sign as this identity
-        - Suitable for development; CI signing preferred for production trust
+        The certificate then has an email SAN, also for a GitHub sign-in.
+        The owner check on skill_id is skipped for an email signer.
       '''
     }
 
-    skillsign.cli.signingEngine -> fulcio {
-      title 'Submits OIDC token and ephemeral public key via Sigstore SDK (steps 7-8)'
-      notes '''
-        signing.py calls SigningContext.from_trust_config() and ctx.signer(identity_token).
-        The Sigstore SDK internally: generates ephemeral ECDSA P-256 keypair,
-        submits OIDC token + public key to Fulcio, receives short-lived X.509 certificate
-        (~10 min validity) binding the public key to the verified identity.
+    skillsign.cli.signingEngine -> skillsign.cli.sigstoreSigner 'Has the digest signed and logged (steps 7-9)'
 
-        Fulcio verifies the OIDC token signature against the issuer's public keys.
-        The certificate SAN type depends on the OIDC provider:
-        - GitHub Actions OIDC → URI SAN (workflow URL)
-        - Sigstore Dex (Google/GitHub/Microsoft OAuth) → Email SAN (RFC822Name)
-        Fulcio never trusts the caller's claims — it builds the SAN from
-        the verified OIDC token claims only.
+    skillsign.cli.sigstoreSigner -> fulcio 'Gets a short-lived certificate for an ephemeral key'
+
+    skillsign.cli.sigstoreSigner -> rekor {
+      title 'Logs the signature in Rekor version 1'
+      notes '''
+        Rekor answers with the log index, the integrated time and a signed
+        entry timestamp. No sidecar is written without that answer.
       '''
     }
 
-    skillsign.cli.signingEngine -> skillsign.cli.signingEngine {
-      title 'Signs digest with ephemeral ECDSA P-256 key (step 8, inside SDK)'
-      notes '''
-        The Sigstore SDK signs the 32-byte SHA-256 digest via signer.sign_artifact(Hashed).
-        The ephemeral private key is created and discarded within the SDK context manager.
-      '''
-    }
+    skillsign.cli.signingEngine -> skillsign.cli.sidecarManager 'Assembles the sidecar fields (step 10)'
 
-    skillsign.cli.signingEngine -> rekor {
-      title 'Submits signature, certificate, and digest as hashedrekord/v0.0.1 entry via Sigstore SDK (step 9)'
-      notes '''
-        The Sigstore SDK submits to Rekor internally during sign_artifact().
-        Rekor returns: log entry UUID, integrated_time, and Signed Entry Timestamp (SET).
-        signing.py extracts these from bundle.log_entry._inner after sign_artifact() returns.
-        Sidecar MUST NOT be written until Rekor confirms the log entry.
-      '''
-    }
+    skillsign.cli.sidecarManager -> skillsign.skillFiles 'Writes SKILL.md.skillsign atomically (step 11)'
 
-    skillsign.cli.signingEngine -> skillsign.cli.signingEngine {
-      title 'Assembles sidecar dict from Sigstore Bundle fields (step 10)'
-      notes '''
-        signing.py calls _assemble_sidecar() which extracts: signature (DER Base64),
-        certificate (PEM), signer (URI SAN or email SAN from cert), digest (sha256:hex),
-        rekor_log_id (hex of key_id), rekor_timestamp (ISO 8601 UTC),
-        rekor_set (already-base64 SET from inclusion_promise).
-        Returns dict — does NOT write file; sidecar writing is done by CLI.
-      '''
-    }
-
-    // cli.py bridges signingEngine and sidecarManager: calls write_sidecar() with the dict returned by sign_skill()
-    skillsign.cli.sidecarManager -> skillsign.skillFiles {
-      title 'Writes SKILL.md.skillsign sidecar atomically via temp file rename (step 11)'
-      notes '''
-        The CLI layer (cli.py) calls sidecar.write_sidecar() with the dict
-        returned by signing.sign_skill(). The signing engine does not import
-        sidecar.py — the CLI entry point orchestrates the handoff.
-      '''
-    }
-
-    skillsign.cli.signingEngine -> skillAuthor {
-      title 'Signing complete — exit code 0'
-      notes '''
-        All 11 steps succeeded. The sidecar file is written and the
-        Rekor transparency log entry is confirmed. The skill is now signed.
-      '''
-    }
+    skillsign.cli.signingEngine -> skillAuthor 'Signed, exit code 0'
   }
 
 }

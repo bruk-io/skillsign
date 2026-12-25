@@ -4,82 +4,93 @@ model {
 
     component authHandler 'Auth Handler' {
       technology 'OIDC'
-      description 'Obtains OIDC identity token for signing. Detects ambient CI credentials first (GitHub Actions OIDC via detect_credential("sigstore") with client ID _SIGSTORE_CLIENT_ID="sigstore"). Falls back to interactive browser-based flow via Sigstore OAuth issuer (oauth2.sigstore.dev/auth). Returns IdentityToken for use with Sigstore SigningContext.'
+      description 'infra/auth.py. Takes the ambient credential of a CI job if there is one, and otherwise opens a browser to sign in through Sigstore. No session is kept.'
     }
 
-    component canonicalProcessor 'Canonical Form Processor' {
-      technology 'UTF-8, SHA-256'
-      description 'Implemented across canonical.py and digest.py. canonical.py: 8-step normalization (BOM strip, CRLF normalization, trailing whitespace trim, single trailing newline, UTF-8 encode, null-byte rejection). digest.py: domain-separated SHA-256 over "skillsign:v1" + \x00 + canonical + \x00 + skill_id + \x00 + skill_version. Also validates skill_id and skill_version format.'
+    component skillTree 'Skill Tree and Digest' {
+      technology 'SHA-256, RFC 8785'
+      description 'domain/skill_tree.py, domain/digest.py and infra/skill_tree.py. Walks a skill directory without following links, hashes every file but the sidecar, and computes SHA-256 over "skillsign:v2", the canonical JSON of the file list, skill_id and skill_version. Validates skill_id and skill_version.'
     }
 
     component signingEngine 'Signing Engine' {
-      technology 'ECDSA P-256, X.509'
-      description 'Orchestrates the signing protocol via Sigstore SDK: reads manifest, canonicalizes SKILL.md, computes digest, obtains OIDC identity token, invokes SigningContext.signer() which generates ephemeral keypair, obtains Fulcio certificate, signs digest, and submits to Rekor. Extracts signer identity from certificate SAN (URI for GitHub Actions OIDC, email for personal OAuth via Dex). Returns assembled sidecar dict; sidecar writing is delegated to the CLI layer.'
+      technology 'Python'
+      description 'presentation/sign.py and domain/signing.py. The order of calls that signs a skill (Section 7.2.1) and the sidecar fields made from the answer.'
+    }
+
+    component sigstoreSigner 'Sigstore Signer' {
+      technology 'sigstore SDK, ECDSA P-256'
+      description 'infra/signer.py. Has Fulcio certify an ephemeral key, signs the digest with it and logs it in Rekor version 1.'
     }
 
     component verificationEngine 'Verification Engine' {
       technology 'ECDSA P-256, X.509'
-      description 'Orchestrates verification: reads sidecar via SidecarManager, recomputes digest, verifies ECDSA P-256 signature using certificate public key, validates cert chain against Fulcio root via TUF TrustedRoot and pyOpenSSL, checks EKU id-kp-codeSigning OID, verifies SAN identity match (URI or email), checks temporal binding (rekor_timestamp within cert validity), and checks SKILL_ID_MISMATCH owner-path consistency (skipped for email signers). In --strict mode, delegates live Rekor queries to rekorClient to confirm log entry existence and digest match. Phase 2: SET cryptographic verification against Rekor public key.'
+      description 'presentation/verify.py and domain/verify.py. Checks the files, signature, signed entry timestamp (SET), certificate chain, signer and issuer, skill_id owner and policy (Section 8.2). Verification needs a stated signer and issuer, or a policy.'
     }
 
     component policyEngine 'Policy Engine' {
       technology 'YAML 1.2'
-      description '[Phase 2, not yet implemented] Evaluates trust policies with first-match-wins rule evaluation, signer_org matching with lowercase normalization, and max_age_days enforcement against verified rekor_timestamp'
+      description 'domain/policy.py and infra/policy.py. Rules are read in order and the first match decides; the default is deny. A rule names signer with issuer, signer_org or, to deny, skill_id, and may narrow by signer_repo, signer_ref and max_age_days.'
     }
 
     component sidecarManager 'Sidecar Manager' {
       technology 'YAML 1.2'
-      description 'Implemented as a single sidecar.py module combining reader and writer. Writer: assembles canonical field-ordered YAML (PEM fields as literal block scalars) and writes atomically via temp file rename. Reader: parses with strictyaml (enforces no duplicates/anchors/aliases/tags), validates all fields (digest sha256:hex, signer as URL or email, base64 SET, PEM cert), max 64KB.'
+      description 'domain/sidecar.py and infra/sidecar.py. Version 2 sidecars of at most 512 KiB, accepted only as sign writes them, and written atomically.'
     }
 
     component manifestReader 'Manifest Reader' {
       technology 'YAML 1.2'
-      description 'Reads skillsign.yaml to extract skill_id and skill_version at signing time, with same strict YAML parsing restrictions as the sidecar (Section 7.3)'
+      description 'domain/manifest.py and infra/manifest.py. Reads skill_id and skill_version from skillsign.yaml at signing time (Section 7.3).'
     }
 
     component tufClient 'TUF Client' {
       technology 'TUF, HTTPS'
-      description 'Wraps Sigstore SDK TrustedRoot via infra/tuf.py. Fetches production TUF root metadata including Fulcio root certificates and Rekor public key. Falls back to cached metadata when offline. Used by verification engine for cert chain validation.'
+      description 'infra/tuf.py. Gets the Sigstore trust root, with the Fulcio certificates and Rekor keys. If it cannot be refreshed, verification fails. Cached data is used only with --offline.'
     }
 
     component rekorClient 'Rekor Client' {
       technology 'HTTPS, JSON'
-      description 'Wraps Rekor transparency log queries via infra/rekor.py. Fetches log entries by log ID using the Rekor search API (/api/v1/log/entries/retrieve). Used by verification engine in --strict mode to confirm the log entry exists and the digest and cert match.'
+      description 'infra/rekor.py. Checks the signed entry timestamp against the Rekor keys, and in strict mode fetches the log entry by its index.'
+    }
+
+    component hook 'Claude Code Hook' {
+      technology 'Python'
+      description 'presentation/hook.py, domain/claude_code.py and infra/claude_code.py. Finds the skills that a hook event could mean, verifies each and blocks unless all pass (Section 9.4).'
     }
 
     // Signing path
-    signingEngine -> authHandler 'Gets OIDC identity token from'
-    signingEngine -> canonicalProcessor 'Gets SHA-256 digest from'
-    signingEngine -> manifestReader 'Reads skill_id and skill_version from'
-    signingEngine -> skillsign.skillFiles 'Checks for existing .skillsign sidecar before signing'
-    // signingEngine returns sidecar dict; cli.py calls sidecarManager.write_sidecar() — no direct code dependency
+    signingEngine -> skillTree 'Gets the file list and digest from'
+    signingEngine -> manifestReader 'Gets skill_id and skill_version from'
+    signingEngine -> authHandler 'Gets an OIDC identity token from'
+    signingEngine -> sigstoreSigner 'Has the digest signed and logged by'
 
     // Verification path
-    verificationEngine -> canonicalProcessor 'Recomputes digest via'
-    verificationEngine -> sidecarManager 'Reads sidecar fields via'
-    verificationEngine -> tufClient 'Gets trusted Fulcio root certificates and Rekor public key from'
-    verificationEngine -> rekorClient 'Queries Rekor log entries for strict mode verification'
-    // Phase 2: policy evaluation (no policy.py yet)
-    verificationEngine -> policyEngine 'Passes verified signer identity, rekor_timestamp, and skill_id for policy evaluation [Phase 2]'
+    verificationEngine -> sidecarManager 'Reads sidecar fields with'
+    verificationEngine -> skillTree 'Reads the files and recomputes the digest with'
+    verificationEngine -> tufClient 'Gets the trust root from'
+    verificationEngine -> rekorClient 'Checks the SET with, and queries in strict mode'
+    verificationEngine -> policyEngine 'Applies the policy with'
+
+    hook -> verificationEngine 'Verifies each matching skill with'
 
   }
 
   // Actor and external system relationships
-  skillAuthor -> skillsign.cli.signingEngine 'Signs SKILL.md files via CLI'
-  skillConsumer -> skillsign.cli.verificationEngine 'Verifies skill signatures via CLI'
-  claudeCode -> skillsign.cli.verificationEngine 'Invokes verification before loading skills'
+  skillAuthor -> skillsign.cli.signingEngine 'Signs skills via the CLI'
+  skillConsumer -> skillsign.cli.verificationEngine 'Verifies skills via the CLI'
+  claudeCode -> skillsign.cli.hook 'Sends a hook event before loading a skill'
 
   // Component-to-external relationships
-  skillsign.cli.authHandler -> github 'Detects ambient OIDC token from GitHub Actions runtime (CI path)'
-  skillsign.cli.authHandler -> sigstoreDex 'Opens browser for OAuth login via Dex — user picks Google, GitHub, or Microsoft (interactive path)'
-  skillsign.cli.signingEngine -> fulcio 'Submits ephemeral public key and OIDC token via Sigstore SDK, receives short-lived X.509 certificate'
-  skillsign.cli.signingEngine -> rekor 'Submits signature, certificate, and digest as hashedrekord/v0.0.1 entry via Sigstore SDK'
-  skillsign.cli.rekorClient -> rekor 'Queries transparency log entries via HTTPS/JSON'
-  skillsign.cli.tufClient -> tuf 'Fetches current TUF root metadata via HTTPS'
-  skillsign.cli.tufClient -> skillsign.tufCache 'Reads and writes cached TUF metadata via local filesystem'
-  skillsign.cli.sidecarManager -> skillsign.skillFiles 'Reads and writes .skillsign sidecar files'
-  skillsign.cli.manifestReader -> skillsign.skillFiles 'Reads skillsign.yaml manifests'
-  // canonicalProcessor is pure (takes bytes, returns bytes) — no direct file I/O
-  skillsign.cli.policyEngine -> skillsign.skillFiles 'Reads .skillsign-policy.yaml trust policies [Phase 2]'
+  skillsign.cli.authHandler -> github 'Gets the ambient OIDC token of a GitHub Actions job'
+  skillsign.cli.authHandler -> sigstoreDex 'Opens a browser for OAuth sign-in via Dex'
+  skillsign.cli.sigstoreSigner -> fulcio 'Gets a short-lived X.509 certificate'
+  skillsign.cli.sigstoreSigner -> rekor 'Submits a hashedrekord/v0.0.1 entry'
+  skillsign.cli.rekorClient -> rekor 'Fetches a log entry in strict mode'
+  skillsign.cli.tufClient -> tuf 'Refreshes TUF metadata'
+  skillsign.cli.tufClient -> skillsign.tufCache 'Uses cached trust data through the sigstore library'
+  skillsign.cli.skillTree -> skillsign.skillFiles 'Reads skill directories'
+  skillsign.cli.sidecarManager -> skillsign.skillFiles 'Reads and writes .skillsign sidecars'
+  skillsign.cli.manifestReader -> skillsign.skillFiles 'Reads skillsign.yaml'
+  skillsign.cli.policyEngine -> skillsign.skillFiles 'Reads the policy file that --policy names'
+  skillsign.cli.hook -> skillsign.skillFiles 'Searches skill, command and workflow directories'
 
 }
