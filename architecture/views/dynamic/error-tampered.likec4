@@ -23,7 +23,8 @@ views {
       notes '''
         A file changed, added or removed, an execute bit changed, a link or
         special file, a limit passed, or a signature that does not verify. Files
-        are compared byte for byte. The files that differ are named.
+        are compared byte for byte. The files that differ are named once the
+        signed list is authenticated; past a limit, the limit is named instead.
       '''
     }
   }
