@@ -377,7 +377,7 @@ Verification reports success only against trust that the caller has stated, with
 2. `--signer-org <org>`, which stands for the GitHub Actions workflows of one organisation and so carries the Actions issuer itself;
 3. `--policy <file>`, whose `allow` rules each pin who signed (Section 10).
 
-`--policy` may be given with `--signer` and `--signer-issuer`, and then both must pass. `--signer-org` takes none of the other three. With no stated trust, with only one of `--signer` and `--signer-issuer` (also beside `--policy`), or with a `--signer` that is neither a GitHub URL nor an email address (Section 4.2), the CLI exits `10`, names the problem and reports no file as `VERIFIED`. The library entry point `verify_skill` cannot be called without stated trust either.
+`--policy` may be given with `--signer` and `--signer-issuer`, and then both must pass. `--signer-org` takes none of the other three. With no stated trust, with only one of `--signer` and `--signer-issuer` (also beside `--policy`), or with a `--signer` that is neither a GitHub URL nor an email address (Section 4.2), the CLI exits `10` and reports no file as `VERIFIED`, and it names the problem unless `--quiet` is given (Section 9.2). The library entry point `verify_skill` cannot be called without stated trust either.
 
 ### 8.2 Verification Algorithm
 
@@ -487,7 +487,7 @@ A global flag goes before the command, as in `skillsign --format json verify ...
 | Flag | Description |
 |------|-------------|
 | `--format json` | Output machine-readable JSON |
-| `--quiet` | Suppress what a command prints, so that only the exit code is left. It hides the warnings in results too. It does not hide a usage error, a log line of the library such as an unavailable trust root, or why `hook claude-code` blocks |
+| `--quiet` | Suppress what a command prints, so that only the exit code is left. It hides the warnings in results too. It does not hide an error found in reading the command line itself (an unknown or misplaced option or command, a missing argument, a value the argument parser rejects such as a `sign` path that does not exist, a repeated option of `verify`, or a path written like an option), a log line of the library such as an unavailable trust root, or why `hook claude-code` blocks. It does hide an error that a command reports itself, such as missing stated trust, an unusable policy file or an argument of `verify` that matches no file: only the exit code is left |
 | `--offline` | Verify with no network request: the cached or bundled trust data is used without being checked, and Rekor is not queried. The signed entry timestamp is still verified. Every offline verification warns that the cached trust data was not checked. It is accepted before and after `verify`. It exits `10` with `--strict`, and before `sign` or `auth login`, which then contact nothing and publish nothing. With a policy that uses `max_age_days` it exits `10` unless `--offline-age-skip` is given |
 | `--offline-age-skip` | A flag of `verify`, used with `--offline`. The age limits of the policy are not evaluated, so a rule matches on its other fields, and the output warns that the age was not checked. Without `--offline` it exits `10` |
 
