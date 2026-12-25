@@ -333,25 +333,37 @@ def decide_load(
     allow: Collection[str],
     searched: Sequence[FoundSkill],
     commands: Sequence[FoundCommand],
+    workflows: Collection[str],
 ) -> HookDecision:
     """Return whether a load may go ahead.
 
-    ``results`` holds one entry for every skill that ``pick_skills`` picked.
-    When there is one, a directory of exactly the requested name that vouches
+    ``results`` holds one entry for every skill that ``pick_skills`` picked, and
+    ``workflows`` the path of every workflow script of a searched place. When
+    there is a result, a directory of exactly the requested name that vouches
     must be among them and every one must be VERIFIED: a match by frontmatter
     ``name`` alone may not be what Claude Code loads. No other skill may have a
-    name that cannot be read, and a command file that claims the name, or whose
-    name cannot be read, must be in the same place as such a directory. When
-    there is no result, only a name in ``allow`` that nothing on disk can claim
-    goes ahead.
+    name that cannot be read, no command file may claim the name or have one
+    that cannot be read, and there may be no workflow script, since its name is
+    not read. That holds wherever the file lies: Claude Code passes over a skill
+    that the model may not invoke, or whose ``paths`` nothing has matched, and
+    loads a command or a workflow of the same directory. When there is no
+    result, only a name in ``allow`` that nothing on disk can claim goes ahead.
     """
     if results:
-        return _decide_found(load, results, searched=searched, commands=commands)
+        return _decide_found(
+            load, results, searched=searched, commands=commands, workflows=workflows
+        )
     reason = "no skill that can be verified has this name"
     if load.name not in allow:
         return _block(load, f"{reason}, and it is not allowed with --allow")
     if any(_claims(command, load.name) for command in commands):
         return _block(load, f"{reason}, and --allow does not cover a command file")
+    if workflows:
+        return _block(
+            load,
+            f"{reason}, and --allow cannot be used while there is a workflow script, "
+            f"which may have any name: {', '.join(workflows)}",
+        )
     unreadable = [skill.path for skill in searched if not skill.name.readable]
     unreadable += [each.path for each in commands if not each.name.readable]
     if unreadable:
@@ -375,13 +387,14 @@ def _decide_found(
     *,
     searched: Sequence[FoundSkill],
     commands: Sequence[FoundCommand],
+    workflows: Collection[str],
 ) -> HookDecision:
     """Return the decision for a name that skills on disk go by."""
     named = [each.skill for each in results if each.skill.directory == load.name]
     exact = [skill for skill in named if skill.vouches]
     failed = any(each.result is not VerificationResult.VERIFIED for each in results)
     if exact and not failed:
-        if doubt := _doubt(load.name, results, searched, commands):
+        if doubt := _doubt(load.name, results, searched, commands, workflows):
             return _block(load, doubt)
         return HookDecision(allowed=True)
     found = "; ".join(
@@ -411,13 +424,14 @@ def _doubt(
     results: Sequence[SkillResult],
     searched: Sequence[FoundSkill],
     commands: Sequence[FoundCommand],
+    workflows: Collection[str],
 ) -> str | None:
     """Return why Claude Code may load something beside the verified results.
 
     ``results`` are all VERIFIED here. A skill whose name cannot be read may go
-    by the requested one, so it must be among them. Claude Code prefers a skill
-    to a command of its own place, but not to one of another place, which it may
-    load when the verified skill is one it has not loaded, as in a subdirectory.
+    by the requested one, so it must be among them. A command file or a workflow
+    script cannot be verified, and Claude Code does not always prefer a skill to
+    one, not even to one of the skill's own ``.claude`` directory.
     """
     judged = {each.skill for each in results}
     unreadable = [
@@ -430,21 +444,20 @@ def _doubt(
             "the name of a skill that was not verified is unreadable, so it may "
             f"be this one: {', '.join(unreadable)}"
         )
-    places = {
-        str(PurePosixPath(each.skill.path).parents[2])
-        for each in results
-        if each.skill.directory == name and each.skill.vouches
-    }
     others = [
         command.path
         for command in commands
-        if command.place not in places
-        and (not command.name.readable or _claims(command, name))
+        if not command.name.readable or _claims(command, name)
     ]
     if others:
         return (
             "a command file that cannot be verified has or may have this name: "
             f"{', '.join(others)}"
+        )
+    if workflows:
+        return (
+            "a workflow script, which cannot be verified and may have any name: "
+            f"{', '.join(workflows)}"
         )
     return None
 
