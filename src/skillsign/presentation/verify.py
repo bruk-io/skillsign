@@ -7,10 +7,12 @@ Strict mode also fetches the log entry from Rekor and requires it to be the
 entry for this signature.
 """
 
-import logging
 from dataclasses import replace
+from datetime import datetime
 from pathlib import Path
 from typing import Any
+
+from cryptography import x509
 
 from skillsign.domain.errors import (
     SidecarNotRegularError,
@@ -44,20 +46,23 @@ from skillsign.presentation.skills import (
     sidecar_exists,
 )
 
-# The name the warnings have always been logged under
-_logger = logging.getLogger("skillsign.verify")
-
 
 def as_trust_root(root: Any) -> TrustRoot | None:
     """Return what verification takes from a trust root, or None without one."""
     if root is None:
         return None
 
-    def check_set(log_id: str, payload: bytes, signature: bytes) -> None:
+    def fulcio_certs(signed_at: datetime) -> list[x509.Certificate]:
         with translated():
-            sigstore_trust.verify_set(root, log_id, payload, signature)
+            return sigstore_trust.fulcio_certs(root, signed_at)
 
-    return TrustRoot(fulcio_certs=lambda: root.get_fulcio_certs(), check_set=check_set)
+    def check_set(
+        log_id: str, payload: bytes, signature: bytes, signed_at: datetime
+    ) -> None:
+        with translated():
+            sigstore_trust.verify_set(root, log_id, payload, signature, signed_at)
+
+    return TrustRoot(fulcio_certs=fulcio_certs, check_set=check_set)
 
 
 def _check_rekor(entry: LogEntry, details: Details, edges: Edges) -> Outcome | None:
@@ -176,8 +181,6 @@ def _verify(
     # Steps 4-9
     root = as_trust_root(edges.trust_root(offline=offline))
     judged = judge(tree, sidecar, None, root, trust)
-    for message, detail in judged.warnings:
-        _logger.warning(message, detail)
     if judged.entry is None:
         return judged.outcome
 

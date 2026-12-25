@@ -1857,7 +1857,7 @@
   "json": {
    "exit": 1,
    "stderr": "",
-   "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"INVALID_CERT\",\n    \"exit_code\": 1,\n    \"signer\": \"https://github.com/test-org/repo\",\n    \"issuer\": null,\n    \"skill_id\": \"github.com/test-org/my-skill\",\n    \"skill_version\": \"1.0.0\",\n    \"error\": \"Signed entry timestamp does not verify: keyring: invalid signature\",\n    \"warnings\": []\n  }\n]\n"
+   "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"INVALID_CERT\",\n    \"exit_code\": 1,\n    \"signer\": \"https://github.com/test-org/repo\",\n    \"issuer\": null,\n    \"skill_id\": \"github.com/test-org/my-skill\",\n    \"skill_version\": \"1.0.0\",\n    \"error\": \"Signed entry timestamp does not verify: invalid signature\",\n    \"warnings\": []\n  }\n]\n"
   },
   "quiet": {
    "exit": 1,
@@ -1867,7 +1867,7 @@
   "text": {
    "exit": 1,
    "stderr": "",
-   "stdout": "SKILL.md: INVALID_CERT\n  Signed entry timestamp does not verify: keyring: invalid signature\n1 file checked\n"
+   "stdout": "SKILL.md: INVALID_CERT\n  Signed entry timestamp does not verify: invalid signature\n1 file checked\n"
   }
  },
  "verify-bad-signature": {
@@ -2146,7 +2146,7 @@
   "json": {
    "exit": 1,
    "stderr": "",
-   "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"INVALID_CERT\",\n    \"exit_code\": 1,\n    \"signer\": \"https://github.com/test-org/repo\",\n    \"issuer\": null,\n    \"skill_id\": \"github.com/test-org/my-skill\",\n    \"skill_version\": \"1.0.0\",\n    \"error\": \"Cannot retrieve Fulcio certs from TUF root: no certificate authorities\",\n    \"warnings\": []\n  }\n]\n"
+   "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"INVALID_CERT\",\n    \"exit_code\": 1,\n    \"signer\": \"https://github.com/test-org/repo\",\n    \"issuer\": null,\n    \"skill_id\": \"github.com/test-org/my-skill\",\n    \"skill_version\": \"1.0.0\",\n    \"error\": \"Cannot retrieve Fulcio certs from TUF root: No Fulcio certificate authority in the trust root was valid at 2026-01-01T12:00:00+00:00\",\n    \"warnings\": []\n  }\n]\n"
   },
   "quiet": {
    "exit": 1,
@@ -2156,7 +2156,7 @@
   "text": {
    "exit": 1,
    "stderr": "",
-   "stdout": "SKILL.md: INVALID_CERT\n  Cannot retrieve Fulcio certs from TUF root: no certificate authorities\n1 file checked\n"
+   "stdout": "SKILL.md: INVALID_CERT\n  Cannot retrieve Fulcio certs from TUF root: No Fulcio certificate authority in the trust root was valid at 2026-01-01T12:00:00+00:00\n1 file checked\n"
   }
  },
  "verify-no-issuer": {
@@ -2740,17 +2740,17 @@
  "verify-unparsable-chain": {
   "json": {
    "exit": 0,
-   "stderr": "Cannot parse certificate_chain from sidecar: [('asn1 encoding routines', '', 'mstring wrong tag'), ('asn1 encoding routines', '', 'nested asn1 error'), ('asn1 encoding routines', '', 'nested asn1 error'), ('asn1 encoding routines', '', 'nested asn1 error'), ('asn1 encoding routines', '', 'nested asn1 error'), ('asn1 encoding routines', '', 'nested asn1 error')]\n",
+   "stderr": "",
    "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"VERIFIED\",\n    \"exit_code\": 0,\n    \"signer\": \"https://github.com/test-org/repo\",\n    \"issuer\": \"https://github.com/login/oauth\",\n    \"skill_id\": \"github.com/test-org/my-skill\",\n    \"skill_version\": \"1.0.0\",\n    \"error\": null,\n    \"warnings\": []\n  }\n]\n"
   },
   "quiet": {
    "exit": 0,
-   "stderr": "Cannot parse certificate_chain from sidecar: [('asn1 encoding routines', '', 'mstring wrong tag'), ('asn1 encoding routines', '', 'nested asn1 error'), ('asn1 encoding routines', '', 'nested asn1 error'), ('asn1 encoding routines', '', 'nested asn1 error'), ('asn1 encoding routines', '', 'nested asn1 error'), ('asn1 encoding routines', '', 'nested asn1 error')]\n",
+   "stderr": "",
    "stdout": ""
   },
   "text": {
    "exit": 0,
-   "stderr": "Cannot parse certificate_chain from sidecar: [('asn1 encoding routines', '', 'mstring wrong tag'), ('asn1 encoding routines', '', 'nested asn1 error'), ('asn1 encoding routines', '', 'nested asn1 error'), ('asn1 encoding routines', '', 'nested asn1 error'), ('asn1 encoding routines', '', 'nested asn1 error'), ('asn1 encoding routines', '', 'nested asn1 error')]\n",
+   "stderr": "",
    "stdout": "SKILL.md: VERIFIED\n  Signer: https://github.com/test-org/repo\n  Issuer: https://github.com/login/oauth\n  Skill:  github.com/test-org/my-skill v1.0.0\n1 file checked\n"
   }
  },

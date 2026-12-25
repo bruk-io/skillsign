@@ -93,25 +93,15 @@ def _token(**claims: Any) -> str:
     return jwt.encode(payload, "k" * 64, algorithm="HS256")
 
 
-class _NoAuthorities(TrustedRoot):
-    """A trust root that fails when asked for its certificate authorities."""
-
-    def get_fulcio_certs(self) -> list[x509.Certificate]:
-        raise RuntimeError("no certificate authorities")
-
-
 def _trusted_root(world: World) -> TrustedRoot:
     """Return the trust root the recorded signatures were made under."""
     since = {"start": "2000-01-01T00:00:00Z"}
     ca = x509.load_pem_x509_certificate(_MATERIAL["ca_certificate"].encode())
-    root = trusted_root(
-        authorities=[([ca], since)],
+    return trusted_root(
+        authorities=[] if world.trust == "no_certs" else [([ca], since)],
         rekor_keys=[(base64.b64decode(_MATERIAL["rekor_public_key"]), since)],
         ct_keys=[(base64.b64decode(_MATERIAL["ct_public_key"]), since)],
     )
-    if world.trust == "no_certs":
-        return _NoAuthorities(root._inner)
-    return root
 
 
 class _Signer:

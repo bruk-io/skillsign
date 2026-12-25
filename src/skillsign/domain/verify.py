@@ -48,9 +48,6 @@ from skillsign.domain.policy import Policy, decide
 from skillsign.domain.sidecar import Sidecar
 from skillsign.domain.skill_tree import RefusedEntry, SkillTree
 
-_PEM_CERT_BEGIN = "-----BEGIN CERTIFICATE-----"
-_PEM_CERT_END = "-----END CERTIFICATE-----"
-
 # Fulcio certificate extensions that carry the OIDC issuer. The first is a DER
 # UTF8String; the older second one holds the bare string.
 _ISSUER_V2_OID = x509.ObjectIdentifier("1.3.6.1.4.1.57264.1.8")
@@ -65,25 +62,6 @@ _SOURCE_REPOSITORY_REF_OID = x509.ObjectIdentifier("1.3.6.1.4.1.57264.1.14")
 _GITHUB_REPOSITORY_URI = re.compile(
     r"https://github\.com/([A-Za-z0-9-]+/(?!\.\.?\Z)[A-Za-z0-9._-]+)"
 )
-
-
-def _split_pem_certs(pem_chain: str) -> list[str]:
-    """Split a PEM chain string into individual PEM certificate blocks."""
-    certs: list[str] = []
-    current: list[str] = []
-    in_cert = False
-    for line in pem_chain.splitlines():
-        if line.strip() == _PEM_CERT_BEGIN:
-            in_cert = True
-            current = [line]
-        elif line.strip() == _PEM_CERT_END and in_cert:
-            current.append(line)
-            certs.append("\n".join(current) + "\n")
-            in_cert = False
-            current = []
-        elif in_cert:
-            current.append(line)
-    return certs
 
 
 class VerificationResult(Enum):
@@ -146,12 +124,14 @@ class Trust:
 class TrustRoot:
     """What verification takes from the trust root.
 
-    ``check_set(log_id, payload, signature)`` raises SkillSignError unless a
-    Rekor key of the root verifies the signed entry timestamp.
+    ``fulcio_certs(signed_at)`` gives the certificates of the authorities valid
+    at that time. ``check_set(log_id, payload, signature, signed_at)`` raises
+    SkillSignError unless the Rekor key that the log ID names was valid then and
+    verifies the signed entry timestamp.
     """
 
-    fulcio_certs: Callable[[], Sequence[x509.Certificate]]
-    check_set: Callable[[str, bytes, bytes], None]
+    fulcio_certs: Callable[[datetime.datetime], Sequence[x509.Certificate]]
+    check_set: Callable[[str, bytes, bytes, datetime.datetime], None]
 
 
 @dataclass(frozen=True)
@@ -204,35 +184,35 @@ class Judgement:
     """How far the checks of one skill got.
 
     ``entry`` is the authenticated log entry when every check so far passed, and
-    None when the outcome is a failure. ``warnings`` are what the caller logs, as
-    a format string and its arguments. ``source`` is what the certificate records
+    None when the outcome is a failure. ``source`` is what the certificate records
     of the run that signed, once every check has passed.
     """
 
     outcome: Outcome
     entry: LogEntry | None = None
-    warnings: tuple[tuple[str, object], ...] = ()
     source: CertificateSource = CertificateSource()
 
 
 def _verify_cert_chain(
     cert: x509.Certificate,
     details: Details,
-    sidecar: Sidecar,
     *,
     root: TrustRoot,
     signed_at: datetime.datetime,
-) -> tuple[Outcome | None, list[tuple[str, object]]]:
+) -> Outcome | None:
     """Verify the leaf certificate chains to the Sigstore Fulcio root (step 8).
 
     Validates the certificate, and its chain to the Fulcio CA certificates of
     the trust root, at signed_at. The caller must pass a time that the signed
     entry timestamp has authenticated.
 
-    Returns the failure, an INVALID_CERT tuple on any chain validation error or
-    None if the chain is valid, and the warnings to log.
+    The chain is built from those certificates alone, never from the sidecar's
+    ``certificate_chain``: an intermediate of an authority that had ended would
+    complete a chain to a root that a valid authority shares.
+
+    Returns the failure, an INVALID_CERT tuple on any chain validation error, or
+    None if the chain is valid.
     """
-    warnings: list[tuple[str, object]] = []
     not_before = cert.not_valid_before_utc
     not_after = cert.not_valid_after_utc
     if not _is_timestamp_in_window(signed_at, not_before, not_after):
@@ -247,16 +227,16 @@ def _verify_cert_chain(
                 ),
             ),
         )
-        return failure, warnings
+        return failure
 
     try:
-        fulcio_certs = root.fulcio_certs()
+        fulcio_certs = root.fulcio_certs(signed_at)
     except Exception as e:
         failure = Outcome(
             VerificationResult.INVALID_CERT,
             replace(details, error=f"Cannot retrieve Fulcio certs from TUF root: {e}"),
         )
-        return failure, warnings
+        return failure
 
     # Build OpenSSL store with Fulcio CA certs
     store = X509Store()
@@ -265,18 +245,8 @@ def _verify_cert_chain(
 
     store.set_time(signed_at)
 
-    # Build intermediate cert list from sidecar certificate_chain (B7 fix)
-    extra_certs: list[X509] = []
-    if chain_pem := sidecar.certificate_chain:
-        try:
-            for pem_block in _split_pem_certs(chain_pem):
-                intermediate = x509.load_pem_x509_certificate(pem_block.encode())
-                extra_certs.append(X509.from_cryptography(intermediate))
-        except Exception as e:
-            warnings.append(("Cannot parse certificate_chain from sidecar: %s", e))
-
     cert_ossl = X509.from_cryptography(cert)
-    store_ctx = X509StoreContext(store, cert_ossl, extra_certs or None)
+    store_ctx = X509StoreContext(store, cert_ossl)
 
     try:
         store_ctx.get_verified_chain()
@@ -291,9 +261,9 @@ def _verify_cert_chain(
                 ),
             ),
         )
-        return failure, warnings
+        return failure
 
-    return None, warnings
+    return None
 
 
 def _is_timestamp_in_window(
@@ -303,6 +273,11 @@ def _is_timestamp_in_window(
 ) -> bool:
     """Return True if timestamp falls within [not_before, not_after]."""
     return not_before <= ts <= not_after
+
+
+def _moment(entry: LogEntry) -> datetime.datetime:
+    """Return the integrated time of a log entry."""
+    return datetime.datetime.fromtimestamp(entry.integrated_time, tz=datetime.UTC)
 
 
 def _verify_signed_timestamp(
@@ -325,6 +300,7 @@ def _verify_signed_timestamp(
             entry.log_id,
             set_payload(entry),
             base64.b64decode(sidecar.rekor_set),
+            _moment(entry),
         )
     except (SkillSignError, ValueError) as e:
         return Outcome(VerificationResult.INVALID_CERT, replace(details, error=str(e)))
@@ -378,14 +354,14 @@ def _authenticate(
     root: TrustRoot | None,
     trust: Trust,
     details: Details,
-) -> tuple[_Authenticated | Outcome, list[tuple[str, object]]]:
+) -> _Authenticated | Outcome:
     """Require the signer to have signed this file list (steps 4-9).
 
     The list must produce the sidecar's digest, and the signature, signed entry
     timestamp, certificate chain and signer checks must pass over that digest.
 
     Returns the authenticated log entry with the certificate's issuer and source,
-    or a failure tuple, and the warnings.
+    or a failure tuple.
     """
     # Step 4: Compute digest
     digest_bytes = compute_skill_digest(signed, sidecar.skill_id, sidecar.skill_version)
@@ -402,7 +378,7 @@ def _authenticate(
                     f"sidecar has {sidecar.digest!r}"
                 ),
             ),
-        ), []
+        )
 
     # Step 6: Verify ECDSA signature against the certificate's public key.
     if cert is None:
@@ -412,7 +388,7 @@ def _authenticate(
             return Outcome(
                 VerificationResult.INVALID_CERT,
                 replace(details, error=f"Cannot parse certificate PEM: {e}"),
-            ), []
+            )
 
     public_key = cert.public_key()
 
@@ -420,7 +396,7 @@ def _authenticate(
         return Outcome(
             VerificationResult.INVALID_CERT,
             replace(details, error="Certificate key is not ECDSA"),
-        ), []
+        )
     if not isinstance(public_key.curve, SECP256R1):
         return Outcome(
             VerificationResult.INVALID_CERT,
@@ -428,7 +404,7 @@ def _authenticate(
                 details,
                 error=(f"Certificate key uses {public_key.curve.name}, expected P-256"),
             ),
-        ), []
+        )
 
     sig_bytes = base64.b64decode(sidecar.signature)
 
@@ -438,36 +414,31 @@ def _authenticate(
         return Outcome(
             VerificationResult.TAMPERED,
             replace(details, error="ECDSA signature verification failed"),
-        ), []
+        )
     except Exception as e:
         return Outcome(
             VerificationResult.INVALID_CERT,
             replace(details, error=f"Signature verification error: {e}"),
-        ), []
+        )
 
     # Step 7: Authenticate the signing time before anything relies on it.
     entry = _verify_signed_timestamp(sidecar, root, details)
     if not isinstance(entry, LogEntry):
-        return entry, []
+        return entry
     assert root is not None  # a log entry is only authenticated against one
-    signed_at = datetime.datetime.fromtimestamp(entry.integrated_time, tz=datetime.UTC)
+    signed_at = _moment(entry)
 
     # Step 8: Verify certificate chain at that time.
-    chain_result, warnings = _verify_cert_chain(
-        cert, details, sidecar, root=root, signed_at=signed_at
-    )
+    chain_result = _verify_cert_chain(cert, details, root=root, signed_at=signed_at)
     if chain_result is not None:
-        return chain_result, warnings
+        return chain_result
 
     # Step 9: Verify SAN, issuer and EKU
     san_result = _verify_san_and_eku(cert, sidecar.signer, trust.signer, details)
     if san_result is not None:
-        return san_result, warnings
+        return san_result
 
-    authenticated = _Authenticated(
-        entry, certificate_issuer(cert), certificate_source(cert)
-    )
-    return authenticated, warnings
+    return _Authenticated(entry, certificate_issuer(cert), certificate_source(cert))
 
 
 def _difference_lines(
@@ -519,8 +490,7 @@ def judge(
 
     # The sidecar's list names files only once it is shown to be the signed one
     listed = signed if differs else tree.entries
-    found_entry, found = _authenticate(listed, sidecar, cert, root, trust, details)
-    warnings = tuple(found)
+    found_entry = _authenticate(listed, sidecar, cert, root, trust, details)
     if differs:
         if not isinstance(found_entry, _Authenticated):
             unnamed = Outcome(
@@ -534,7 +504,7 @@ def judge(
                     ),
                 ),
             )
-            return Judgement(unnamed, warnings=warnings)
+            return Judgement(unnamed)
         lines = (
             "Mismatch: the skill differs from the signed file list:",
             *(
@@ -543,12 +513,12 @@ def judge(
             ),
         )
         named = replace(details, error="\n".join(lines), error_lines=lines)
-        return Judgement(Outcome(VerificationResult.TAMPERED, named), warnings=warnings)
+        return Judgement(Outcome(VerificationResult.TAMPERED, named))
     if not isinstance(found_entry, _Authenticated):
-        return Judgement(found_entry, warnings=warnings)
+        return Judgement(found_entry)
     details = replace(details, issuer=found_entry.issuer)
     verified = Outcome(VerificationResult.VERIFIED, details)
-    return Judgement(verified, found_entry.entry, warnings, found_entry.source)
+    return Judgement(verified, found_entry.entry, found_entry.source)
 
 
 def judge_owner(
