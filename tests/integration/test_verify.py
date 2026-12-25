@@ -12,7 +12,13 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.asymmetric.ec import ECDSA
+from cryptography.hazmat.primitives.asymmetric.utils import Prehashed
+from cryptography.hazmat.primitives.hashes import SHA256
 
+from skillsign.canonical import canonicalize
+from skillsign.digest import compute_digest
 from skillsign.errors import SkillSignError
 from skillsign.log_entry import log_entry_from_sidecar
 from skillsign.sidecar import read_sidecar
@@ -22,6 +28,9 @@ from tests.conftest import (
     SKILL_ID,
     SKILL_VERSION,
     FakeTrustedRoot,
+    make_signed_sidecar,
+    sign_set,
+    write_sidecar_yaml,
 )
 from tests.integration.conftest import setup_files
 
@@ -86,6 +95,25 @@ def test_tampered_corrupt_signature(tmp_path: Path) -> None:
     result, meta = verify_skill(skill_path)
     assert result == VerificationResult.TAMPERED
     assert "error" in meta
+
+
+def test_tampered_wrong_key_signature(tmp_path: Path) -> None:
+    content = b"# My Skill\n\nDoes stuff.\n"
+    skill_path = tmp_path / "SKILL.md"
+    skill_path.write_bytes(content)
+    sidecar, _, _ = make_signed_sidecar(content)
+    wrong_key = ec.generate_private_key(ec.SECP256R1())
+    digest = compute_digest(canonicalize(content), SKILL_ID, SKILL_VERSION)
+    wrong_signature = wrong_key.sign(digest, ECDSA(Prehashed(SHA256())))
+    sidecar["signature"] = base64.b64encode(wrong_signature).decode()
+    # Rekor logged this very signature, so only the signature check can fail
+    sidecar["rekor_set"] = sign_set(sidecar)
+    write_sidecar_yaml(sidecar, Path(str(skill_path) + ".skillsign"))
+
+    result, meta = verify_skill(skill_path)
+
+    assert result == VerificationResult.TAMPERED
+    assert meta["error"] == "ECDSA signature verification failed"
 
 
 def test_unreadable_skill_file_raises_error(tmp_path: Path) -> None:
