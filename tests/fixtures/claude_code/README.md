@@ -66,3 +66,12 @@ matches would check one file while another loads.
   command. Claude then called the `Skill` tool with `sub:clash-skill`.
 - Typed `/sub:clash-skill` in a session started in `sub/` raised no event and
   loaded nothing.
+
+## Same directory name at the top level and nested
+
+Observed with Claude Code 2.1.358 in headless `claude -p` runs, 2 of 2 in each
+setup: with `.claude/skills/foo` and `sub/.claude/skills/foo`, after a file under
+`sub/` was read, `Skill(foo)` and a typed `/foo` both loaded the top-level skill.
+This held with no frontmatter `name` on either, with `name: foo` on both, and with
+`name: bar` on the top-level one only. The nested skill loaded as `sub:foo`.
+The interactive terminal was not tested.
