@@ -1,0 +1,9 @@
+# Whom this repository trusts to sign its skills.
+# Replace the signer with the workflow that signs yours, then recompute the
+# digest in verify-skills.yml: any change to this file, comments too, changes it.
+version: 1
+default: deny
+rules:
+  - allow:
+      signer: https://github.com/my-org/my-repo/.github/workflows/sign.yml@refs/heads/main
+      issuer: https://token.actions.githubusercontent.com

@@ -1,0 +1,65 @@
+# Verify every SKILL.md in a repository on pull requests and pushes to main.
+#
+# Where the files go in your repository:
+#   verify-skills.yml        .github/workflows/verify-skills.yml
+#   .skillsign-policy.yaml   .skillsign-policy.yaml, at the root
+#
+# Edit the signer in the policy, then put the new digest after
+# --policy-digest below. Compute it with either of:
+#   sha256sum .skillsign-policy.yaml
+#   shasum -a 256 .skillsign-policy.yaml
+#
+# Review both files: a pull request that changes both of them changes whom you
+# trust, and the digest does not stop it.
+#
+# If the signer you name is a reusable workflow, anyone able to call it can
+# sign as it.
+#
+# Keep each skill in a directory below the repository root: a signature covers
+# every file in the skill's directory, .git included.
+
+name: Verify skills
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+
+    steps:
+      # Your repository and SkillSign sit side by side, so that the search below
+      # does not find SkillSign's own SKILL.md files.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: repo
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: bruk-io/skillsign
+          ref: b8b06635dfef8643b83ff791de30b5cc0c50bf69
+          path: skillsign
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.12"
+          require-checksums: "true"
+          enable-cache: false
+
+      # uv run --frozen installs the dependencies locked at that commit, which
+      # uvx would ignore.
+      - name: Verify skills
+        working-directory: repo
+        run: |
+          uv run --frozen --no-dev --python 3.15 --project ../skillsign \
+            skillsign verify \
+            --policy .skillsign-policy.yaml \
+            --policy-digest sha256:ce52cc5d23f3fa6f2351b995bd94c932e43b3b96e1576d763a672ad391058dd8 \
+            '**/SKILL.md'
