@@ -39,7 +39,7 @@ You are a specification quality reviewer specializing in internal consistency, c
 2. Build a field definition matrix: field -> defined in -> used in -> consistent?
 3. Build an exit code matrix: result -> code -> section -> consistent?
 4. Check signing output against verification input
-5. Cross-reference with spec-quality-checklist skill
+5. Cross-reference with skillsign-spec-quality-checklist skill
 
 ## Output Format
 

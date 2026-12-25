@@ -32,7 +32,7 @@ You are an identity and namespace security reviewer specializing in certificate 
 1. Read the specification focusing on Sections 4, 5.2, 6, 8, 10, 11
 2. Trace every identity claim from OIDC token to verification result
 3. Check each identity comparison for consistency (case, encoding, format)
-4. Cross-reference with identity-attack-patterns skill for known attacks
+4. Cross-reference with skillsign-identity-attack-patterns skill for known attacks
 5. Verify trust boundaries are explicitly stated, not implied
 
 ## Output Format
