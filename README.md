@@ -270,7 +270,7 @@ uv run skillsign verify \
 | **1. MVP** | `v0.1-mvp` | **15/15 done** | End-to-end sign and verify through real Sigstore. Canonical form, digest, OIDC auth, signing engine, sidecar read/write, verification engine, TUF client, CLI commands, exit codes, test suite. |
 | **2. Hardening** | `v0.1-hardening` | Not started | `--strict` mode, `--offline` mode, `inspect`/`unsign` commands, `--format json`, all error flows with correct exit codes. |
 | **3. Adoption** | `v0.1-adoption` | Not started | Policy engine, `signer_org` matching, `max_age_days`, GitHub Actions example workflow, PyPI + Homebrew distribution. |
-| **4. Ecosystem** | `v0.2-planning` | Not started | Co-signing, registry specification, Claude Code native integration, non-GitHub identity providers. |
+| **4. Ecosystem** | `v0.2-planning` | Done | `signer_repo` and `signer_ref` policy fields, Claude Code hooks, a draft registry specification (nothing in it is implemented). |
 
 Open work items: [#16](https://github.com/bruk-io/skillsign/issues/16) (QA e2e), [#18](https://github.com/bruk-io/skillsign/issues/18) (SET strict mode), [#20](https://github.com/bruk-io/skillsign/issues/20) (worktree cleanup).
 
