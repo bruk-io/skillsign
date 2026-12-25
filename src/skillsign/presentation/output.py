@@ -1,41 +1,57 @@
 """The text the commands print."""
 
 from collections.abc import Sequence
-from typing import Any
+from dataclasses import dataclass
 
 from skillsign.domain.digest import FileEntry, escape_path
+from skillsign.domain.sidecar import Sidecar
+from skillsign.domain.verify import Details
 
 
-def error_lines(meta: dict[str, Any]) -> list[str]:
+@dataclass(frozen=True)
+class VerifyRow:
+    """One file's entry in the JSON output of ``verify``, in key order."""
+
+    file: str
+    result: str
+    exit_code: int
+    signer: str | None = None
+    issuer: str | None = None
+    skill_id: str | None = None
+    skill_version: str | None = None
+    error: str | None = None
+
+
+def error_lines(details: Details) -> list[str]:
     """Return the lines of a result's error, each one escaped.
 
     Only a message built from lines has more than one, so that no file name or
     signed value can add a line.
     """
-    if "error" not in meta:
+    if details.error is None:
         return []
-    lines = meta.get("error_lines", (meta["error"],))
-    return [escape_path(str(line)) for line in lines]
+    lines = details.error_lines or (details.error,)
+    return [escape_path(line) for line in lines]
 
 
-def format_verification_output(
-    file: str, result_value: str, meta: dict[str, Any]
-) -> str:
+def format_verification_output(file: str, result_value: str, details: Details) -> str:
     """Format a single file's verification result for display."""
     file = escape_path(file)
-    lines_of_error = error_lines(meta)
-    meta = {key: escape_path(str(value)) for key, value in meta.items()}
     if result_value == "VERIFIED":
         return (
             f"{file}: VERIFIED\n"
-            f"  Signer: {meta['signer']}\n"
-            f"  Issuer: {meta['issuer']}\n"
-            f"  Skill:  {meta['skill_id']} v{meta['skill_version']}"
+            f"  Signer: {escape_path(str(details.signer))}\n"
+            f"  Issuer: {escape_path(str(details.issuer))}\n"
+            f"  Skill:  {escape_path(str(details.skill_id))} "
+            f"v{escape_path(str(details.skill_version))}"
         )
     if result_value == "UNSIGNED":
         return f"{file}: UNSIGNED (no sidecar found)"
     return "\n".join(
-        [f"{file}: {result_value}", *(f"  {line}" for line in lines_of_error)]
+        [
+            f"{file}: {result_value}",
+            *(f"  {line}" for line in error_lines(details)),
+        ]
     )
 
 
@@ -61,22 +77,21 @@ def format_sign_output(skill_path: str, sidecar_path: str, signer: str) -> str:
 
 
 def format_inspect_output(
-    file: str, data: dict[str, Any], subject_cn: str, issuer_cn: str
+    file: str, data: Sidecar, subject_cn: str, issuer_cn: str
 ) -> str:
     """Format inspect metadata for display."""
     file = escape_path(file)
-    paths = [escape_path(entry.path) for entry in data.get("files", ())]
-    data = {key: escape_path(str(value)) for key, value in data.items()}
+    paths = [escape_path(entry.path) for entry in data.files]
     subject_cn, issuer_cn = escape_path(subject_cn), escape_path(issuer_cn)
     lines = [
         f"{file}: SIGNED",
-        f"  Signer:                {data['signer']}",
-        f"  Skill ID:              {data['skill_id']}",
-        f"  Skill Version:         {data['skill_version']}",
-        f"  Timestamp (unsigned):  {data['timestamp']}",
-        f"  Digest:                {data['digest']}",
-        f"  Rekor Log ID:          {data['rekor_log_id']}",
-        f"  Rekor Timestamp:       {data['rekor_timestamp']}",
+        f"  Signer:                {escape_path(data.signer)}",
+        f"  Skill ID:              {escape_path(data.skill_id)}",
+        f"  Skill Version:         {escape_path(data.skill_version)}",
+        f"  Timestamp (unsigned):  {escape_path(data.timestamp)}",
+        f"  Digest:                {escape_path(data.digest)}",
+        f"  Rekor Log ID:          {escape_path(data.rekor_log_id)}",
+        f"  Rekor Timestamp:       {escape_path(data.rekor_timestamp)}",
         f"  Cert Subject CN:       {subject_cn}",
         f"  Cert Issuer CN:        {issuer_cn}",
         f"  Files:                 {len(paths)}",

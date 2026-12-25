@@ -9,6 +9,7 @@ import pytest
 from click.testing import CliRunner
 
 from skillsign.app import cli
+from tests.adapters import as_outcome, as_sidecar
 
 _EXPECT = [
     "--signer",
@@ -308,9 +309,7 @@ def test_extract_cert_names_no_cn_falls_back_to_unknown() -> None:
 
 
 def test_format_inspect_output_contains_all_fields() -> None:
-    from skillsign.presentation.output import (
-        format_inspect_output as _format_inspect_output,
-    )
+    from tests.adapters import format_inspect_output as _format_inspect_output
 
     pem = _make_test_pem()
     data = {
@@ -340,9 +339,7 @@ def test_format_inspect_output_contains_all_fields() -> None:
 
 
 def test_format_inspect_output_label_alignment() -> None:
-    from skillsign.presentation.output import (
-        format_inspect_output as _format_inspect_output,
-    )
+    from tests.adapters import format_inspect_output as _format_inspect_output
 
     pem = _make_test_pem()
     data = {
@@ -417,7 +414,7 @@ def test_verify_json_unsigned(runner: CliRunner) -> None:
         mock_meta: dict = {}
         with patch(
             "skillsign.presentation.verify.verify_skill",
-            return_value=(VerificationResult.UNSIGNED, mock_meta),
+            return_value=as_outcome(VerificationResult.UNSIGNED, mock_meta),
         ):
             result = runner.invoke(
                 cli, ["--format", "json", "verify", *_EXPECT, str(skill)]
@@ -447,7 +444,7 @@ def test_verify_json_verified(runner: CliRunner) -> None:
         }
         with patch(
             "skillsign.presentation.verify.verify_skill",
-            return_value=(VerificationResult.VERIFIED, mock_meta),
+            return_value=as_outcome(VerificationResult.VERIFIED, mock_meta),
         ):
             result = runner.invoke(
                 cli, ["--format", "json", "verify", *_EXPECT, str(skill)]
@@ -476,7 +473,7 @@ def test_verify_json_multi_file(runner: CliRunner) -> None:
         mock_meta: dict = {}
         with patch(
             "skillsign.presentation.verify.verify_skill",
-            return_value=(VerificationResult.UNSIGNED, mock_meta),
+            return_value=as_outcome(VerificationResult.UNSIGNED, mock_meta),
         ):
             result = runner.invoke(
                 cli, ["--format", "json", "verify", *_EXPECT, str(skill1), str(skill2)]
@@ -528,7 +525,8 @@ def test_inspect_json_signed(runner: CliRunner) -> None:
             "rekor_set": "d" * 64,
         }
         with patch(
-            "skillsign.presentation.skills.read_sidecar", return_value=sidecar_data
+            "skillsign.presentation.skills.read_sidecar",
+            return_value=as_sidecar(sidecar_data),
         ):
             sidecar.write_text("placeholder")
             result = runner.invoke(cli, ["--format", "json", "inspect", str(skill)])
@@ -628,7 +626,10 @@ def test_sign_json_output(runner: CliRunner) -> None:
             "files": (),
         }
         with (
-            patch("skillsign.presentation.sign.sign_skill", return_value=sidecar_data),
+            patch(
+                "skillsign.presentation.sign.sign_skill",
+                return_value=as_sidecar(sidecar_data),
+            ),
             patch("skillsign.presentation.skills.write_sidecar"),
         ):
             result = runner.invoke(cli, ["--format", "json", "sign", str(skill)])

@@ -8,6 +8,7 @@ entry for this signature.
 """
 
 import logging
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -16,16 +17,18 @@ from skillsign.domain.errors import (
     SidecarTooLargeError,
     SkillSignError,
 )
-from skillsign.domain.log_entry import LogEntry, mismatched_fields
+from skillsign.domain.log_entry import FetchedEntry, LogEntry, mismatched_fields
 from skillsign.domain.verify import (
+    Details,
     ExpectedSigner,
+    Outcome,
     Trust,
     VerificationResult,
     judge,
     judge_owner,
     judge_rekor_entry,
     rekor_unavailable,
-    sidecar_meta,
+    sidecar_details,
 )
 from skillsign.infra import files, rekor
 from skillsign.presentation.edges import Edges
@@ -54,17 +57,21 @@ def as_trust(root: Any) -> Trust | None:
     return Trust(fulcio_certs=lambda: root.get_fulcio_certs(), check_set=check_set)
 
 
-def _check_rekor(
-    entry: LogEntry, meta: dict[str, Any], edges: Edges
-) -> tuple[VerificationResult, dict[str, Any]] | None:
+def _check_rekor(entry: LogEntry, details: Details, edges: Edges) -> Outcome | None:
     """Fetch the entry at the log index and require it to match (step 10)."""
     try:
         with translated():
-            fetched = edges.rekor_entry(entry.log_index)
+            record = edges.rekor_entry(entry.log_index)
+        fetched = FetchedEntry(
+            body=record.body,
+            integrated_time=record.integratedTime,
+            log_id=record.logID,
+            log_index=record.logIndex,
+        )
         different = mismatched_fields(entry, fetched)
     except Exception as e:
-        return rekor_unavailable(e, meta)
-    return judge_rekor_entry(different, meta)
+        return rekor_unavailable(e, details)
+    return judge_rekor_entry(different, details)
 
 
 def verify_skill(
@@ -74,12 +81,11 @@ def verify_skill(
     expected_signer: ExpectedSigner,
     offline: bool = False,
     strict: bool = False,
-) -> tuple[VerificationResult, dict[str, Any]]:
+) -> Outcome:
     """Verify a skill directory against the sidecar of its SKILL.md.
 
-    Returns (result_code, metadata_dict). The metadata dict always contains
-    whatever fields could be extracted before the failure, and an 'error' key
-    if the result is not VERIFIED.
+    The details of the outcome hold whatever could be read before a failure,
+    and an error if the result is not VERIFIED.
 
     Steps implemented:
       1. Locate sidecar: <filename>.skillsign, ignoring case
@@ -102,23 +108,23 @@ def verify_skill(
     # Step 1: Locate sidecar
     location = find_sidecar(skill_file)
     if not sidecar_exists(location):
-        return (VerificationResult.UNSIGNED, {})
+        return Outcome(VerificationResult.UNSIGNED)
 
     # Step 2: Parse sidecar
     try:
         sidecar = read_sidecar(location.path)
     except (SidecarNotRegularError, SidecarTooLargeError) as e:
-        return (VerificationResult.TAMPERED, {"error": str(e)})
+        return Outcome(VerificationResult.TAMPERED, Details(error=str(e)))
     except SkillSignError as e:
         if e.exit_code == 10:
             raise
-        return (VerificationResult.MALFORMED_SIDECAR, {"error": str(e)})
+        return Outcome(VerificationResult.MALFORMED_SIDECAR, Details(error=str(e)))
 
-    meta = sidecar_meta(sidecar)
+    details = sidecar_details(sidecar)
     if skill_file.name.casefold() != "skill.md":
-        return (
+        return Outcome(
             VerificationResult.MALFORMED_SIDECAR,
-            {**meta, "error": "MALFORMED_SIDECAR: only a SKILL.md can be signed"},
+            replace(details, error="MALFORMED_SIDECAR: only a SKILL.md can be signed"),
         )
 
     # Step 3: Read every file of the skill
@@ -129,10 +135,8 @@ def verify_skill(
     tree = read_skill_tree(skill_file)
     if tree.limit is not None:
         # The walk stopped there, so no file can be named
-        return (
-            VerificationResult.TAMPERED,
-            {**meta, "error": f"The skill is too large to verify: {tree.limit}"},
-        )
+        too_large = f"The skill is too large to verify: {tree.limit}"
+        return Outcome(VerificationResult.TAMPERED, replace(details, error=too_large))
 
     # Steps 4-9
     trust = as_trust(edges.trust_root(offline=offline))
@@ -140,13 +144,13 @@ def verify_skill(
     for message, detail in judged.warnings:
         _logger.warning(message, detail)
     if judged.entry is None:
-        return (judged.result, judged.meta)
+        return judged.outcome
 
     # Step 10 (strict mode): Require the live log entry to match.
     if strict:
-        failure = _check_rekor(judged.entry, judged.meta, edges)
+        failure = _check_rekor(judged.entry, judged.outcome.details, edges)
         if failure is not None:
             return failure
 
     # Step 11
-    return judge_owner(sidecar, judged.meta)
+    return judge_owner(sidecar, judged.outcome.details)

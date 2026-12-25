@@ -6,6 +6,7 @@ This is the only module that imports sigstore's private key types.
 import json
 import logging
 import urllib.request
+from dataclasses import dataclass
 from typing import Any
 
 from sigstore._internal.trust import KeyringPurpose
@@ -16,6 +17,16 @@ from skillsign.infra.errors import InfraError
 _logger = logging.getLogger(__name__)
 
 _REKOR_BASE_URL = "https://rekor.sigstore.dev"
+
+
+@dataclass(frozen=True)
+class RekorRecord:
+    """The four fields of a log entry, as Rekor answered them."""
+
+    body: Any
+    integratedTime: Any  # noqa: N815
+    logID: Any  # noqa: N815
+    logIndex: Any  # noqa: N815
 
 
 def verify_set(
@@ -35,11 +46,11 @@ def verify_set(
         raise InfraError(f"Signed entry timestamp does not verify: {e}", 1) from e
 
 
-def query_rekor_entry(log_index: int) -> dict[str, Any]:
+def query_rekor_entry(log_index: int) -> RekorRecord:
     """Fetch a Rekor log entry by its log index.
 
     Uses the Rekor lookup-by-index API to retrieve the entry.
-    Returns the parsed entry dict.
+    Returns the entry's fields, a missing body as empty.
 
     Raises:
         InfraError: The query fails or returns no usable entry.
@@ -74,5 +85,10 @@ def query_rekor_entry(log_index: int) -> dict[str, Any]:
         )
 
     entry_uuid = next(iter(entries))
-    result: dict[str, Any] = entries[entry_uuid]
-    return result
+    entry = entries[entry_uuid]
+    return RekorRecord(
+        body=entry.get("body", ""),
+        integratedTime=entry.get("integratedTime"),
+        logID=entry.get("logID"),
+        logIndex=entry.get("logIndex"),
+    )

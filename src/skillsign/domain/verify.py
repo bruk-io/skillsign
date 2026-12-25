@@ -12,9 +12,8 @@ import base64
 import datetime
 import re
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
-from typing import Any
 from urllib.parse import unquote, urlparse
 
 from cryptography import x509
@@ -43,6 +42,7 @@ from skillsign.domain.digest import (
 from skillsign.domain.errors import SkillSignError
 from skillsign.domain.exit_codes import EXIT_CLI_ERROR
 from skillsign.domain.log_entry import LogEntry, log_entry_from_sidecar, set_payload
+from skillsign.domain.sidecar import Sidecar
 from skillsign.domain.skill_tree import RefusedEntry, SkillTree
 
 _PEM_CERT_BEGIN = "-----BEGIN CERTIFICATE-----"
@@ -174,28 +174,50 @@ class Trust:
 
 
 @dataclass(frozen=True)
+class Details:
+    """What a result says about the skill it judged, as far as it is known.
+
+    ``error_lines`` holds the lines of an error that is more than one line.
+    """
+
+    signer: str | None = None
+    issuer: str | None = None
+    skill_id: str | None = None
+    skill_version: str | None = None
+    error: str | None = None
+    error_lines: tuple[str, ...] | None = None
+
+
+@dataclass(frozen=True)
+class Outcome:
+    """The result of verifying one skill, and what it says about it."""
+
+    result: VerificationResult
+    details: Details = Details()
+
+
+@dataclass(frozen=True)
 class Judgement:
     """How far the checks of one skill got.
 
     ``entry`` is the authenticated log entry when every check so far passed, and
-    None when ``result`` is a failure. ``warnings`` are what the caller logs, as
+    None when the outcome is a failure. ``warnings`` are what the caller logs, as
     a format string and its arguments.
     """
 
-    result: VerificationResult
-    meta: dict[str, Any]
+    outcome: Outcome
     entry: LogEntry | None = None
     warnings: tuple[tuple[str, object], ...] = ()
 
 
 def _verify_cert_chain(
     cert: x509.Certificate,
-    meta: dict[str, Any],
-    sidecar: dict[str, Any],
+    details: Details,
+    sidecar: Sidecar,
     *,
     trust: Trust,
     signed_at: datetime.datetime,
-) -> tuple[tuple[VerificationResult, dict[str, Any]] | None, list[tuple[str, object]]]:
+) -> tuple[Outcome | None, list[tuple[str, object]]]:
     """Verify the leaf certificate chains to the Sigstore Fulcio root (step 8).
 
     Validates the certificate, and its chain to the Fulcio CA certificates of
@@ -209,28 +231,25 @@ def _verify_cert_chain(
     not_before = cert.not_valid_before_utc
     not_after = cert.not_valid_after_utc
     if not _is_timestamp_in_window(signed_at, not_before, not_after):
-        failure = (
+        failure = Outcome(
             VerificationResult.INVALID_CERT,
-            {
-                **meta,
-                "error": (
+            replace(
+                details,
+                error=(
                     f"Rekor timestamp {signed_at.isoformat()} is outside "
                     f"certificate validity window "
                     f"[{not_before.isoformat()}, {not_after.isoformat()}]"
                 ),
-            },
+            ),
         )
         return failure, warnings
 
     try:
         fulcio_certs = trust.fulcio_certs()
     except Exception as e:
-        failure = (
+        failure = Outcome(
             VerificationResult.INVALID_CERT,
-            {
-                **meta,
-                "error": f"Cannot retrieve Fulcio certs from TUF root: {e}",
-            },
+            replace(details, error=f"Cannot retrieve Fulcio certs from TUF root: {e}"),
         )
         return failure, warnings
 
@@ -243,7 +262,7 @@ def _verify_cert_chain(
 
     # Build intermediate cert list from sidecar certificate_chain (B7 fix)
     extra_certs: list[X509] = []
-    if chain_pem := sidecar.get("certificate_chain"):
+    if chain_pem := sidecar.certificate_chain:
         try:
             for pem_block in _split_pem_certs(chain_pem):
                 intermediate = x509.load_pem_x509_certificate(pem_block.encode())
@@ -257,15 +276,15 @@ def _verify_cert_chain(
     try:
         store_ctx.get_verified_chain()
     except X509StoreContextError as e:
-        failure = (
+        failure = Outcome(
             VerificationResult.INVALID_CERT,
-            {
-                **meta,
-                "error": (
+            replace(
+                details,
+                error=(
                     f"Certificate chain validation failed against Sigstore "
                     f"Fulcio root: {e}"
                 ),
-            },
+            ),
         )
         return failure, warnings
 
@@ -282,34 +301,32 @@ def _is_timestamp_in_window(
 
 
 def _verify_signed_timestamp(
-    sidecar: dict[str, Any],
+    sidecar: Sidecar,
     trust: Trust | None,
-    meta: dict[str, Any],
-) -> LogEntry | tuple[VerificationResult, dict[str, Any]]:
+    details: Details,
+) -> LogEntry | Outcome:
     """Authenticate the sidecar's log entry with its SET (step 7).
 
     Returns the authenticated log entry, or an INVALID_CERT failure tuple.
     """
     if trust is None:
-        return (
+        return Outcome(
             VerificationResult.INVALID_CERT,
-            {**meta, "error": "Cannot verify: Sigstore trust root unavailable"},
+            replace(details, error="Cannot verify: Sigstore trust root unavailable"),
         )
     try:
         entry = log_entry_from_sidecar(sidecar)
         trust.check_set(
             entry.log_id,
             set_payload(entry),
-            base64.b64decode(sidecar["rekor_set"]),
+            base64.b64decode(sidecar.rekor_set),
         )
     except (SkillSignError, ValueError) as e:
-        return (VerificationResult.INVALID_CERT, {**meta, "error": str(e)})
+        return Outcome(VerificationResult.INVALID_CERT, replace(details, error=str(e)))
     return entry
 
 
-def judge_rekor_entry(
-    different: Sequence[str], meta: dict[str, Any]
-) -> tuple[VerificationResult, dict[str, Any]] | None:
+def judge_rekor_entry(different: Sequence[str], details: Details) -> Outcome | None:
     """Require Rekor's entry to match the one rebuilt (spec step 10).
 
     ``different`` names the fields of the fetched entry that do not match.
@@ -317,39 +334,35 @@ def judge_rekor_entry(
     Returns None on success. Returns a failure tuple on any mismatch.
     """
     if different:
-        return (
+        return Outcome(
             VerificationResult.INVALID_CERT,
-            {
-                **meta,
-                "error": (
+            replace(
+                details,
+                error=(
                     "Rekor entry does not match this signature: "
                     f"{', '.join(different)} differs"
                 ),
-            },
+            ),
         )
     return None
 
 
-def rekor_unavailable(
-    error: Exception, meta: dict[str, Any]
-) -> tuple[VerificationResult, dict[str, Any]]:
+def rekor_unavailable(error: Exception, details: Details) -> Outcome:
     """Return the failure for a Rekor entry that could not be fetched or read."""
-    return (
+    return Outcome(
         VerificationResult.INVALID_CERT,
-        {**meta, "error": f"Rekor strict verification failed: {error}"},
+        replace(details, error=f"Rekor strict verification failed: {error}"),
     )
 
 
 def _authenticate(
     signed: Sequence[FileEntry],
-    sidecar: dict[str, Any],
+    sidecar: Sidecar,
     cert: x509.Certificate | None,
     trust: Trust | None,
     expected_signer: ExpectedSigner,
-    meta: dict[str, Any],
-) -> tuple[
-    LogEntry | tuple[VerificationResult, dict[str, Any]], list[tuple[str, object]]
-]:
+    details: Details,
+) -> tuple[LogEntry | Outcome, list[tuple[str, object]]]:
     """Require the expected signer to have signed this file list (steps 4-9).
 
     The list must produce the sidecar's digest, and the signature, signed entry
@@ -358,69 +371,65 @@ def _authenticate(
     Returns the authenticated log entry or a failure tuple, and the warnings.
     """
     # Step 4: Compute digest
-    digest_bytes = compute_skill_digest(
-        signed, sidecar["skill_id"], sidecar["skill_version"]
-    )
+    digest_bytes = compute_skill_digest(signed, sidecar.skill_id, sidecar.skill_version)
 
     # Step 5: Compare the digest against the sidecar
     expected_digest = f"sha256:{digest_bytes.hex()}"
-    if expected_digest != sidecar["digest"]:
-        return (
+    if expected_digest != sidecar.digest:
+        return Outcome(
             VerificationResult.TAMPERED,
-            {
-                **meta,
-                "error": (
+            replace(
+                details,
+                error=(
                     f"Digest mismatch: computed {expected_digest!r}, "
-                    f"sidecar has {sidecar['digest']!r}"
+                    f"sidecar has {sidecar.digest!r}"
                 ),
-            },
+            ),
         ), []
 
     # Step 6: Verify ECDSA signature against the certificate's public key.
     if cert is None:
         try:
-            cert = x509.load_pem_x509_certificate(sidecar["certificate"].encode())
+            cert = x509.load_pem_x509_certificate(sidecar.certificate.encode())
         except Exception as e:
-            return (
+            return Outcome(
                 VerificationResult.INVALID_CERT,
-                {**meta, "error": f"Cannot parse certificate PEM: {e}"},
+                replace(details, error=f"Cannot parse certificate PEM: {e}"),
             ), []
 
     public_key = cert.public_key()
 
     if not isinstance(public_key, EllipticCurvePublicKey):
-        return (
+        return Outcome(
             VerificationResult.INVALID_CERT,
-            {**meta, "error": "Certificate key is not ECDSA"},
+            replace(details, error="Certificate key is not ECDSA"),
         ), []
     if not isinstance(public_key.curve, SECP256R1):
-        return (
+        return Outcome(
             VerificationResult.INVALID_CERT,
-            {
-                **meta,
-                "error": (
-                    f"Certificate key uses {public_key.curve.name}, expected P-256"
-                ),
-            },
+            replace(
+                details,
+                error=(f"Certificate key uses {public_key.curve.name}, expected P-256"),
+            ),
         ), []
 
-    sig_bytes = base64.b64decode(sidecar["signature"])
+    sig_bytes = base64.b64decode(sidecar.signature)
 
     try:
         public_key.verify(sig_bytes, digest_bytes, ECDSA(Prehashed(SHA256())))
     except InvalidSignature:
-        return (
+        return Outcome(
             VerificationResult.TAMPERED,
-            {**meta, "error": "ECDSA signature verification failed"},
+            replace(details, error="ECDSA signature verification failed"),
         ), []
     except Exception as e:
-        return (
+        return Outcome(
             VerificationResult.INVALID_CERT,
-            {**meta, "error": f"Signature verification error: {e}"},
+            replace(details, error=f"Signature verification error: {e}"),
         ), []
 
     # Step 7: Authenticate the signing time before anything relies on it.
-    entry = _verify_signed_timestamp(sidecar, trust, meta)
+    entry = _verify_signed_timestamp(sidecar, trust, details)
     if not isinstance(entry, LogEntry):
         return entry, []
     assert trust is not None  # a log entry is only authenticated against one
@@ -428,13 +437,13 @@ def _authenticate(
 
     # Step 8: Verify certificate chain at that time.
     chain_result, warnings = _verify_cert_chain(
-        cert, meta, sidecar, trust=trust, signed_at=signed_at
+        cert, details, sidecar, trust=trust, signed_at=signed_at
     )
     if chain_result is not None:
         return chain_result, warnings
 
     # Step 9: Verify SAN, issuer and EKU
-    san_result = _verify_san_and_eku(cert, sidecar["signer"], expected_signer, meta)
+    san_result = _verify_san_and_eku(cert, sidecar.signer, expected_signer, details)
     if san_result is not None:
         return san_result, warnings
 
@@ -471,7 +480,7 @@ def _difference_lines(
 
 def judge(
     tree: SkillTree,
-    sidecar: dict[str, Any],
+    sidecar: Sidecar,
     cert: x509.Certificate | None,
     trust: Trust | None,
     expected_signer: ExpectedSigner,
@@ -480,32 +489,32 @@ def judge(
 
     tree: what the walk of the skill directory found (step 3 output)
     sidecar: validated sidecar dict from parse_sidecar()
-    cert: parsed leaf certificate, or None to parse from sidecar["certificate"]
+    cert: parsed leaf certificate, or None to parse from sidecar.certificate
     trust: what the trust root holds, or None if it is unavailable
     expected_signer: the identity and issuer the certificate must carry
     """
-    meta = sidecar_meta(sidecar)
-    signed: tuple[FileEntry, ...] = sidecar["files"]
+    details = sidecar_details(sidecar)
+    signed = sidecar.files
     differs = bool(tree.refused) or tree.entries != signed
 
     # The sidecar's list names files only once it is shown to be the signed one
     listed = signed if differs else tree.entries
-    entry, found = _authenticate(listed, sidecar, cert, trust, expected_signer, meta)
+    entry, found = _authenticate(listed, sidecar, cert, trust, expected_signer, details)
     warnings = tuple(found)
     if differs:
         if not isinstance(entry, LogEntry):
-            return Judgement(
+            unnamed = Outcome(
                 VerificationResult.TAMPERED,
-                {
-                    **meta,
-                    "error": (
+                replace(
+                    details,
+                    error=(
                         "Mismatch: the skill differs from its sidecar. The signed "
                         "file list cannot be authenticated, so the changed files "
                         "cannot be named"
                     ),
-                },
-                warnings=warnings,
+                ),
             )
+            return Judgement(unnamed, warnings=warnings)
         lines = (
             "Mismatch: the skill differs from the signed file list:",
             *(
@@ -513,36 +522,31 @@ def judge(
                 for line in _difference_lines(signed, tree.entries, tree.refused)
             ),
         )
-        return Judgement(
-            VerificationResult.TAMPERED,
-            {**meta, "error": "\n".join(lines), "error_lines": lines},
-            warnings=warnings,
-        )
+        named = replace(details, error="\n".join(lines), error_lines=lines)
+        return Judgement(Outcome(VerificationResult.TAMPERED, named), warnings=warnings)
     if not isinstance(entry, LogEntry):
-        return Judgement(*entry, warnings=warnings)
-    meta = {**meta, "issuer": expected_signer.issuer}
-    return Judgement(VerificationResult.VERIFIED, meta, entry, warnings)
+        return Judgement(entry, warnings=warnings)
+    details = replace(details, issuer=expected_signer.issuer)
+    return Judgement(Outcome(VerificationResult.VERIFIED, details), entry, warnings)
 
 
-def judge_owner(
-    sidecar: dict[str, Any], meta: dict[str, Any]
-) -> tuple[VerificationResult, dict[str, Any]]:
+def judge_owner(sidecar: Sidecar, details: Details) -> Outcome:
     """Return the result of an authenticated skill (step 11 of 8.2)."""
     # Step 11: SKILL_ID_MISMATCH owner-path check.
-    id_mismatch = _verify_skill_id_owner(sidecar["skill_id"], sidecar["signer"], meta)
+    id_mismatch = _verify_skill_id_owner(sidecar.skill_id, sidecar.signer, details)
     if id_mismatch is not None:
         return id_mismatch
 
-    return (VerificationResult.VERIFIED, meta)
+    return Outcome(VerificationResult.VERIFIED, details)
 
 
-def sidecar_meta(sidecar: dict[str, Any]) -> dict[str, Any]:
+def sidecar_details(sidecar: Sidecar) -> Details:
     """Return what a result says about the sidecar it judged."""
-    return {
-        "signer": sidecar["signer"],
-        "skill_id": sidecar["skill_id"],
-        "skill_version": sidecar["skill_version"],
-    }
+    return Details(
+        signer=sidecar.signer,
+        skill_id=sidecar.skill_id,
+        skill_version=sidecar.skill_version,
+    )
 
 
 def certificate_issuer(cert: x509.Certificate) -> str | None:
@@ -581,8 +585,8 @@ def _verify_san_and_eku(
     cert: x509.Certificate,
     sidecar_signer: str,
     expected_signer: ExpectedSigner,
-    meta: dict[str, Any],
-) -> tuple[VerificationResult, dict[str, Any]] | None:
+    details: Details,
+) -> Outcome | None:
     """Verify the certificate SAN, issuer and EKU per Section 8.2 step 9.
 
     Extracts the SAN from the certificate, trying URI first, then email.
@@ -625,28 +629,27 @@ def _verify_san_and_eku(
             f"expected {expected_signer.issuer!r}"
         )
     if error is not None:
-        return (VerificationResult.IDENTITY_MISMATCH, {**meta, "error": error})
+        return Outcome(
+            VerificationResult.IDENTITY_MISMATCH, replace(details, error=error)
+        )
 
     # Verify EKU contains id-kp-codeSigning (OID 1.3.6.1.5.5.7.3.3)
     try:
         eku_ext = cert.extensions.get_extension_for_class(x509.ExtendedKeyUsage)
         if ExtendedKeyUsageOID.CODE_SIGNING not in eku_ext.value:
-            return (
+            return Outcome(
                 VerificationResult.INVALID_CERT,
-                {
-                    **meta,
-                    "error": (
+                replace(
+                    details,
+                    error=(
                         "Certificate EKU does not include id-kp-codeSigning "
                         "(OID 1.3.6.1.5.5.7.3.3)"
                     ),
-                },
+                ),
             )
     except x509.ExtensionNotFound:
         _msg = "Certificate does not have an Extended Key Usage extension"
-        return (
-            VerificationResult.INVALID_CERT,
-            {**meta, "error": _msg},
-        )
+        return Outcome(VerificationResult.INVALID_CERT, replace(details, error=_msg))
 
     return None
 
@@ -659,8 +662,8 @@ def _is_email_signer(signer: str) -> bool:
 def _verify_skill_id_owner(
     skill_id: str,
     signer: str,
-    meta: dict[str, Any],
-) -> tuple[VerificationResult, dict[str, Any]] | None:
+    details: Details,
+) -> Outcome | None:
     """Verify skill_id owner matches signer owner per Section 8.2 step 11.
 
     Extracts {host}/{owner} from skill_id and {host}/{first-path-segment}
@@ -679,9 +682,9 @@ def _verify_skill_id_owner(
     # Extract owner from skill_id: "{host}/{owner}/{name}"
     id_parts = skill_id.split("/")
     if len(id_parts) < 2:
-        return (
+        return Outcome(
             VerificationResult.SKILL_ID_MISMATCH,
-            {**meta, "error": f"skill_id {skill_id!r} has fewer than 2 segments"},
+            replace(details, error=f"skill_id {skill_id!r} has fewer than 2 segments"),
         )
     id_host = id_parts[0].lower()
     id_owner = id_parts[1].lower()
@@ -690,9 +693,9 @@ def _verify_skill_id_owner(
     try:
         parsed = urlparse(signer)
     except ValueError:
-        return (
+        return Outcome(
             VerificationResult.SKILL_ID_MISMATCH,
-            {**meta, "error": f"Cannot parse signer URL: {signer!r}"},
+            replace(details, error=f"Cannot parse signer URL: {signer!r}"),
         )
 
     signer_host = (parsed.hostname or "").lower()
@@ -702,15 +705,15 @@ def _verify_skill_id_owner(
     signer_owner = path_segments[0].lower() if path_segments else ""
 
     if id_host != signer_host or id_owner != signer_owner:
-        return (
+        return Outcome(
             VerificationResult.SKILL_ID_MISMATCH,
-            {
-                **meta,
-                "error": (
+            replace(
+                details,
+                error=(
                     f"Owner mismatch: skill_id owner is {id_host}/{id_owner}, "
                     f"signer owner is {signer_host}/{signer_owner}"
                 ),
-            },
+            ),
         )
 
     return None

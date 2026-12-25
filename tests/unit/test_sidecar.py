@@ -21,7 +21,6 @@ from skillsign.domain.errors import (
 from skillsign.domain.sidecar import (
     _append_literal_block,
     _append_scalar,
-    _build_yaml,
     _validate_base64,
     _validate_digest,
     _validate_pem,
@@ -30,7 +29,8 @@ from skillsign.domain.sidecar import (
     _validate_timestamp,
     require_writable_skill_version,
 )
-from skillsign.presentation.skills import read_sidecar, write_sidecar
+from tests.adapters import build_yaml as _build_yaml
+from tests.adapters import read_sidecar, write_sidecar
 from tests.conftest import make_test_cert
 
 _FILES = (FileEntry("SKILL.md", "c" * 64, executable=False),)

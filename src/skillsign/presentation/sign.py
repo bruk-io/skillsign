@@ -2,12 +2,12 @@
 
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Any
 
 from skillsign.domain.digest import FileEntry, compute_skill_digest, escape_path
 from skillsign.domain.errors import SkillSignError
-from skillsign.domain.sidecar import require_writable_skill_version
+from skillsign.domain.sidecar import Sidecar, require_writable_skill_version
 from skillsign.domain.signing import (
+    SignedEntry,
     assemble_sidecar,
     chosen_skill_name,
     entries_to_sign,
@@ -32,10 +32,10 @@ def sign_skill(
     edges: Edges,
     force: bool = False,
     on_files: Callable[[Sequence[FileEntry]], None] | None = None,
-) -> dict[str, Any]:
+) -> Sidecar:
     """Execute the full signing algorithm per Section 7.2.1.
 
-    Returns a dict containing all sidecar fields (Section 6.2).
+    Returns all sidecar fields (Section 6.2).
     Does NOT write the sidecar file — that is the sidecar writer's job.
 
     When force=False (the default), raises SkillSignError if a sidecar
@@ -56,8 +56,8 @@ def sign_skill(
     entries = entries_to_sign(tree, skill_name, shown(skill_file))
 
     # Step 3: Read and validate manifest
-    skill_id, skill_version = read_manifest(skill_file.parent / "skillsign.yaml")
-    require_writable_skill_version(skill_version)
+    manifest = read_manifest(skill_file.parent / "skillsign.yaml")
+    require_writable_skill_version(manifest.skill_version)
 
     # Step 4: Check for existing sidecar (skipped when --force is set)
     location = find_sidecar(skill_file)
@@ -69,7 +69,9 @@ def sign_skill(
         )
 
     # Step 5: Compute digest
-    digest_bytes = compute_skill_digest(entries, skill_id, skill_version)
+    digest_bytes = compute_skill_digest(
+        entries, manifest.skill_id, manifest.skill_version
+    )
 
     if on_files is not None:
         on_files(entries)
@@ -77,19 +79,12 @@ def sign_skill(
     # Step 6-9: Authenticate, obtain a certificate, sign and log
     with translated():
         identity_token = edges.identity_token()
-        signed = edges.sign(identity_token, digest_bytes)
+        answer = edges.sign(identity_token, digest_bytes)
 
     # Step 10: Assemble sidecar data
     return assemble_sidecar(
-        signature=signed.signature,
-        certificate=signed.certificate,
-        certificate_chain=signed.certificate_chain,
-        log_id=signed.log_id,
-        log_index=signed.log_index,
-        integrated_time=signed.integrated_time,
-        signed_entry_timestamp=signed.signed_entry_timestamp,
-        skill_id=skill_id,
-        skill_version=skill_version,
+        SignedEntry(**vars(answer)),
+        manifest=manifest,
         digest_bytes=digest_bytes,
         entries=entries,
         timestamp=edges.now().strftime("%Y-%m-%dT%H:%M:%SZ"),

@@ -17,17 +17,14 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 from sigstore.models import ClientTrustConfig
 
-from skillsign.app import real_edges
 from skillsign.domain import skill_tree
 from skillsign.domain.errors import SkillSignError
-from skillsign.domain.signing import assemble_sidecar
+from skillsign.domain.manifest import Manifest
+from skillsign.domain.signing import SignedEntry, assemble_sidecar
 from skillsign.infra.signer import read_bundle
-from skillsign.presentation.sign import sign_skill as _sign_skill
+from tests.adapters import fields as typed_fields
+from tests.adapters import sign_skill
 from tests.integration.conftest import make_skill, sign_to_disk
-
-
-def sign_skill(*args, **kwargs):
-    return _sign_skill(*args, edges=real_edges(), **kwargs)
 
 
 def _make_test_cert(
@@ -403,7 +400,13 @@ def test_sign_skill_uri_san_preferred_over_email(
 
 def _assemble_from(*, bundle, **fields):
     """Assemble a sidecar from what the signer reads out of a bundle."""
-    return assemble_sidecar(**vars(read_bundle(bundle)), **fields)
+    manifest = Manifest(fields.pop("skill_id"), fields.pop("skill_version"))
+    assembled = assemble_sidecar(
+        SignedEntry(**vars(read_bundle(bundle))),
+        manifest=manifest,
+        **fields,
+    )
+    return typed_fields(assembled)
 
 
 def test_extract_san_no_san_raises(tmp_path: pytest.TempPathFactory) -> None:
