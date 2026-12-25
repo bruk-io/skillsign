@@ -13,6 +13,8 @@ from skillsign.exit_codes import EXIT_CLI_ERROR
 
 _GLOB_CHARS = frozenset("*?[")
 
+_ESCAPE_HINT = "Write [[] for a literal [, [*] for * and [?] for ?"
+
 # How often one pattern may search a directory again through another link to it
 _MAX_REPEATS = 10_000
 
@@ -23,11 +25,12 @@ type _Follow = Callable[[str, str], bool]
 def expand_paths(args: Sequence[str], *, max_repeats: int = _MAX_REPEATS) -> list[str]:
     """Return the files that the arguments name, in order and without repeats.
 
-    An existing path is taken as named, even with ``*?[`` in it. A directory
-    gives its ``*.md`` files and every ``SKILL.md`` below it. Anything else with
-    ``*?[`` in it is a glob pattern that matches hidden entries and ignores
-    case. Names are compared without regard to case throughout. Searching a
-    directory that cannot be listed raises too.
+    An existing path is taken as named, even with ``*?[`` in it, unless it
+    also matches other files as a pattern: then it has two readings and raises.
+    A directory gives its ``*.md`` files and every ``SKILL.md`` below it.
+    Anything else with ``*?[`` in it is a glob pattern that matches hidden
+    entries and ignores case. Names are compared without regard to case
+    throughout. Searching a directory that cannot be listed raises too.
 
     A leading directory of a pattern that is there as typed is searched as that
     directory. If its name, read as a pattern, matches another directory beside
@@ -47,20 +50,60 @@ def expand_paths(args: Sequence[str], *, max_repeats: int = _MAX_REPEATS) -> lis
 
 def _expand(arg: str, max_repeats: int) -> list[str]:
     """Return the sorted files for one argument."""
-    if os.path.isdir(arg):
-        return sorted(_skill_files(arg))
     if os.path.exists(arg):
-        return [arg]
+        named = sorted(_skill_files(arg)) if os.path.isdir(arg) else [arg]
+        if not _GLOB_CHARS.isdisjoint(arg):
+            _require_no_other_files(arg, named, max_repeats)
+        return named
     _require_no_broken_path(arg)
     if _GLOB_CHARS.isdisjoint(arg):
         return []
+    literal = _count_literal_parts(PurePath(arg).parts)
+    return sorted(_pattern_files(arg, literal, max_repeats))
+
+
+def _pattern_files(pattern: str, literal: int, max_repeats: int) -> set[str]:
+    """Return the files a pattern gives when its first parts are taken as typed."""
     found: set[str] = set()
-    for match in _matches(arg, max_repeats):
+    for match in _matches(pattern, literal, max_repeats):
         if os.path.isdir(match):
             found.update(_skill_files(match))
         else:
             found.add(match)
-    return sorted(found)
+    return found
+
+
+def _require_no_other_files(arg: str, named: Sequence[str], max_repeats: int) -> None:
+    """Refuse an existing path that, read as a pattern, matches other files too.
+
+    Raises:
+        SkillSignError: There is such a file.
+    """
+    typed = {PurePath(path) for path in named}
+    for literal in _readings(PurePath(arg).parts):
+        matched = _pattern_files(arg, literal, max_repeats)
+        others = sorted(path for path in matched if PurePath(path) not in typed)
+        if others:
+            raise SkillSignError(
+                f"cannot tell what {arg!r} means: there is a path of that name, "
+                f"and as a pattern it also matches {others[0]!r}. {_ESCAPE_HINT}",
+                exit_code=EXIT_CLI_ERROR,
+            )
+
+
+def _readings(parts: Sequence[str]) -> Iterator[int]:
+    """Yield each number of leading parts that can be taken as typed.
+
+    A pattern can be read from its first part on, or from below any leading
+    directory with ``*?[`` in its name that is there as typed.
+    """
+    yield 0
+    for end in range(1, len(parts)):
+        part = parts[end - 1]
+        if part == "**" or not os.path.isdir(os.path.join(*parts[:end])):
+            return
+        if not _GLOB_CHARS.isdisjoint(part):
+            yield end
 
 
 def _require_no_broken_path(arg: str) -> None:
@@ -123,8 +166,7 @@ def _require_one_reading(above: Sequence[str], part: str) -> None:
         ):
             raise SkillSignError(
                 f"cannot tell what {part!r} means: a directory has that name, and "
-                f"as a pattern it also matches {other!r}. Write [[] for a "
-                "literal [, [*] for * and [?] for ?",
+                f"as a pattern it also matches {other!r}. {_ESCAPE_HINT}",
                 exit_code=EXIT_CLI_ERROR,
             )
 
@@ -138,12 +180,12 @@ def _skill_files(directory: str) -> Iterator[str]:
                 yield os.path.join(parent, name)
 
 
-def _matches(pattern: str, max_repeats: int) -> Iterator[str]:
+def _matches(pattern: str, literal: int, max_repeats: int) -> Iterator[str]:
     """Yield the paths that match a glob pattern, ignoring case.
 
-    The leading parts that have no ``*?[``, or name directories as typed, say
-    where to search and are used as typed. ``**`` also matches hidden and symlinked
-    directories.
+    The first ``literal`` parts, and the parts without ``*?[`` that follow them,
+    say where to search and are used as typed. ``**`` also matches hidden and
+    symlinked directories.
 
     Whether a path matches depends on its spelling, so every path to a
     directory is searched, not only the first one found.
@@ -152,7 +194,6 @@ def _matches(pattern: str, max_repeats: int) -> Iterator[str]:
         SkillSignError: Links lead back to the same directories too many times.
     """
     parts = PurePath(pattern).parts
-    literal = _count_literal_parts(parts)
     wildcards = (
         i for i in range(literal, len(parts)) if not _GLOB_CHARS.isdisjoint(parts[i])
     )

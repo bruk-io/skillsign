@@ -31,15 +31,58 @@ def _assert_exit_10(root: Path, *args: str) -> None:
 
 
 def test_existing_file_is_taken_as_named(tmp_path: Path) -> None:
-    _touch(tmp_path, "deploy[1]/SKILL.md", "deploy1/SKILL.md")
+    _touch(tmp_path, "deploy[1]/SKILL.md", "deploy1/notes.txt")
     assert _expand(tmp_path, "deploy[1]/SKILL.md") == ["deploy[1]/SKILL.md"]
 
 
 def test_existing_directory_with_glob_characters_is_not_a_pattern(
     tmp_path: Path,
 ) -> None:
-    _touch(tmp_path, "deploy[1]/SKILL.md", "deploy1/SKILL.md")
+    _touch(tmp_path, "deploy[1]/SKILL.md", "deploy1/notes.txt")
     assert _expand(tmp_path, "deploy[1]") == ["deploy[1]/SKILL.md"]
+
+
+@pytest.mark.parametrize(
+    ("named", "other", "arg"),
+    [
+        ("skills/*.md", "skills/a.md", "skills/*.md"),
+        ("deploy[1]/SKILL.md", "deploy1/SKILL.md", "deploy[1]/SKILL.md"),
+        ("deploy[1]/SKILL.md", "deploy1/SKILL.md", "deploy[1]"),
+        ("skills/*/SKILL.md", "skills/a/SKILL.md", "skills/*"),
+        ("proj[1]/*.md", "proj[1]/a.md", "proj[1]/*.md"),
+        ("notes?.md", "Notes1.MD", "notes?.md"),
+    ],
+)
+def test_existing_path_that_also_matches_other_files_raises(
+    tmp_path: Path, named: str, other: str, arg: str
+) -> None:
+    _touch(tmp_path, named, other)
+    with pytest.raises(SkillSignError, match=r"\[\*\] for \*") as exc_info:
+        _expand(tmp_path, arg)
+    assert exc_info.value.exit_code == 10
+
+
+@pytest.mark.parametrize(
+    ("arg", "expected"),
+    [
+        ("skills/[*].md", "skills/*.md"),
+        ("skills/a.md", "skills/a.md"),
+    ],
+)
+def test_escaping_picks_one_of_the_two_readings(
+    tmp_path: Path, arg: str, expected: str
+) -> None:
+    _touch(tmp_path, "skills/*.md", "skills/a.md")
+    assert _expand(tmp_path, arg) == [expected]
+
+
+def test_relative_existing_path_that_matches_other_files_raises(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _touch(tmp_path, "*.md", "a.md")
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(SkillSignError):
+        expand_paths(["./*.md"])
 
 
 def test_missing_literal_file_raises(tmp_path: Path) -> None:
