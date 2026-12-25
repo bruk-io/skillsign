@@ -6,6 +6,7 @@ from strictyaml import Map, Str, YAMLError, load
 
 from skillsign.domain.digest import validate_skill_id, validate_skill_version
 from skillsign.domain.errors import SkillSignError
+from skillsign.domain.text import find_hidden_character
 
 _MAX_MANIFEST_SIZE = 65_536  # 64KB
 _MANIFEST_SCHEMA = Map({"skill_id": Str(), "skill_version": Str()})
@@ -42,6 +43,10 @@ def parse_manifest(raw: bytes) -> Manifest:
         raise SkillSignError(
             f"Manifest contains invalid UTF-8: {e}", exit_code=10
         ) from e
+
+    # Before parsing: a line that reads as a comment could set the skill_id
+    if hidden := find_hidden_character(text):
+        raise SkillSignError(f"Invalid manifest: {hidden}", exit_code=10)
 
     # Parse with strictyaml (enforces YAML 1.2, rejects duplicates,
     # anchors, aliases, tags, and multi-document streams)
