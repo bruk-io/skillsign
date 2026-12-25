@@ -10,9 +10,9 @@ views {
       navigateTo verificationFlow
     }
 
-    skillsign.cli.verificationEngine -> skillsign.cli.sidecarManager 'Reads and parses the sidecar'
+    skillsign.cli.verificationEngine -> skillsign.cli.sidecarManager 'Looks for the sidecar'
 
-    skillsign.cli.sidecarManager -> skillsign.skillFiles 'Reads SKILL.md.skillsign'
+    skillsign.cli.sidecarManager -> skillsign.skillFiles 'Finds no SKILL.md.skillsign'
 
     skillsign.cli.verificationEngine -> skillConsumer {
       title 'UNSIGNED, exit code 2'
