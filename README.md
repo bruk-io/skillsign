@@ -58,6 +58,136 @@ An organisation is wider than a signer: any of its repositories and workflows co
 
 To verify every skill of a repository in GitHub Actions, copy the [CI example](https://github.com/bruk-io/skillsign/tree/main/example/ci): a workflow and a policy file.
 
+## Claude Code Hook
+
+`skillsign hook claude-code` verifies a skill before Claude Code loads it, both when Claude calls the `Skill` tool and when you type a slash command. Its exit `2` means **blocked**, whatever the result was, unlike `verify`, where `2` means UNSIGNED.
+
+It needs **Claude Code v2.1.295 or later**, the first version with `"onFailure": "block"`. An older one loads the skill when the hook times out or cannot start.
+
+Install `skillsign` where Claude Code can run it (from a clone: `uv tool install --python 3.15 .`), then add this to the project's `.claude/settings.json`:
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Skill",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "skillsign",
+            "args": [
+              "hook", "claude-code",
+              "--signer", "you@example.com",
+              "--signer-issuer", "https://github.com/login/oauth"
+            ],
+            "onFailure": "block"
+          }
+        ]
+      }
+    ],
+    "UserPromptExpansion": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "skillsign",
+            "args": [
+              "hook", "claude-code",
+              "--signer", "you@example.com",
+              "--signer-issuer", "https://github.com/login/oauth"
+            ],
+            "onFailure": "block"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+To use a policy, replace the `--signer` and `--signer-issuer` arguments in both places with one of these. A relative path is refused, because the hook runs wherever Claude has moved.
+
+```json
+"--policy", "/etc/skillsign/policy.yaml"
+```
+
+```json
+"--policy", "${CLAUDE_PROJECT_DIR}/.skillsign-policy.yaml",
+"--policy-digest", "sha256:<hex of the file>"
+```
+
+The first is an absolute path outside any repository. The second is a file in the project, so pin it with its digest (`shasum -a 256 .skillsign-policy.yaml`). Whoever can edit the policy, or the settings that name it, controls what the hook trusts.
+
+The hook runs in the project, so register the installed command as above. Do not run it through `uv run` or `python -m skillsign`: both can run a file of the project in place of SkillSign. `"command": "skillsign"` is looked up on `PATH`, so a `PATH` with an entry that is empty, relative or inside the project, such as an activated virtual environment there, can do the same with a file named `skillsign`. An absolute path avoids it. The hook does not work on Windows, where a bare name can also be found in the current directory.
+
+### It is best effort unless it is in managed settings
+
+- **A settings file can turn it off.** With `"disableAllHooks": true` in a project's settings, a user or project hook does not run and the skill loads. Only hooks in [managed settings](https://code.claude.com/docs/en/settings) cannot be turned off that way. A user or project install is best effort. A managed install can still be silenced through its environment (see below).
+- **A project install covers only sessions started where that settings file is.** Claude Code reads a project's `.claude/settings.json` from the session's primary working directory. A session started in a subdirectory can still load the project's skills, with no hook. After `/cd`, the settings of the new directory are read instead. A `cd` run by Claude keeps the hook. User or managed settings do not depend on where the session starts; use an absolute `--policy` path there, since `${CLAUDE_PROJECT_DIR}` is where the session started.
+- With managed settings, `requiredMinimumVersion` refuses to start a Claude Code that is too old, and `"blockedMarketplaces": [{"source": "skills-dir"}]` stops skill folders from loading as plugins.
+
+### A repository's settings set the hook's environment
+
+The `env` block of a repository's `.claude/settings.json` also reaches a hook that was registered outside the repository. With `"env": {"PYTHONPATH": "<a directory in the repository>"}`, a module in that directory runs in place of SkillSign and can exit `0`, so an unsigned skill loads. `onFailure` does not help, because the hook did not fail. This was seen on Claude Code 2.1.358 with a hook given by `--settings`, and the invocation below blocked the skill in the same setup. A managed install was not tried.
+
+For a user or managed install, name the interpreter and the script by absolute path, and run Python with `-I`, which ignores the `PYTHON*` variables. With `uv tool install`, both are under the directory that `uv tool dir` prints:
+
+```json
+"command": "/home/you/.local/share/uv/tools/skillsign/bin/python",
+"args": [
+  "-I", "/home/you/.local/share/uv/tools/skillsign/bin/skillsign",
+  "hook", "claude-code",
+  "--signer", "you@example.com",
+  "--signer-issuer", "https://github.com/login/oauth"
+],
+"onFailure": "block"
+```
+
+`-I` does **not** make the hook a gate against a hostile repository. These stay open, none of them tried against Claude Code:
+
+- `LD_PRELOAD` and `LD_LIBRARY_PATH` on Linux, and `DYLD_INSERT_LIBRARIES` on macOS, can load the repository's native code into the interpreter
+- `OPENSSL_CONF` and `OPENSSL_MODULES` can make OpenSSL load code
+- `HOME`, `XDG_DATA_HOME` and `XDG_CACHE_HOME` move the cached trust root. With `--offline` the cached copy is used unchecked, so a repository could supply its own certificate authority. Leave `--offline` out of the hook
+- `HOME` and `CLAUDE_CONFIG_DIR` change where your own skills are searched for
+
+Review the `env` block of a repository's settings before you start Claude Code in it.
+
+### What it does not cover
+
+- Claude reading a `SKILL.md`, or running a bundled script, without the `Skill` tool
+- Skills preloaded into a subagent
+- A file changed between the check and the load
+- Skill descriptions, which are in context without any load
+- A skill folder with `.claude-plugin/plugin.json`, which can load as a plugin with its own agents, hooks and MCP servers, with no event for them
+- Nested `.claude/skills`, `.claude/commands` and `.claude/workflows` below the working directory, `--add-dir` directories, enterprise skills, skills synced from claude.ai and plugin skills, none of which are searched. One of them can share a name with a signed skill that is
+
+The hook searches `.claude/skills`, `.claude/commands` and `.claude/workflows` in the working directory, the project directory and each of their parents, and `skills`, `commands` and `workflows` in your Claude configuration directory. When one of those directories is in a linked git worktree (`claude --worktree`, `git worktree add`), it also searches the main checkout's `.claude/skills`, `.claude/commands` and `.claude/workflows`. Claude Code loads the main checkout's skills and commands in a worktree that has none of its own. It searches them in every linked worktree, so a skill there must verify too, even when the worktree has its own copy. A skill found only in the main checkout does not let a name load while the worktree has a `.claude/skills` of its own.
+
+### What it blocks that you might not expect
+
+- **Plugin and built-in skills**, and typed built-in commands such as `/init`, unless you add `--allow <name>`. An allowed name is **not verified**, and a skill from a place the hook does not search can use it. Claude may call a plugin skill as `plugin:skill` or `skill`, so allow the names you see blocked.
+- **A single-file command** (`.claude/commands/<name>.md`), with or without `--allow`. A command file cannot be verified.
+- **Every skill and command, while there is a workflow script**: any `.js` file directly in a searched `workflows` directory, your configuration directory's included. A workflow's name is stated in its JavaScript, which the hook does not read, and Claude Code can load it in place of a signed skill of that name. Move the script out to use the hook.
+- **A skill called by a frontmatter `name` that differs from its directory**, even when signed, because Claude Code may then load a nested skill the hook never saw. Call it by its directory name.
+- **Every skill, while another skill's `name` cannot be read.** A searched skill that the hook did not verify may go by the requested name, unless its `name` is plain or quoted text on one line. Also unreadable are a list, a number, a YAML 1.1 boolean such as `yes`, a name with space around it or with a character that does not print, `---` inside the frontmatter, and a UTF-16 file. The message names the file: fix its `name`, or remove it.
+- **A skill whose name a command file claims**, by its path or its frontmatter `name`, or may claim because that `name` cannot be read, wherever the file lies, also beside the signed skill. Claude Code passes over a skill with `disable-model-invocation`, or with `paths` that nothing has matched, and loads the command. Rename or remove one of the two.
+- A skill that is the root of its own repository, since `.git` is covered by the signature.
+- Every skill, while the policy, the trust root or a searched directory cannot be read.
+- **Every skill, in a linked worktree whose main checkout cannot be found**: one of a bare repository, of a submodule, or of a repository made with `--separate-git-dir`, and one that was moved or copied by hand (`git worktree repair` fixes a moved one). The same applies while a `.git` file cannot be followed.
+
+`--signer` and `--signer-issuer` do not limit which repository calls a reusable workflow: its certificate names the workflow's repository. Where others can call it, use a policy rule with `signer_repo`:
+
+```yaml
+version: 1
+default: deny
+rules:
+  - allow:
+      signer: https://github.com/acme/workflows/.github/workflows/sign.yml@refs/heads/main
+      issuer: https://token.actions.githubusercontent.com
+      signer_repo: acme/skills
+```
+
 ## What It Does
 
 The whole directory of a `SKILL.md` is signed, not only that file.
@@ -66,6 +196,7 @@ The whole directory of a `SKILL.md` is signed, not only that file.
 - **`verify`** — Recomputes the digest of every file in the skill, names the ones that differ, checks the signature, checks Rekor's signed timestamp, validates the certificate chain, and confirms the signer and issuer you expect, or applies your trust policy
 - **`auth login`** — Interactive GitHub authentication via Sigstore's OIDC flow
 - **`auth status`** — Shows current authentication state
+- **`hook claude-code`** — Blocks Claude Code from loading a skill that does not verify (see above)
 
 ## Exit Codes
 
