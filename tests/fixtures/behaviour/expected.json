@@ -1,0 +1,2842 @@
+{
+ "auth-no-command": {
+  "json": {
+   "exit": 10,
+   "stderr": "Usage: skillsign auth [OPTIONS] COMMAND [ARGS]...\n\n  Authentication commands.\n\nOptions:\n  --help  Show this message and exit.\n\nCommands:\n  login   Authenticate with GitHub via OIDC.\n  status  Show current authentication state.\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "stderr": "Usage: skillsign auth [OPTIONS] COMMAND [ARGS]...\n\n  Authentication commands.\n\nOptions:\n  --help  Show this message and exit.\n\nCommands:\n  login   Authenticate with GitHub via OIDC.\n  status  Show current authentication state.\n",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "stderr": "Usage: skillsign auth [OPTIONS] COMMAND [ARGS]...\n\n  Authentication commands.\n\nOptions:\n  --help  Show this message and exit.\n\nCommands:\n  login   Authenticate with GitHub via OIDC.\n  status  Show current authentication state.\n",
+   "stdout": ""
+  }
+ },
+ "bad-format": {
+  "json": {
+   "exit": 10,
+   "stderr": "Usage: skillsign [OPTIONS] COMMAND [ARGS]...\nTry 'skillsign --help' for help.\n\nError: Invalid value for '--format': 'xml' is not one of 'text', 'json'.\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "stderr": "Usage: skillsign [OPTIONS] COMMAND [ARGS]...\nTry 'skillsign --help' for help.\n\nError: Invalid value for '--format': 'xml' is not one of 'text', 'json'.\n",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "stderr": "Usage: skillsign [OPTIONS] COMMAND [ARGS]...\nTry 'skillsign --help' for help.\n\nError: Invalid value for '--format': 'xml' is not one of 'text', 'json'.\n",
+   "stdout": ""
+  }
+ },
+ "help": {
+  "json": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "Usage: skillsign [OPTIONS] COMMAND [ARGS]...\n\n  Cryptographic signing and verification for Claude Code SKILL.md files.\n\nOptions:\n  --version             Show the version and exit.\n  --format [text|json]  Output format (text or json).\n  --quiet               Suppress all stdout output.\n  --help                Show this message and exit.\n\nCommands:\n  auth     Authentication commands.\n  inspect  Show signature metadata without verifying.\n  sign     Sign a SKILL.md file, writing a detached sidecar.\n  unsign   Delete the sidecar file for a given SKILL.md.\n  verify   Verify one or more SKILL.md files against their sidecars.\n"
+  },
+  "quiet": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "Usage: skillsign [OPTIONS] COMMAND [ARGS]...\n\n  Cryptographic signing and verification for Claude Code SKILL.md files.\n\nOptions:\n  --version             Show the version and exit.\n  --format [text|json]  Output format (text or json).\n  --quiet               Suppress all stdout output.\n  --help                Show this message and exit.\n\nCommands:\n  auth     Authentication commands.\n  inspect  Show signature metadata without verifying.\n  sign     Sign a SKILL.md file, writing a detached sidecar.\n  unsign   Delete the sidecar file for a given SKILL.md.\n  verify   Verify one or more SKILL.md files against their sidecars.\n"
+  },
+  "text": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "Usage: skillsign [OPTIONS] COMMAND [ARGS]...\n\n  Cryptographic signing and verification for Claude Code SKILL.md files.\n\nOptions:\n  --version             Show the version and exit.\n  --format [text|json]  Output format (text or json).\n  --quiet               Suppress all stdout output.\n  --help                Show this message and exit.\n\nCommands:\n  auth     Authentication commands.\n  inspect  Show signature metadata without verifying.\n  sign     Sign a SKILL.md file, writing a detached sidecar.\n  unsign   Delete the sidecar file for a given SKILL.md.\n  verify   Verify one or more SKILL.md files against their sidecars.\n"
+  }
+ },
+ "help-auth": {
+  "json": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "Usage: skillsign auth [OPTIONS] COMMAND [ARGS]...\n\n  Authentication commands.\n\nOptions:\n  --help  Show this message and exit.\n\nCommands:\n  login   Authenticate with GitHub via OIDC.\n  status  Show current authentication state.\n"
+  },
+  "quiet": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "Usage: skillsign auth [OPTIONS] COMMAND [ARGS]...\n\n  Authentication commands.\n\nOptions:\n  --help  Show this message and exit.\n\nCommands:\n  login   Authenticate with GitHub via OIDC.\n  status  Show current authentication state.\n"
+  },
+  "text": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "Usage: skillsign auth [OPTIONS] COMMAND [ARGS]...\n\n  Authentication commands.\n\nOptions:\n  --help  Show this message and exit.\n\nCommands:\n  login   Authenticate with GitHub via OIDC.\n  status  Show current authentication state.\n"
+  }
+ },
+ "help-auth-login": {
+  "json": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "Usage: skillsign auth login [OPTIONS]\n\n  Authenticate with GitHub via OIDC.\n\nOptions:\n  --help  Show this message and exit.\n"
+  },
+  "quiet": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "Usage: skillsign auth login [OPTIONS]\n\n  Authenticate with GitHub via OIDC.\n\nOptions:\n  --help  Show this message and exit.\n"
+  },
+  "text": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "Usage: skillsign auth login [OPTIONS]\n\n  Authenticate with GitHub via OIDC.\n\nOptions:\n  --help  Show this message and exit.\n"
+  }
+ },
+ "help-auth-status": {
+  "json": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "Usage: skillsign auth status [OPTIONS]\n\n  Show current authentication state.\n\nOptions:\n  --help  Show this message and exit.\n"
+  },
+  "quiet": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "Usage: skillsign auth status [OPTIONS]\n\n  Show current authentication state.\n\nOptions:\n  --help  Show this message and exit.\n"
+  },
+  "text": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "Usage: skillsign auth status [OPTIONS]\n\n  Show current authentication state.\n\nOptions:\n  --help  Show this message and exit.\n"
+  }
+ },
+ "help-inspect": {
+  "json": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "Usage: skillsign inspect [OPTIONS] FILE\n\n  Show signature metadata without verifying.\n\nOptions:\n  --help  Show this message and exit.\n"
+  },
+  "quiet": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "Usage: skillsign inspect [OPTIONS] FILE\n\n  Show signature metadata without verifying.\n\nOptions:\n  --help  Show this message and exit.\n"
+  },
+  "text": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "Usage: skillsign inspect [OPTIONS] FILE\n\n  Show signature metadata without verifying.\n\nOptions:\n  --help  Show this message and exit.\n"
+  }
+ },
+ "help-sign": {
+  "json": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "Usage: skillsign sign [OPTIONS] FILE\n\n  Sign a SKILL.md file, writing a detached sidecar.\n\nOptions:\n  --force  Overwrite existing sidecar.\n  --help   Show this message and exit.\n"
+  },
+  "quiet": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "Usage: skillsign sign [OPTIONS] FILE\n\n  Sign a SKILL.md file, writing a detached sidecar.\n\nOptions:\n  --force  Overwrite existing sidecar.\n  --help   Show this message and exit.\n"
+  },
+  "text": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "Usage: skillsign sign [OPTIONS] FILE\n\n  Sign a SKILL.md file, writing a detached sidecar.\n\nOptions:\n  --force  Overwrite existing sidecar.\n  --help   Show this message and exit.\n"
+  }
+ },
+ "help-unsign": {
+  "json": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "Usage: skillsign unsign [OPTIONS] FILE\n\n  Delete the sidecar file for a given SKILL.md.\n\nOptions:\n  --help  Show this message and exit.\n"
+  },
+  "quiet": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "Usage: skillsign unsign [OPTIONS] FILE\n\n  Delete the sidecar file for a given SKILL.md.\n\nOptions:\n  --help  Show this message and exit.\n"
+  },
+  "text": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "Usage: skillsign unsign [OPTIONS] FILE\n\n  Delete the sidecar file for a given SKILL.md.\n\nOptions:\n  --help  Show this message and exit.\n"
+  }
+ },
+ "help-verify": {
+  "json": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "Usage: skillsign verify [OPTIONS] FILES...\n\n  Verify one or more SKILL.md files against their sidecars.\n\n  FILES may be paths, glob patterns (e.g. 'skills/**/SKILL.md') or directories.\n  A directory checks every SKILL.md in it and below it. A directory with a\n  SKILL.md of its own is one skill. One without also checks the other *.md files\n  directly in it, which are reported because they cannot be signed.\n\nOptions:\n  --signer TEXT         Identity you expect to have signed: a\n                        https://github.com/... URL or an email address.\n                        [required]\n  --signer-issuer TEXT  OIDC issuer you expect for that identity, as a URL.\n                        [required]\n  --strict              Live Rekor query to confirm log entry.\n  --help                Show this message and exit.\n"
+  },
+  "quiet": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "Usage: skillsign verify [OPTIONS] FILES...\n\n  Verify one or more SKILL.md files against their sidecars.\n\n  FILES may be paths, glob patterns (e.g. 'skills/**/SKILL.md') or directories.\n  A directory checks every SKILL.md in it and below it. A directory with a\n  SKILL.md of its own is one skill. One without also checks the other *.md files\n  directly in it, which are reported because they cannot be signed.\n\nOptions:\n  --signer TEXT         Identity you expect to have signed: a\n                        https://github.com/... URL or an email address.\n                        [required]\n  --signer-issuer TEXT  OIDC issuer you expect for that identity, as a URL.\n                        [required]\n  --strict              Live Rekor query to confirm log entry.\n  --help                Show this message and exit.\n"
+  },
+  "text": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "Usage: skillsign verify [OPTIONS] FILES...\n\n  Verify one or more SKILL.md files against their sidecars.\n\n  FILES may be paths, glob patterns (e.g. 'skills/**/SKILL.md') or directories.\n  A directory checks every SKILL.md in it and below it. A directory with a\n  SKILL.md of its own is one skill. One without also checks the other *.md files\n  directly in it, which are reported because they cannot be signed.\n\nOptions:\n  --signer TEXT         Identity you expect to have signed: a\n                        https://github.com/... URL or an email address.\n                        [required]\n  --signer-issuer TEXT  OIDC issuer you expect for that identity, as a URL.\n                        [required]\n  --strict              Live Rekor query to confirm log entry.\n  --help                Show this message and exit.\n"
+  }
+ },
+ "inspect": {
+  "json": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "{\n  \"file\": \"SKILL.md\",\n  \"signed\": true,\n  \"signer\": \"https://github.com/test-org/repo\",\n  \"skill_id\": \"github.com/test-org/my-skill\",\n  \"skill_version\": \"1.0.0\",\n  \"timestamp\": \"2026-01-01T12:00:00Z\",\n  \"digest\": \"sha256:f62675d946b2cdc1f803307ee9818f297fcde50e843a2e71be9e80237697790f\",\n  \"rekor_log_id\": \"9f6780d2e6b437cf9f46a44f4c6ef827f3fa0f5406380e2f2e5f179563103af1\",\n  \"rekor_timestamp\": \"2026-01-01T12:00:00Z\",\n  \"cert_subject_cn\": \"SkillSign Test\",\n  \"cert_issuer_cn\": \"Test Fulcio CA\",\n  \"files\": [\n    \"SKILL.md\",\n    \"skillsign.yaml\"\n  ]\n}\n"
+  },
+  "quiet": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "SKILL.md: SIGNED\n  Signer:                https://github.com/test-org/repo\n  Skill ID:              github.com/test-org/my-skill\n  Skill Version:         1.0.0\n  Timestamp (unsigned):  2026-01-01T12:00:00Z\n  Digest:                sha256:f62675d946b2cdc1f803307ee9818f297fcde50e843a2e71be9e80237697790f\n  Rekor Log ID:          9f6780d2e6b437cf9f46a44f4c6ef827f3fa0f5406380e2f2e5f179563103af1\n  Rekor Timestamp:       2026-01-01T12:00:00Z\n  Cert Subject CN:       SkillSign Test\n  Cert Issuer CN:        Test Fulcio CA\n  Files:                 2\n    SKILL.md\n    skillsign.yaml\n"
+  }
+ },
+ "inspect-link": {
+  "json": {
+   "exit": 1,
+   "stderr": "Error: sidecar is not a regular file: SKILL.md.skillsign\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 1,
+   "stderr": "Error: sidecar is not a regular file: SKILL.md.skillsign\n",
+   "stdout": ""
+  }
+ },
+ "inspect-malformed": {
+  "json": {
+   "exit": 1,
+   "stderr": "Error: MALFORMED_SIDECAR: line 2 of the sidecar is not as sign writes it\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 1,
+   "stderr": "Error: MALFORMED_SIDECAR: line 2 of the sidecar is not as sign writes it\n",
+   "stdout": ""
+  }
+ },
+ "inspect-no-such-file": {
+  "json": {
+   "exit": 10,
+   "stderr": "Usage: skillsign inspect [OPTIONS] FILE\nTry 'skillsign inspect --help' for help.\n\nError: Invalid value for 'FILE': Path 'SKILL.md' does not exist.\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "stderr": "Usage: skillsign inspect [OPTIONS] FILE\nTry 'skillsign inspect --help' for help.\n\nError: Invalid value for 'FILE': Path 'SKILL.md' does not exist.\n",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "stderr": "Usage: skillsign inspect [OPTIONS] FILE\nTry 'skillsign inspect --help' for help.\n\nError: Invalid value for 'FILE': Path 'SKILL.md' does not exist.\n",
+   "stdout": ""
+  }
+ },
+ "inspect-too-big": {
+  "json": {
+   "exit": 1,
+   "stderr": "Error: sidecar exceeds the 512 KiB size limit\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 1,
+   "stderr": "Error: sidecar exceeds the 512 KiB size limit\n",
+   "stdout": ""
+  }
+ },
+ "inspect-two-files": {
+  "json": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "{\n  \"file\": \"SKILL.md\",\n  \"signed\": true,\n  \"signer\": \"https://github.com/test-org/repo\",\n  \"skill_id\": \"github.com/test-org/my-skill\",\n  \"skill_version\": \"1.0.0\",\n  \"timestamp\": \"2026-01-01T12:00:00Z\",\n  \"digest\": \"sha256:1c8e64b2b956dde9402fe950e2b443929f31863e8aaa85c3032b31b42ed3f695\",\n  \"rekor_log_id\": \"9f6780d2e6b437cf9f46a44f4c6ef827f3fa0f5406380e2f2e5f179563103af1\",\n  \"rekor_timestamp\": \"2026-01-01T12:00:00Z\",\n  \"cert_subject_cn\": \"SkillSign Test\",\n  \"cert_issuer_cn\": \"Test Fulcio CA\",\n  \"files\": [\n    \"SKILL.md\",\n    \"scripts/run.sh\",\n    \"skillsign.yaml\"\n  ]\n}\n"
+  },
+  "quiet": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "SKILL.md: SIGNED\n  Signer:                https://github.com/test-org/repo\n  Skill ID:              github.com/test-org/my-skill\n  Skill Version:         1.0.0\n  Timestamp (unsigned):  2026-01-01T12:00:00Z\n  Digest:                sha256:1c8e64b2b956dde9402fe950e2b443929f31863e8aaa85c3032b31b42ed3f695\n  Rekor Log ID:          9f6780d2e6b437cf9f46a44f4c6ef827f3fa0f5406380e2f2e5f179563103af1\n  Rekor Timestamp:       2026-01-01T12:00:00Z\n  Cert Subject CN:       SkillSign Test\n  Cert Issuer CN:        Test Fulcio CA\n  Files:                 3\n    SKILL.md\n    scripts/run.sh\n    skillsign.yaml\n"
+  }
+ },
+ "inspect-unlistable-directory": {
+  "json": {
+   "exit": 10,
+   "stderr": "Error: cannot read .: Permission denied\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "stderr": "Error: cannot read .: Permission denied\n",
+   "stdout": ""
+  }
+ },
+ "inspect-unsigned": {
+  "json": {
+   "exit": 2,
+   "stderr": "",
+   "stdout": "{\n  \"file\": \"SKILL.md\",\n  \"signed\": false\n}\n"
+  },
+  "quiet": {
+   "exit": 2,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 2,
+   "stderr": "",
+   "stdout": "SKILL.md: UNSIGNED (no sidecar found)\n"
+  }
+ },
+ "inspect-unsupported-platform": {
+  "json": {
+   "exit": 10,
+   "stderr": "Error: skillsign inspect does not run on this platform. Windows is not supported: it cannot open a file without following a link\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "stderr": "Error: skillsign inspect does not run on this platform. Windows is not supported: it cannot open a file without following a link\n",
+   "stdout": ""
+  }
+ },
+ "login-ambient": {
+  "json": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "{\n  \"identity\": \"testuser@example.com\",\n  \"issuer\": \"https://github.com/login/oauth\"\n}\n"
+  },
+  "quiet": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "Authenticated as: testuser@example.com\nIssuer: https://github.com/login/oauth\n"
+  }
+ },
+ "login-ambient-bad": {
+  "json": {
+   "exit": 10,
+   "stderr": "Error: Failed to process ambient OIDC token: Identity token is malformed or missing claims\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "stderr": "Error: Failed to process ambient OIDC token: Identity token is malformed or missing claims\n",
+   "stdout": ""
+  }
+ },
+ "login-ambient-error": {
+  "json": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "{\n  \"identity\": \"testuser@example.com\",\n  \"issuer\": \"https://github.com/login/oauth\"\n}\n"
+  },
+  "quiet": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "Authenticated as: testuser@example.com\nIssuer: https://github.com/login/oauth\n"
+  }
+ },
+ "login-interactive": {
+  "json": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "{\n  \"identity\": \"testuser@example.com\",\n  \"issuer\": \"https://github.com/login/oauth\"\n}\n"
+  },
+  "quiet": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "Authenticated as: testuser@example.com\nIssuer: https://github.com/login/oauth\n"
+  }
+ },
+ "login-issuer-unreachable": {
+  "json": {
+   "exit": 10,
+   "stderr": "Error: Failed to connect to OIDC issuer: issuer unreachable\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "stderr": "Error: Failed to connect to OIDC issuer: issuer unreachable\n",
+   "stdout": ""
+  }
+ },
+ "login-refused": {
+  "json": {
+   "exit": 10,
+   "stderr": "Error: OIDC authentication failed: login was cancelled\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "stderr": "Error: OIDC authentication failed: login was cancelled\n",
+   "stdout": ""
+  }
+ },
+ "missing-file-argument": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Usage: skillsign sign [OPTIONS] FILE\nTry 'skillsign sign --help' for help.\n\nError: Missing argument 'FILE'.\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Usage: skillsign sign [OPTIONS] FILE\nTry 'skillsign sign --help' for help.\n\nError: Missing argument 'FILE'.\n",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Usage: skillsign sign [OPTIONS] FILE\nTry 'skillsign sign --help' for help.\n\nError: Missing argument 'FILE'.\n",
+   "stdout": ""
+  }
+ },
+ "no-command": {
+  "json": {
+   "exit": 10,
+   "stderr": "Usage: skillsign [OPTIONS] COMMAND [ARGS]...\nTry 'skillsign --help' for help.\n\nError: Missing command.\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "stderr": "Usage: skillsign [OPTIONS] COMMAND [ARGS]...\nTry 'skillsign --help' for help.\n\nError: Missing command.\n",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "stderr": "Usage: skillsign [OPTIONS] COMMAND [ARGS]...\n\n  Cryptographic signing and verification for Claude Code SKILL.md files.\n\nOptions:\n  --version             Show the version and exit.\n  --format [text|json]  Output format (text or json).\n  --quiet               Suppress all stdout output.\n  --help                Show this message and exit.\n\nCommands:\n  auth     Authentication commands.\n  inspect  Show signature metadata without verifying.\n  sign     Sign a SKILL.md file, writing a detached sidecar.\n  unsign   Delete the sidecar file for a given SKILL.md.\n  verify   Verify one or more SKILL.md files against their sidecars.\n",
+   "stdout": ""
+  }
+ },
+ "sign": {
+  "json": {
+   "exit": 0,
+   "sidecar": "version: 2\nskill_id: github.com/test-org/my-skill\nskill_version: 1.0.0\nsigner: https://github.com/test-org/repo\ntimestamp: <now>\ndigest: sha256:f62675d946b2cdc1f803307ee9818f297fcde50e843a2e71be9e80237697790f\nrekor_log_id: 9f6780d2e6b437cf9f46a44f4c6ef827f3fa0f5406380e2f2e5f179563103af1\nrekor_log_index: 12345\nrekor_timestamp: 2026-01-01T12:00:00Z\nrekor_set: MEUCIQCMucv0LJukx/ubSYee3Z/NRnch1nVtWg2KFcORvZm0rAIgPk2irhcEXIzgYboD0pMRK8sDNH+SNIqtmEDcZ/IFIds=\ncertificate: |\n  -----BEGIN CERTIFICATE-----\n  MIIByjCCAXGgAwIBAgIUac4oSC4fa2AtNgoDjVrIioPIJ/kwCgYIKoZIzj0EAwIw\n  GTEXMBUGA1UEAwwOVGVzdCBGdWxjaW8gQ0EwHhcNMjYwMTAxMTE1NTAwWhcNMjYw\n  MTAxMTIwNTAwWjAZMRcwFQYDVQQDDA5Ta2lsbFNpZ24gVGVzdDBZMBMGByqGSM49\n  AgEGCCqGSM49AwEHA0IABOUwwu40rg6ZA9SsVvn7U6pNWcUwS1MxogbyRu36uX/X\n  1dxBgJFIJ3gthyIba4hScU+lphiq1jpGJuH7DG4k3P2jgZYwgZMwHwYDVR0jBBgw\n  FoAUu2WLlF8jDJMFuMmJH/hXd7ZUqN8wKwYDVR0RBCQwIoYgaHR0cHM6Ly9naXRo\n  dWIuY29tL3Rlc3Qtb3JnL3JlcG8wEwYDVR0lBAwwCgYIKwYBBQUHAwMwLgYKKwYB\n  BAGDvzABCAQgDB5odHRwczovL2dpdGh1Yi5jb20vbG9naW4vb2F1dGgwCgYIKoZI\n  zj0EAwIDRwAwRAIgKXJVgkmw2IMSZ7aL5s0v/9Zj8ewZbyhT5MP1heKalsgCIFcw\n  ocL8SmxSSSVxU7dkGNR77JTnK2bazoz2E8DDdlgh\n  -----END CERTIFICATE-----\nsignature: MEYCIQD0hIdpEjEt9JfEZsKGfxgqpanrYxRfk4rL2EKCtmoVLQIhAPI8JlG1XQB6JrbDNw5s6w83Fe/3Mou89A9zjJIdjSMn\nfiles:\n  - path: \"SKILL.md\"\n    sha256: 0487a1490deb0bbd15ef1d88db04b2de72e9a5c9b7b806e9b38f1769b266a8cd\n    executable: false\n  - path: \"skillsign.yaml\"\n    sha256: d3dd6c9fbfe3af97ebc5aa6c8c14705c9c0191a5f85b94194aaa7a541d6eeaef\n    executable: false\n",
+   "stderr": "Files to sign (2):\n  SKILL.md\n  skillsign.yaml\n",
+   "stdout": "{\n  \"file\": \"SKILL.md\",\n  \"sidecar\": \"SKILL.md.skillsign\",\n  \"signer\": \"https://github.com/test-org/repo\",\n  \"files\": [\n    \"SKILL.md\",\n    \"skillsign.yaml\"\n  ]\n}\n"
+  },
+  "quiet": {
+   "exit": 0,
+   "sidecar": "version: 2\nskill_id: github.com/test-org/my-skill\nskill_version: 1.0.0\nsigner: https://github.com/test-org/repo\ntimestamp: <now>\ndigest: sha256:f62675d946b2cdc1f803307ee9818f297fcde50e843a2e71be9e80237697790f\nrekor_log_id: 9f6780d2e6b437cf9f46a44f4c6ef827f3fa0f5406380e2f2e5f179563103af1\nrekor_log_index: 12345\nrekor_timestamp: 2026-01-01T12:00:00Z\nrekor_set: MEUCIQCMucv0LJukx/ubSYee3Z/NRnch1nVtWg2KFcORvZm0rAIgPk2irhcEXIzgYboD0pMRK8sDNH+SNIqtmEDcZ/IFIds=\ncertificate: |\n  -----BEGIN CERTIFICATE-----\n  MIIByjCCAXGgAwIBAgIUac4oSC4fa2AtNgoDjVrIioPIJ/kwCgYIKoZIzj0EAwIw\n  GTEXMBUGA1UEAwwOVGVzdCBGdWxjaW8gQ0EwHhcNMjYwMTAxMTE1NTAwWhcNMjYw\n  MTAxMTIwNTAwWjAZMRcwFQYDVQQDDA5Ta2lsbFNpZ24gVGVzdDBZMBMGByqGSM49\n  AgEGCCqGSM49AwEHA0IABOUwwu40rg6ZA9SsVvn7U6pNWcUwS1MxogbyRu36uX/X\n  1dxBgJFIJ3gthyIba4hScU+lphiq1jpGJuH7DG4k3P2jgZYwgZMwHwYDVR0jBBgw\n  FoAUu2WLlF8jDJMFuMmJH/hXd7ZUqN8wKwYDVR0RBCQwIoYgaHR0cHM6Ly9naXRo\n  dWIuY29tL3Rlc3Qtb3JnL3JlcG8wEwYDVR0lBAwwCgYIKwYBBQUHAwMwLgYKKwYB\n  BAGDvzABCAQgDB5odHRwczovL2dpdGh1Yi5jb20vbG9naW4vb2F1dGgwCgYIKoZI\n  zj0EAwIDRwAwRAIgKXJVgkmw2IMSZ7aL5s0v/9Zj8ewZbyhT5MP1heKalsgCIFcw\n  ocL8SmxSSSVxU7dkGNR77JTnK2bazoz2E8DDdlgh\n  -----END CERTIFICATE-----\nsignature: MEYCIQD0hIdpEjEt9JfEZsKGfxgqpanrYxRfk4rL2EKCtmoVLQIhAPI8JlG1XQB6JrbDNw5s6w83Fe/3Mou89A9zjJIdjSMn\nfiles:\n  - path: \"SKILL.md\"\n    sha256: 0487a1490deb0bbd15ef1d88db04b2de72e9a5c9b7b806e9b38f1769b266a8cd\n    executable: false\n  - path: \"skillsign.yaml\"\n    sha256: d3dd6c9fbfe3af97ebc5aa6c8c14705c9c0191a5f85b94194aaa7a541d6eeaef\n    executable: false\n",
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 0,
+   "sidecar": "version: 2\nskill_id: github.com/test-org/my-skill\nskill_version: 1.0.0\nsigner: https://github.com/test-org/repo\ntimestamp: <now>\ndigest: sha256:f62675d946b2cdc1f803307ee9818f297fcde50e843a2e71be9e80237697790f\nrekor_log_id: 9f6780d2e6b437cf9f46a44f4c6ef827f3fa0f5406380e2f2e5f179563103af1\nrekor_log_index: 12345\nrekor_timestamp: 2026-01-01T12:00:00Z\nrekor_set: MEUCIQCMucv0LJukx/ubSYee3Z/NRnch1nVtWg2KFcORvZm0rAIgPk2irhcEXIzgYboD0pMRK8sDNH+SNIqtmEDcZ/IFIds=\ncertificate: |\n  -----BEGIN CERTIFICATE-----\n  MIIByjCCAXGgAwIBAgIUac4oSC4fa2AtNgoDjVrIioPIJ/kwCgYIKoZIzj0EAwIw\n  GTEXMBUGA1UEAwwOVGVzdCBGdWxjaW8gQ0EwHhcNMjYwMTAxMTE1NTAwWhcNMjYw\n  MTAxMTIwNTAwWjAZMRcwFQYDVQQDDA5Ta2lsbFNpZ24gVGVzdDBZMBMGByqGSM49\n  AgEGCCqGSM49AwEHA0IABOUwwu40rg6ZA9SsVvn7U6pNWcUwS1MxogbyRu36uX/X\n  1dxBgJFIJ3gthyIba4hScU+lphiq1jpGJuH7DG4k3P2jgZYwgZMwHwYDVR0jBBgw\n  FoAUu2WLlF8jDJMFuMmJH/hXd7ZUqN8wKwYDVR0RBCQwIoYgaHR0cHM6Ly9naXRo\n  dWIuY29tL3Rlc3Qtb3JnL3JlcG8wEwYDVR0lBAwwCgYIKwYBBQUHAwMwLgYKKwYB\n  BAGDvzABCAQgDB5odHRwczovL2dpdGh1Yi5jb20vbG9naW4vb2F1dGgwCgYIKoZI\n  zj0EAwIDRwAwRAIgKXJVgkmw2IMSZ7aL5s0v/9Zj8ewZbyhT5MP1heKalsgCIFcw\n  ocL8SmxSSSVxU7dkGNR77JTnK2bazoz2E8DDdlgh\n  -----END CERTIFICATE-----\nsignature: MEYCIQD0hIdpEjEt9JfEZsKGfxgqpanrYxRfk4rL2EKCtmoVLQIhAPI8JlG1XQB6JrbDNw5s6w83Fe/3Mou89A9zjJIdjSMn\nfiles:\n  - path: \"SKILL.md\"\n    sha256: 0487a1490deb0bbd15ef1d88db04b2de72e9a5c9b7b806e9b38f1769b266a8cd\n    executable: false\n  - path: \"skillsign.yaml\"\n    sha256: d3dd6c9fbfe3af97ebc5aa6c8c14705c9c0191a5f85b94194aaa7a541d6eeaef\n    executable: false\n",
+   "stderr": "Files to sign (2):\n  SKILL.md\n  skillsign.yaml\n",
+   "stdout": "Signed: SKILL.md\nSidecar: SKILL.md.skillsign\nSigner: https://github.com/test-org/repo\n"
+  }
+ },
+ "sign-bad-log-id": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Files to sign (2):\n  SKILL.md\n  skillsign.yaml\nError: rekor_log_id must be exactly 64 hex characters\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Files to sign (2):\n  SKILL.md\n  skillsign.yaml\nError: rekor_log_id must be exactly 64 hex characters\n",
+   "stdout": ""
+  }
+ },
+ "sign-certificate-without-san": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Files to sign (2):\n  SKILL.md\n  skillsign.yaml\nError: Certificate does not contain a SAN URI or email\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Files to sign (2):\n  SKILL.md\n  skillsign.yaml\nError: Certificate does not contain a SAN URI or email\n",
+   "stdout": ""
+  }
+ },
+ "sign-control-character-name": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: Cannot sign a skill that holds a\\nb: name that cannot be signed\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: Cannot sign a skill that holds a\\nb: name that cannot be signed\n",
+   "stdout": ""
+  }
+ },
+ "sign-directory": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: Only a SKILL.md can be signed, not d\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: Only a SKILL.md can be signed, not d\n",
+   "stdout": ""
+  }
+ },
+ "sign-fifo": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: Cannot sign a skill that holds pipe: special file\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: Cannot sign a skill that holds pipe: special file\n",
+   "stdout": ""
+  }
+ },
+ "sign-force": {
+  "json": {
+   "exit": 0,
+   "sidecar": "version: 2\nskill_id: github.com/test-org/my-skill\nskill_version: 1.0.0\nsigner: https://github.com/test-org/repo\ntimestamp: <now>\ndigest: sha256:f62675d946b2cdc1f803307ee9818f297fcde50e843a2e71be9e80237697790f\nrekor_log_id: 9f6780d2e6b437cf9f46a44f4c6ef827f3fa0f5406380e2f2e5f179563103af1\nrekor_log_index: 12345\nrekor_timestamp: 2026-01-01T12:00:00Z\nrekor_set: MEUCIQCMucv0LJukx/ubSYee3Z/NRnch1nVtWg2KFcORvZm0rAIgPk2irhcEXIzgYboD0pMRK8sDNH+SNIqtmEDcZ/IFIds=\ncertificate: |\n  -----BEGIN CERTIFICATE-----\n  MIIByjCCAXGgAwIBAgIUac4oSC4fa2AtNgoDjVrIioPIJ/kwCgYIKoZIzj0EAwIw\n  GTEXMBUGA1UEAwwOVGVzdCBGdWxjaW8gQ0EwHhcNMjYwMTAxMTE1NTAwWhcNMjYw\n  MTAxMTIwNTAwWjAZMRcwFQYDVQQDDA5Ta2lsbFNpZ24gVGVzdDBZMBMGByqGSM49\n  AgEGCCqGSM49AwEHA0IABOUwwu40rg6ZA9SsVvn7U6pNWcUwS1MxogbyRu36uX/X\n  1dxBgJFIJ3gthyIba4hScU+lphiq1jpGJuH7DG4k3P2jgZYwgZMwHwYDVR0jBBgw\n  FoAUu2WLlF8jDJMFuMmJH/hXd7ZUqN8wKwYDVR0RBCQwIoYgaHR0cHM6Ly9naXRo\n  dWIuY29tL3Rlc3Qtb3JnL3JlcG8wEwYDVR0lBAwwCgYIKwYBBQUHAwMwLgYKKwYB\n  BAGDvzABCAQgDB5odHRwczovL2dpdGh1Yi5jb20vbG9naW4vb2F1dGgwCgYIKoZI\n  zj0EAwIDRwAwRAIgKXJVgkmw2IMSZ7aL5s0v/9Zj8ewZbyhT5MP1heKalsgCIFcw\n  ocL8SmxSSSVxU7dkGNR77JTnK2bazoz2E8DDdlgh\n  -----END CERTIFICATE-----\nsignature: MEYCIQD0hIdpEjEt9JfEZsKGfxgqpanrYxRfk4rL2EKCtmoVLQIhAPI8JlG1XQB6JrbDNw5s6w83Fe/3Mou89A9zjJIdjSMn\nfiles:\n  - path: \"SKILL.md\"\n    sha256: 0487a1490deb0bbd15ef1d88db04b2de72e9a5c9b7b806e9b38f1769b266a8cd\n    executable: false\n  - path: \"skillsign.yaml\"\n    sha256: d3dd6c9fbfe3af97ebc5aa6c8c14705c9c0191a5f85b94194aaa7a541d6eeaef\n    executable: false\n",
+   "stderr": "Files to sign (2):\n  SKILL.md\n  skillsign.yaml\n",
+   "stdout": "{\n  \"file\": \"SKILL.md\",\n  \"sidecar\": \"SKILL.md.skillsign\",\n  \"signer\": \"https://github.com/test-org/repo\",\n  \"files\": [\n    \"SKILL.md\",\n    \"skillsign.yaml\"\n  ]\n}\n"
+  },
+  "quiet": {
+   "exit": 0,
+   "sidecar": "version: 2\nskill_id: github.com/test-org/my-skill\nskill_version: 1.0.0\nsigner: https://github.com/test-org/repo\ntimestamp: <now>\ndigest: sha256:f62675d946b2cdc1f803307ee9818f297fcde50e843a2e71be9e80237697790f\nrekor_log_id: 9f6780d2e6b437cf9f46a44f4c6ef827f3fa0f5406380e2f2e5f179563103af1\nrekor_log_index: 12345\nrekor_timestamp: 2026-01-01T12:00:00Z\nrekor_set: MEUCIQCMucv0LJukx/ubSYee3Z/NRnch1nVtWg2KFcORvZm0rAIgPk2irhcEXIzgYboD0pMRK8sDNH+SNIqtmEDcZ/IFIds=\ncertificate: |\n  -----BEGIN CERTIFICATE-----\n  MIIByjCCAXGgAwIBAgIUac4oSC4fa2AtNgoDjVrIioPIJ/kwCgYIKoZIzj0EAwIw\n  GTEXMBUGA1UEAwwOVGVzdCBGdWxjaW8gQ0EwHhcNMjYwMTAxMTE1NTAwWhcNMjYw\n  MTAxMTIwNTAwWjAZMRcwFQYDVQQDDA5Ta2lsbFNpZ24gVGVzdDBZMBMGByqGSM49\n  AgEGCCqGSM49AwEHA0IABOUwwu40rg6ZA9SsVvn7U6pNWcUwS1MxogbyRu36uX/X\n  1dxBgJFIJ3gthyIba4hScU+lphiq1jpGJuH7DG4k3P2jgZYwgZMwHwYDVR0jBBgw\n  FoAUu2WLlF8jDJMFuMmJH/hXd7ZUqN8wKwYDVR0RBCQwIoYgaHR0cHM6Ly9naXRo\n  dWIuY29tL3Rlc3Qtb3JnL3JlcG8wEwYDVR0lBAwwCgYIKwYBBQUHAwMwLgYKKwYB\n  BAGDvzABCAQgDB5odHRwczovL2dpdGh1Yi5jb20vbG9naW4vb2F1dGgwCgYIKoZI\n  zj0EAwIDRwAwRAIgKXJVgkmw2IMSZ7aL5s0v/9Zj8ewZbyhT5MP1heKalsgCIFcw\n  ocL8SmxSSSVxU7dkGNR77JTnK2bazoz2E8DDdlgh\n  -----END CERTIFICATE-----\nsignature: MEYCIQD0hIdpEjEt9JfEZsKGfxgqpanrYxRfk4rL2EKCtmoVLQIhAPI8JlG1XQB6JrbDNw5s6w83Fe/3Mou89A9zjJIdjSMn\nfiles:\n  - path: \"SKILL.md\"\n    sha256: 0487a1490deb0bbd15ef1d88db04b2de72e9a5c9b7b806e9b38f1769b266a8cd\n    executable: false\n  - path: \"skillsign.yaml\"\n    sha256: d3dd6c9fbfe3af97ebc5aa6c8c14705c9c0191a5f85b94194aaa7a541d6eeaef\n    executable: false\n",
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 0,
+   "sidecar": "version: 2\nskill_id: github.com/test-org/my-skill\nskill_version: 1.0.0\nsigner: https://github.com/test-org/repo\ntimestamp: <now>\ndigest: sha256:f62675d946b2cdc1f803307ee9818f297fcde50e843a2e71be9e80237697790f\nrekor_log_id: 9f6780d2e6b437cf9f46a44f4c6ef827f3fa0f5406380e2f2e5f179563103af1\nrekor_log_index: 12345\nrekor_timestamp: 2026-01-01T12:00:00Z\nrekor_set: MEUCIQCMucv0LJukx/ubSYee3Z/NRnch1nVtWg2KFcORvZm0rAIgPk2irhcEXIzgYboD0pMRK8sDNH+SNIqtmEDcZ/IFIds=\ncertificate: |\n  -----BEGIN CERTIFICATE-----\n  MIIByjCCAXGgAwIBAgIUac4oSC4fa2AtNgoDjVrIioPIJ/kwCgYIKoZIzj0EAwIw\n  GTEXMBUGA1UEAwwOVGVzdCBGdWxjaW8gQ0EwHhcNMjYwMTAxMTE1NTAwWhcNMjYw\n  MTAxMTIwNTAwWjAZMRcwFQYDVQQDDA5Ta2lsbFNpZ24gVGVzdDBZMBMGByqGSM49\n  AgEGCCqGSM49AwEHA0IABOUwwu40rg6ZA9SsVvn7U6pNWcUwS1MxogbyRu36uX/X\n  1dxBgJFIJ3gthyIba4hScU+lphiq1jpGJuH7DG4k3P2jgZYwgZMwHwYDVR0jBBgw\n  FoAUu2WLlF8jDJMFuMmJH/hXd7ZUqN8wKwYDVR0RBCQwIoYgaHR0cHM6Ly9naXRo\n  dWIuY29tL3Rlc3Qtb3JnL3JlcG8wEwYDVR0lBAwwCgYIKwYBBQUHAwMwLgYKKwYB\n  BAGDvzABCAQgDB5odHRwczovL2dpdGh1Yi5jb20vbG9naW4vb2F1dGgwCgYIKoZI\n  zj0EAwIDRwAwRAIgKXJVgkmw2IMSZ7aL5s0v/9Zj8ewZbyhT5MP1heKalsgCIFcw\n  ocL8SmxSSSVxU7dkGNR77JTnK2bazoz2E8DDdlgh\n  -----END CERTIFICATE-----\nsignature: MEYCIQD0hIdpEjEt9JfEZsKGfxgqpanrYxRfk4rL2EKCtmoVLQIhAPI8JlG1XQB6JrbDNw5s6w83Fe/3Mou89A9zjJIdjSMn\nfiles:\n  - path: \"SKILL.md\"\n    sha256: 0487a1490deb0bbd15ef1d88db04b2de72e9a5c9b7b806e9b38f1769b266a8cd\n    executable: false\n  - path: \"skillsign.yaml\"\n    sha256: d3dd6c9fbfe3af97ebc5aa6c8c14705c9c0191a5f85b94194aaa7a541d6eeaef\n    executable: false\n",
+   "stderr": "Files to sign (2):\n  SKILL.md\n  skillsign.yaml\n",
+   "stdout": "Signed: SKILL.md\nSidecar: SKILL.md.skillsign\nSigner: https://github.com/test-org/repo\n"
+  }
+ },
+ "sign-hidden-file": {
+  "json": {
+   "exit": 0,
+   "sidecar": "version: 2\nskill_id: github.com/test-org/my-skill\nskill_version: 1.0.0\nsigner: https://github.com/test-org/repo\ntimestamp: <now>\ndigest: sha256:43e61b59ce8fb73bff12e29557a584469780b726f993106efc40aceadad39ab5\nrekor_log_id: 9f6780d2e6b437cf9f46a44f4c6ef827f3fa0f5406380e2f2e5f179563103af1\nrekor_log_index: 12345\nrekor_timestamp: 2026-01-01T12:00:00Z\nrekor_set: MEUCIQCfLMBZUP+1Sj/qWf7SN0pq59BzzLTp7O81bJ5AK6aYFgIgaCnAA7F27rsOWUKPlEQxcRBBkcukk+tvTcUVXh6O07o=\ncertificate: |\n  -----BEGIN CERTIFICATE-----\n  MIIBzDCCAXGgAwIBAgIUbmNULqkMVXxjNPqxQYL2VDmRvlgwCgYIKoZIzj0EAwIw\n  GTEXMBUGA1UEAwwOVGVzdCBGdWxjaW8gQ0EwHhcNMjYwMTAxMTE1NTAwWhcNMjYw\n  MTAxMTIwNTAwWjAZMRcwFQYDVQQDDA5Ta2lsbFNpZ24gVGVzdDBZMBMGByqGSM49\n  AgEGCCqGSM49AwEHA0IABLR5AjHdaSt//9FYZIdwI6wka4svLyTSsqVDA8oen0RA\n  bdQsLA3sZpqCSYYxq8q7iWE4RHA19rpOcesTkRb/JlWjgZYwgZMwHwYDVR0jBBgw\n  FoAUu2WLlF8jDJMFuMmJH/hXd7ZUqN8wKwYDVR0RBCQwIoYgaHR0cHM6Ly9naXRo\n  dWIuY29tL3Rlc3Qtb3JnL3JlcG8wEwYDVR0lBAwwCgYIKwYBBQUHAwMwLgYKKwYB\n  BAGDvzABCAQgDB5odHRwczovL2dpdGh1Yi5jb20vbG9naW4vb2F1dGgwCgYIKoZI\n  zj0EAwIDSQAwRgIhAITdLiNS7BltrWW3/AvL7TKZV846Ex/CVU+mLCprREDzAiEA\n  pLsrY+dsYnP4b09XA+baP5MgQmrp2mwDDhhdFxqfPXU=\n  -----END CERTIFICATE-----\nsignature: MEYCIQDVFH832+hLNa2voS3yV4vD5Zq3T0/Tnz//dkfYtcKDdAIhAPjlo2J8gXmUOC+Q/dpiXVV89B5TOP313YOfaGEh4CLb\nfiles:\n  - path: \".hidden\"\n    sha256: aaa9402664f1a41f40ebbc52c9993eb66aeb366602958fdfaa283b71e64db123\n    executable: false\n  - path: \"SKILL.md\"\n    sha256: 0487a1490deb0bbd15ef1d88db04b2de72e9a5c9b7b806e9b38f1769b266a8cd\n    executable: false\n  - path: \"skillsign.yaml\"\n    sha256: d3dd6c9fbfe3af97ebc5aa6c8c14705c9c0191a5f85b94194aaa7a541d6eeaef\n    executable: false\n",
+   "stderr": "Files to sign (3):\n  .hidden\n  SKILL.md\n  skillsign.yaml\nWarning: hidden files are included: .hidden\n",
+   "stdout": "{\n  \"file\": \"SKILL.md\",\n  \"sidecar\": \"SKILL.md.skillsign\",\n  \"signer\": \"https://github.com/test-org/repo\",\n  \"files\": [\n    \".hidden\",\n    \"SKILL.md\",\n    \"skillsign.yaml\"\n  ]\n}\n"
+  },
+  "quiet": {
+   "exit": 0,
+   "sidecar": "version: 2\nskill_id: github.com/test-org/my-skill\nskill_version: 1.0.0\nsigner: https://github.com/test-org/repo\ntimestamp: <now>\ndigest: sha256:43e61b59ce8fb73bff12e29557a584469780b726f993106efc40aceadad39ab5\nrekor_log_id: 9f6780d2e6b437cf9f46a44f4c6ef827f3fa0f5406380e2f2e5f179563103af1\nrekor_log_index: 12345\nrekor_timestamp: 2026-01-01T12:00:00Z\nrekor_set: MEUCIQCfLMBZUP+1Sj/qWf7SN0pq59BzzLTp7O81bJ5AK6aYFgIgaCnAA7F27rsOWUKPlEQxcRBBkcukk+tvTcUVXh6O07o=\ncertificate: |\n  -----BEGIN CERTIFICATE-----\n  MIIBzDCCAXGgAwIBAgIUbmNULqkMVXxjNPqxQYL2VDmRvlgwCgYIKoZIzj0EAwIw\n  GTEXMBUGA1UEAwwOVGVzdCBGdWxjaW8gQ0EwHhcNMjYwMTAxMTE1NTAwWhcNMjYw\n  MTAxMTIwNTAwWjAZMRcwFQYDVQQDDA5Ta2lsbFNpZ24gVGVzdDBZMBMGByqGSM49\n  AgEGCCqGSM49AwEHA0IABLR5AjHdaSt//9FYZIdwI6wka4svLyTSsqVDA8oen0RA\n  bdQsLA3sZpqCSYYxq8q7iWE4RHA19rpOcesTkRb/JlWjgZYwgZMwHwYDVR0jBBgw\n  FoAUu2WLlF8jDJMFuMmJH/hXd7ZUqN8wKwYDVR0RBCQwIoYgaHR0cHM6Ly9naXRo\n  dWIuY29tL3Rlc3Qtb3JnL3JlcG8wEwYDVR0lBAwwCgYIKwYBBQUHAwMwLgYKKwYB\n  BAGDvzABCAQgDB5odHRwczovL2dpdGh1Yi5jb20vbG9naW4vb2F1dGgwCgYIKoZI\n  zj0EAwIDSQAwRgIhAITdLiNS7BltrWW3/AvL7TKZV846Ex/CVU+mLCprREDzAiEA\n  pLsrY+dsYnP4b09XA+baP5MgQmrp2mwDDhhdFxqfPXU=\n  -----END CERTIFICATE-----\nsignature: MEYCIQDVFH832+hLNa2voS3yV4vD5Zq3T0/Tnz//dkfYtcKDdAIhAPjlo2J8gXmUOC+Q/dpiXVV89B5TOP313YOfaGEh4CLb\nfiles:\n  - path: \".hidden\"\n    sha256: aaa9402664f1a41f40ebbc52c9993eb66aeb366602958fdfaa283b71e64db123\n    executable: false\n  - path: \"SKILL.md\"\n    sha256: 0487a1490deb0bbd15ef1d88db04b2de72e9a5c9b7b806e9b38f1769b266a8cd\n    executable: false\n  - path: \"skillsign.yaml\"\n    sha256: d3dd6c9fbfe3af97ebc5aa6c8c14705c9c0191a5f85b94194aaa7a541d6eeaef\n    executable: false\n",
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 0,
+   "sidecar": "version: 2\nskill_id: github.com/test-org/my-skill\nskill_version: 1.0.0\nsigner: https://github.com/test-org/repo\ntimestamp: <now>\ndigest: sha256:43e61b59ce8fb73bff12e29557a584469780b726f993106efc40aceadad39ab5\nrekor_log_id: 9f6780d2e6b437cf9f46a44f4c6ef827f3fa0f5406380e2f2e5f179563103af1\nrekor_log_index: 12345\nrekor_timestamp: 2026-01-01T12:00:00Z\nrekor_set: MEUCIQCfLMBZUP+1Sj/qWf7SN0pq59BzzLTp7O81bJ5AK6aYFgIgaCnAA7F27rsOWUKPlEQxcRBBkcukk+tvTcUVXh6O07o=\ncertificate: |\n  -----BEGIN CERTIFICATE-----\n  MIIBzDCCAXGgAwIBAgIUbmNULqkMVXxjNPqxQYL2VDmRvlgwCgYIKoZIzj0EAwIw\n  GTEXMBUGA1UEAwwOVGVzdCBGdWxjaW8gQ0EwHhcNMjYwMTAxMTE1NTAwWhcNMjYw\n  MTAxMTIwNTAwWjAZMRcwFQYDVQQDDA5Ta2lsbFNpZ24gVGVzdDBZMBMGByqGSM49\n  AgEGCCqGSM49AwEHA0IABLR5AjHdaSt//9FYZIdwI6wka4svLyTSsqVDA8oen0RA\n  bdQsLA3sZpqCSYYxq8q7iWE4RHA19rpOcesTkRb/JlWjgZYwgZMwHwYDVR0jBBgw\n  FoAUu2WLlF8jDJMFuMmJH/hXd7ZUqN8wKwYDVR0RBCQwIoYgaHR0cHM6Ly9naXRo\n  dWIuY29tL3Rlc3Qtb3JnL3JlcG8wEwYDVR0lBAwwCgYIKwYBBQUHAwMwLgYKKwYB\n  BAGDvzABCAQgDB5odHRwczovL2dpdGh1Yi5jb20vbG9naW4vb2F1dGgwCgYIKoZI\n  zj0EAwIDSQAwRgIhAITdLiNS7BltrWW3/AvL7TKZV846Ex/CVU+mLCprREDzAiEA\n  pLsrY+dsYnP4b09XA+baP5MgQmrp2mwDDhhdFxqfPXU=\n  -----END CERTIFICATE-----\nsignature: MEYCIQDVFH832+hLNa2voS3yV4vD5Zq3T0/Tnz//dkfYtcKDdAIhAPjlo2J8gXmUOC+Q/dpiXVV89B5TOP313YOfaGEh4CLb\nfiles:\n  - path: \".hidden\"\n    sha256: aaa9402664f1a41f40ebbc52c9993eb66aeb366602958fdfaa283b71e64db123\n    executable: false\n  - path: \"SKILL.md\"\n    sha256: 0487a1490deb0bbd15ef1d88db04b2de72e9a5c9b7b806e9b38f1769b266a8cd\n    executable: false\n  - path: \"skillsign.yaml\"\n    sha256: d3dd6c9fbfe3af97ebc5aa6c8c14705c9c0191a5f85b94194aaa7a541d6eeaef\n    executable: false\n",
+   "stderr": "Files to sign (3):\n  .hidden\n  SKILL.md\n  skillsign.yaml\nWarning: hidden files are included: .hidden\n",
+   "stdout": "Signed: SKILL.md\nSidecar: SKILL.md.skillsign\nSigner: https://github.com/test-org/repo\n"
+  }
+ },
+ "sign-interactive": {
+  "json": {
+   "exit": 0,
+   "sidecar": "version: 2\nskill_id: github.com/test-org/my-skill\nskill_version: 1.0.0\nsigner: https://github.com/test-org/repo\ntimestamp: <now>\ndigest: sha256:f62675d946b2cdc1f803307ee9818f297fcde50e843a2e71be9e80237697790f\nrekor_log_id: 9f6780d2e6b437cf9f46a44f4c6ef827f3fa0f5406380e2f2e5f179563103af1\nrekor_log_index: 12345\nrekor_timestamp: 2026-01-01T12:00:00Z\nrekor_set: MEUCIQCMucv0LJukx/ubSYee3Z/NRnch1nVtWg2KFcORvZm0rAIgPk2irhcEXIzgYboD0pMRK8sDNH+SNIqtmEDcZ/IFIds=\ncertificate: |\n  -----BEGIN CERTIFICATE-----\n  MIIByjCCAXGgAwIBAgIUac4oSC4fa2AtNgoDjVrIioPIJ/kwCgYIKoZIzj0EAwIw\n  GTEXMBUGA1UEAwwOVGVzdCBGdWxjaW8gQ0EwHhcNMjYwMTAxMTE1NTAwWhcNMjYw\n  MTAxMTIwNTAwWjAZMRcwFQYDVQQDDA5Ta2lsbFNpZ24gVGVzdDBZMBMGByqGSM49\n  AgEGCCqGSM49AwEHA0IABOUwwu40rg6ZA9SsVvn7U6pNWcUwS1MxogbyRu36uX/X\n  1dxBgJFIJ3gthyIba4hScU+lphiq1jpGJuH7DG4k3P2jgZYwgZMwHwYDVR0jBBgw\n  FoAUu2WLlF8jDJMFuMmJH/hXd7ZUqN8wKwYDVR0RBCQwIoYgaHR0cHM6Ly9naXRo\n  dWIuY29tL3Rlc3Qtb3JnL3JlcG8wEwYDVR0lBAwwCgYIKwYBBQUHAwMwLgYKKwYB\n  BAGDvzABCAQgDB5odHRwczovL2dpdGh1Yi5jb20vbG9naW4vb2F1dGgwCgYIKoZI\n  zj0EAwIDRwAwRAIgKXJVgkmw2IMSZ7aL5s0v/9Zj8ewZbyhT5MP1heKalsgCIFcw\n  ocL8SmxSSSVxU7dkGNR77JTnK2bazoz2E8DDdlgh\n  -----END CERTIFICATE-----\nsignature: MEYCIQD0hIdpEjEt9JfEZsKGfxgqpanrYxRfk4rL2EKCtmoVLQIhAPI8JlG1XQB6JrbDNw5s6w83Fe/3Mou89A9zjJIdjSMn\nfiles:\n  - path: \"SKILL.md\"\n    sha256: 0487a1490deb0bbd15ef1d88db04b2de72e9a5c9b7b806e9b38f1769b266a8cd\n    executable: false\n  - path: \"skillsign.yaml\"\n    sha256: d3dd6c9fbfe3af97ebc5aa6c8c14705c9c0191a5f85b94194aaa7a541d6eeaef\n    executable: false\n",
+   "stderr": "Files to sign (2):\n  SKILL.md\n  skillsign.yaml\n",
+   "stdout": "{\n  \"file\": \"SKILL.md\",\n  \"sidecar\": \"SKILL.md.skillsign\",\n  \"signer\": \"https://github.com/test-org/repo\",\n  \"files\": [\n    \"SKILL.md\",\n    \"skillsign.yaml\"\n  ]\n}\n"
+  },
+  "quiet": {
+   "exit": 0,
+   "sidecar": "version: 2\nskill_id: github.com/test-org/my-skill\nskill_version: 1.0.0\nsigner: https://github.com/test-org/repo\ntimestamp: <now>\ndigest: sha256:f62675d946b2cdc1f803307ee9818f297fcde50e843a2e71be9e80237697790f\nrekor_log_id: 9f6780d2e6b437cf9f46a44f4c6ef827f3fa0f5406380e2f2e5f179563103af1\nrekor_log_index: 12345\nrekor_timestamp: 2026-01-01T12:00:00Z\nrekor_set: MEUCIQCMucv0LJukx/ubSYee3Z/NRnch1nVtWg2KFcORvZm0rAIgPk2irhcEXIzgYboD0pMRK8sDNH+SNIqtmEDcZ/IFIds=\ncertificate: |\n  -----BEGIN CERTIFICATE-----\n  MIIByjCCAXGgAwIBAgIUac4oSC4fa2AtNgoDjVrIioPIJ/kwCgYIKoZIzj0EAwIw\n  GTEXMBUGA1UEAwwOVGVzdCBGdWxjaW8gQ0EwHhcNMjYwMTAxMTE1NTAwWhcNMjYw\n  MTAxMTIwNTAwWjAZMRcwFQYDVQQDDA5Ta2lsbFNpZ24gVGVzdDBZMBMGByqGSM49\n  AgEGCCqGSM49AwEHA0IABOUwwu40rg6ZA9SsVvn7U6pNWcUwS1MxogbyRu36uX/X\n  1dxBgJFIJ3gthyIba4hScU+lphiq1jpGJuH7DG4k3P2jgZYwgZMwHwYDVR0jBBgw\n  FoAUu2WLlF8jDJMFuMmJH/hXd7ZUqN8wKwYDVR0RBCQwIoYgaHR0cHM6Ly9naXRo\n  dWIuY29tL3Rlc3Qtb3JnL3JlcG8wEwYDVR0lBAwwCgYIKwYBBQUHAwMwLgYKKwYB\n  BAGDvzABCAQgDB5odHRwczovL2dpdGh1Yi5jb20vbG9naW4vb2F1dGgwCgYIKoZI\n  zj0EAwIDRwAwRAIgKXJVgkmw2IMSZ7aL5s0v/9Zj8ewZbyhT5MP1heKalsgCIFcw\n  ocL8SmxSSSVxU7dkGNR77JTnK2bazoz2E8DDdlgh\n  -----END CERTIFICATE-----\nsignature: MEYCIQD0hIdpEjEt9JfEZsKGfxgqpanrYxRfk4rL2EKCtmoVLQIhAPI8JlG1XQB6JrbDNw5s6w83Fe/3Mou89A9zjJIdjSMn\nfiles:\n  - path: \"SKILL.md\"\n    sha256: 0487a1490deb0bbd15ef1d88db04b2de72e9a5c9b7b806e9b38f1769b266a8cd\n    executable: false\n  - path: \"skillsign.yaml\"\n    sha256: d3dd6c9fbfe3af97ebc5aa6c8c14705c9c0191a5f85b94194aaa7a541d6eeaef\n    executable: false\n",
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 0,
+   "sidecar": "version: 2\nskill_id: github.com/test-org/my-skill\nskill_version: 1.0.0\nsigner: https://github.com/test-org/repo\ntimestamp: <now>\ndigest: sha256:f62675d946b2cdc1f803307ee9818f297fcde50e843a2e71be9e80237697790f\nrekor_log_id: 9f6780d2e6b437cf9f46a44f4c6ef827f3fa0f5406380e2f2e5f179563103af1\nrekor_log_index: 12345\nrekor_timestamp: 2026-01-01T12:00:00Z\nrekor_set: MEUCIQCMucv0LJukx/ubSYee3Z/NRnch1nVtWg2KFcORvZm0rAIgPk2irhcEXIzgYboD0pMRK8sDNH+SNIqtmEDcZ/IFIds=\ncertificate: |\n  -----BEGIN CERTIFICATE-----\n  MIIByjCCAXGgAwIBAgIUac4oSC4fa2AtNgoDjVrIioPIJ/kwCgYIKoZIzj0EAwIw\n  GTEXMBUGA1UEAwwOVGVzdCBGdWxjaW8gQ0EwHhcNMjYwMTAxMTE1NTAwWhcNMjYw\n  MTAxMTIwNTAwWjAZMRcwFQYDVQQDDA5Ta2lsbFNpZ24gVGVzdDBZMBMGByqGSM49\n  AgEGCCqGSM49AwEHA0IABOUwwu40rg6ZA9SsVvn7U6pNWcUwS1MxogbyRu36uX/X\n  1dxBgJFIJ3gthyIba4hScU+lphiq1jpGJuH7DG4k3P2jgZYwgZMwHwYDVR0jBBgw\n  FoAUu2WLlF8jDJMFuMmJH/hXd7ZUqN8wKwYDVR0RBCQwIoYgaHR0cHM6Ly9naXRo\n  dWIuY29tL3Rlc3Qtb3JnL3JlcG8wEwYDVR0lBAwwCgYIKwYBBQUHAwMwLgYKKwYB\n  BAGDvzABCAQgDB5odHRwczovL2dpdGh1Yi5jb20vbG9naW4vb2F1dGgwCgYIKoZI\n  zj0EAwIDRwAwRAIgKXJVgkmw2IMSZ7aL5s0v/9Zj8ewZbyhT5MP1heKalsgCIFcw\n  ocL8SmxSSSVxU7dkGNR77JTnK2bazoz2E8DDdlgh\n  -----END CERTIFICATE-----\nsignature: MEYCIQD0hIdpEjEt9JfEZsKGfxgqpanrYxRfk4rL2EKCtmoVLQIhAPI8JlG1XQB6JrbDNw5s6w83Fe/3Mou89A9zjJIdjSMn\nfiles:\n  - path: \"SKILL.md\"\n    sha256: 0487a1490deb0bbd15ef1d88db04b2de72e9a5c9b7b806e9b38f1769b266a8cd\n    executable: false\n  - path: \"skillsign.yaml\"\n    sha256: d3dd6c9fbfe3af97ebc5aa6c8c14705c9c0191a5f85b94194aaa7a541d6eeaef\n    executable: false\n",
+   "stderr": "Files to sign (2):\n  SKILL.md\n  skillsign.yaml\n",
+   "stdout": "Signed: SKILL.md\nSidecar: SKILL.md.skillsign\nSigner: https://github.com/test-org/repo\n"
+  }
+ },
+ "sign-login-fails": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Files to sign (2):\n  SKILL.md\n  skillsign.yaml\nError: Failed to connect to OIDC issuer: issuer unreachable\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Files to sign (2):\n  SKILL.md\n  skillsign.yaml\nError: Failed to connect to OIDC issuer: issuer unreachable\n",
+   "stdout": ""
+  }
+ },
+ "sign-manifest-bad-skill-id": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: skill_id must have format {host}/{owner}/{name}\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: skill_id must have format {host}/{owner}/{name}\n",
+   "stdout": ""
+  }
+ },
+ "sign-manifest-bad-version": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: skill_version must not be empty\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: skill_version must not be empty\n",
+   "stdout": ""
+  }
+ },
+ "sign-manifest-bad-yaml": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: Invalid manifest YAML: While scanning\\n  in \"<unicode string>\", line 1, column 11:\\n    skill_id: [x\\n              ^ (line: 1)\\nFound ugly disallowed JSONesque flow mapping (surround with ' and ' to make text appear literally)\\n  in \"<unicode string>\", line 1, column 12:\\n    skill_id: [x\\n               ^ (line: 1)\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: Invalid manifest YAML: While scanning\\n  in \"<unicode string>\", line 1, column 11:\\n    skill_id: [x\\n              ^ (line: 1)\\nFound ugly disallowed JSONesque flow mapping (surround with ' and ' to make text appear literally)\\n  in \"<unicode string>\", line 1, column 12:\\n    skill_id: [x\\n               ^ (line: 1)\n",
+   "stdout": ""
+  }
+ },
+ "sign-manifest-is-directory": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: Cannot read manifest: [Errno 21] Is a directory: 'skillsign.yaml'\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: Cannot read manifest: [Errno 21] Is a directory: 'skillsign.yaml'\n",
+   "stdout": ""
+  }
+ },
+ "sign-manifest-not-utf8": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: Manifest contains invalid UTF-8: 'utf-8' codec can't decode byte 0xff in position 0: invalid start byte\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: Manifest contains invalid UTF-8: 'utf-8' codec can't decode byte 0xff in position 0: invalid start byte\n",
+   "stdout": ""
+  }
+ },
+ "sign-manifest-skill-id-bad-segment": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: skill_id segment 3 contains invalid characters: 'b c'\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: skill_id segment 3 contains invalid characters: 'b c'\n",
+   "stdout": ""
+  }
+ },
+ "sign-manifest-skill-id-dot-segment": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: skill_id segment must not be '..'\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: skill_id segment must not be '..'\n",
+   "stdout": ""
+  }
+ },
+ "sign-manifest-skill-id-dotless-host": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: skill_id host must contain at least one '.'\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: skill_id host must contain at least one '.'\n",
+   "stdout": ""
+  }
+ },
+ "sign-manifest-skill-id-not-ascii": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: skill_id contains non-ASCII character: '\u00e9'\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: skill_id contains non-ASCII character: '\u00e9'\n",
+   "stdout": ""
+  }
+ },
+ "sign-manifest-skill-id-null": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: skill_id contains null bytes\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: skill_id contains null bytes\n",
+   "stdout": ""
+  }
+ },
+ "sign-manifest-skill-id-too-long": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: skill_id exceeds 255 characters\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: skill_id exceeds 255 characters\n",
+   "stdout": ""
+  }
+ },
+ "sign-manifest-too-big": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: Manifest exceeds 64KB size limit (70000 bytes)\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: Manifest exceeds 64KB size limit (70000 bytes)\n",
+   "stdout": ""
+  }
+ },
+ "sign-manifest-unwritable-version": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: skill_version cannot be written to a sidecar: '[1'\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: skill_version cannot be written to a sidecar: '[1'\n",
+   "stdout": ""
+  }
+ },
+ "sign-manifest-version-not-printable": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: skill_version contains invalid character: '\u00e9'\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: skill_version contains invalid character: '\u00e9'\n",
+   "stdout": ""
+  }
+ },
+ "sign-manifest-version-null": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: skill_version contains null bytes\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: skill_version contains null bytes\n",
+   "stdout": ""
+  }
+ },
+ "sign-manifest-version-too-long": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: skill_version exceeds 255 characters\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: skill_version exceeds 255 characters\n",
+   "stdout": ""
+  }
+ },
+ "sign-no-manifest": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: Manifest not found: skillsign.yaml\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: Manifest not found: skillsign.yaml\n",
+   "stdout": ""
+  }
+ },
+ "sign-no-such-file": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Usage: skillsign sign [OPTIONS] FILE\nTry 'skillsign sign --help' for help.\n\nError: Invalid value for 'FILE': Path 'SKILL.md' does not exist.\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Usage: skillsign sign [OPTIONS] FILE\nTry 'skillsign sign --help' for help.\n\nError: Invalid value for 'FILE': Path 'SKILL.md' does not exist.\n",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Usage: skillsign sign [OPTIONS] FILE\nTry 'skillsign sign --help' for help.\n\nError: Invalid value for 'FILE': Path 'SKILL.md' does not exist.\n",
+   "stdout": ""
+  }
+ },
+ "sign-not-a-skill": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: Only a SKILL.md can be signed, not README.md\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: Only a SKILL.md can be signed, not README.md\n",
+   "stdout": ""
+  }
+ },
+ "sign-sidecar-exists": {
+  "json": {
+   "exit": 10,
+   "sidecar": "version: 2\nskill_id: github.com/test-org/my-skill\nskill_version: 1.0.0\nsigner: https://github.com/test-org/repo\ntimestamp: 2026-01-01T12:00:00Z\ndigest: sha256:f62675d946b2cdc1f803307ee9818f297fcde50e843a2e71be9e80237697790f\nrekor_log_id: 9f6780d2e6b437cf9f46a44f4c6ef827f3fa0f5406380e2f2e5f179563103af1\nrekor_log_index: 12345\nrekor_timestamp: 2026-01-01T12:00:00Z\nrekor_set: MEUCIQCMucv0LJukx/ubSYee3Z/NRnch1nVtWg2KFcORvZm0rAIgPk2irhcEXIzgYboD0pMRK8sDNH+SNIqtmEDcZ/IFIds=\ncertificate: |\n  -----BEGIN CERTIFICATE-----\n  MIIByjCCAXGgAwIBAgIUac4oSC4fa2AtNgoDjVrIioPIJ/kwCgYIKoZIzj0EAwIw\n  GTEXMBUGA1UEAwwOVGVzdCBGdWxjaW8gQ0EwHhcNMjYwMTAxMTE1NTAwWhcNMjYw\n  MTAxMTIwNTAwWjAZMRcwFQYDVQQDDA5Ta2lsbFNpZ24gVGVzdDBZMBMGByqGSM49\n  AgEGCCqGSM49AwEHA0IABOUwwu40rg6ZA9SsVvn7U6pNWcUwS1MxogbyRu36uX/X\n  1dxBgJFIJ3gthyIba4hScU+lphiq1jpGJuH7DG4k3P2jgZYwgZMwHwYDVR0jBBgw\n  FoAUu2WLlF8jDJMFuMmJH/hXd7ZUqN8wKwYDVR0RBCQwIoYgaHR0cHM6Ly9naXRo\n  dWIuY29tL3Rlc3Qtb3JnL3JlcG8wEwYDVR0lBAwwCgYIKwYBBQUHAwMwLgYKKwYB\n  BAGDvzABCAQgDB5odHRwczovL2dpdGh1Yi5jb20vbG9naW4vb2F1dGgwCgYIKoZI\n  zj0EAwIDRwAwRAIgKXJVgkmw2IMSZ7aL5s0v/9Zj8ewZbyhT5MP1heKalsgCIFcw\n  ocL8SmxSSSVxU7dkGNR77JTnK2bazoz2E8DDdlgh\n  -----END CERTIFICATE-----\nsignature: MEYCIQD0hIdpEjEt9JfEZsKGfxgqpanrYxRfk4rL2EKCtmoVLQIhAPI8JlG1XQB6JrbDNw5s6w83Fe/3Mou89A9zjJIdjSMn\nfiles:\n  - path: \"SKILL.md\"\n    sha256: 0487a1490deb0bbd15ef1d88db04b2de72e9a5c9b7b806e9b38f1769b266a8cd\n    executable: false\n  - path: \"skillsign.yaml\"\n    sha256: d3dd6c9fbfe3af97ebc5aa6c8c14705c9c0191a5f85b94194aaa7a541d6eeaef\n    executable: false\n",
+   "stderr": "Error: Sidecar already exists: SKILL.md.skillsign (use --force to overwrite)\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": "version: 2\nskill_id: github.com/test-org/my-skill\nskill_version: 1.0.0\nsigner: https://github.com/test-org/repo\ntimestamp: 2026-01-01T12:00:00Z\ndigest: sha256:f62675d946b2cdc1f803307ee9818f297fcde50e843a2e71be9e80237697790f\nrekor_log_id: 9f6780d2e6b437cf9f46a44f4c6ef827f3fa0f5406380e2f2e5f179563103af1\nrekor_log_index: 12345\nrekor_timestamp: 2026-01-01T12:00:00Z\nrekor_set: MEUCIQCMucv0LJukx/ubSYee3Z/NRnch1nVtWg2KFcORvZm0rAIgPk2irhcEXIzgYboD0pMRK8sDNH+SNIqtmEDcZ/IFIds=\ncertificate: |\n  -----BEGIN CERTIFICATE-----\n  MIIByjCCAXGgAwIBAgIUac4oSC4fa2AtNgoDjVrIioPIJ/kwCgYIKoZIzj0EAwIw\n  GTEXMBUGA1UEAwwOVGVzdCBGdWxjaW8gQ0EwHhcNMjYwMTAxMTE1NTAwWhcNMjYw\n  MTAxMTIwNTAwWjAZMRcwFQYDVQQDDA5Ta2lsbFNpZ24gVGVzdDBZMBMGByqGSM49\n  AgEGCCqGSM49AwEHA0IABOUwwu40rg6ZA9SsVvn7U6pNWcUwS1MxogbyRu36uX/X\n  1dxBgJFIJ3gthyIba4hScU+lphiq1jpGJuH7DG4k3P2jgZYwgZMwHwYDVR0jBBgw\n  FoAUu2WLlF8jDJMFuMmJH/hXd7ZUqN8wKwYDVR0RBCQwIoYgaHR0cHM6Ly9naXRo\n  dWIuY29tL3Rlc3Qtb3JnL3JlcG8wEwYDVR0lBAwwCgYIKwYBBQUHAwMwLgYKKwYB\n  BAGDvzABCAQgDB5odHRwczovL2dpdGh1Yi5jb20vbG9naW4vb2F1dGgwCgYIKoZI\n  zj0EAwIDRwAwRAIgKXJVgkmw2IMSZ7aL5s0v/9Zj8ewZbyhT5MP1heKalsgCIFcw\n  ocL8SmxSSSVxU7dkGNR77JTnK2bazoz2E8DDdlgh\n  -----END CERTIFICATE-----\nsignature: MEYCIQD0hIdpEjEt9JfEZsKGfxgqpanrYxRfk4rL2EKCtmoVLQIhAPI8JlG1XQB6JrbDNw5s6w83Fe/3Mou89A9zjJIdjSMn\nfiles:\n  - path: \"SKILL.md\"\n    sha256: 0487a1490deb0bbd15ef1d88db04b2de72e9a5c9b7b806e9b38f1769b266a8cd\n    executable: false\n  - path: \"skillsign.yaml\"\n    sha256: d3dd6c9fbfe3af97ebc5aa6c8c14705c9c0191a5f85b94194aaa7a541d6eeaef\n    executable: false\n",
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": "version: 2\nskill_id: github.com/test-org/my-skill\nskill_version: 1.0.0\nsigner: https://github.com/test-org/repo\ntimestamp: 2026-01-01T12:00:00Z\ndigest: sha256:f62675d946b2cdc1f803307ee9818f297fcde50e843a2e71be9e80237697790f\nrekor_log_id: 9f6780d2e6b437cf9f46a44f4c6ef827f3fa0f5406380e2f2e5f179563103af1\nrekor_log_index: 12345\nrekor_timestamp: 2026-01-01T12:00:00Z\nrekor_set: MEUCIQCMucv0LJukx/ubSYee3Z/NRnch1nVtWg2KFcORvZm0rAIgPk2irhcEXIzgYboD0pMRK8sDNH+SNIqtmEDcZ/IFIds=\ncertificate: |\n  -----BEGIN CERTIFICATE-----\n  MIIByjCCAXGgAwIBAgIUac4oSC4fa2AtNgoDjVrIioPIJ/kwCgYIKoZIzj0EAwIw\n  GTEXMBUGA1UEAwwOVGVzdCBGdWxjaW8gQ0EwHhcNMjYwMTAxMTE1NTAwWhcNMjYw\n  MTAxMTIwNTAwWjAZMRcwFQYDVQQDDA5Ta2lsbFNpZ24gVGVzdDBZMBMGByqGSM49\n  AgEGCCqGSM49AwEHA0IABOUwwu40rg6ZA9SsVvn7U6pNWcUwS1MxogbyRu36uX/X\n  1dxBgJFIJ3gthyIba4hScU+lphiq1jpGJuH7DG4k3P2jgZYwgZMwHwYDVR0jBBgw\n  FoAUu2WLlF8jDJMFuMmJH/hXd7ZUqN8wKwYDVR0RBCQwIoYgaHR0cHM6Ly9naXRo\n  dWIuY29tL3Rlc3Qtb3JnL3JlcG8wEwYDVR0lBAwwCgYIKwYBBQUHAwMwLgYKKwYB\n  BAGDvzABCAQgDB5odHRwczovL2dpdGh1Yi5jb20vbG9naW4vb2F1dGgwCgYIKoZI\n  zj0EAwIDRwAwRAIgKXJVgkmw2IMSZ7aL5s0v/9Zj8ewZbyhT5MP1heKalsgCIFcw\n  ocL8SmxSSSVxU7dkGNR77JTnK2bazoz2E8DDdlgh\n  -----END CERTIFICATE-----\nsignature: MEYCIQD0hIdpEjEt9JfEZsKGfxgqpanrYxRfk4rL2EKCtmoVLQIhAPI8JlG1XQB6JrbDNw5s6w83Fe/3Mou89A9zjJIdjSMn\nfiles:\n  - path: \"SKILL.md\"\n    sha256: 0487a1490deb0bbd15ef1d88db04b2de72e9a5c9b7b806e9b38f1769b266a8cd\n    executable: false\n  - path: \"skillsign.yaml\"\n    sha256: d3dd6c9fbfe3af97ebc5aa6c8c14705c9c0191a5f85b94194aaa7a541d6eeaef\n    executable: false\n",
+   "stderr": "Error: Sidecar already exists: SKILL.md.skillsign (use --force to overwrite)\n",
+   "stdout": ""
+  }
+ },
+ "sign-sidecar-is-directory": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: Cannot sign a skill that holds SKILL.md.skillsign: sidecar that is not a regular file\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: Cannot sign a skill that holds SKILL.md.skillsign: sidecar that is not a regular file\n",
+   "stdout": ""
+  }
+ },
+ "sign-sidecar-would-be-too-big": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Files to sign (2):\n  SKILL.md\n  skillsign.yaml\nError: Sidecar would be 700508 bytes, over the 512 KiB limit\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Files to sign (2):\n  SKILL.md\n  skillsign.yaml\nError: Sidecar would be 700508 bytes, over the 512 KiB limit\n",
+   "stdout": ""
+  }
+ },
+ "sign-signing-fails": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Files to sign (2):\n  SKILL.md\n  skillsign.yaml\nError: Signing failed: Fulcio refused the request\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Files to sign (2):\n  SKILL.md\n  skillsign.yaml\nError: Signing failed: Fulcio refused the request\n",
+   "stdout": ""
+  }
+ },
+ "sign-skill-file-is-directory": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: Skill file not found: SKILL.md\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: Skill file not found: SKILL.md\n",
+   "stdout": ""
+  }
+ },
+ "sign-symlink": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: Cannot sign a skill that holds link: symbolic link\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: Cannot sign a skill that holds link: symbolic link\n",
+   "stdout": ""
+  }
+ },
+ "sign-too-deep": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: Skill is too large: more than 64 directories below the skill\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: Skill is too large: more than 64 directories below the skill\n",
+   "stdout": ""
+  }
+ },
+ "sign-too-many-bytes": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: Skill is too large: more than 52428800 bytes of content\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: Skill is too large: more than 52428800 bytes of content\n",
+   "stdout": ""
+  }
+ },
+ "sign-too-many-entries": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: Skill is too large: more than 10000 entries\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: Skill is too large: more than 10000 entries\n",
+   "stdout": ""
+  }
+ },
+ "sign-too-many-files": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: Skill is too large: more than 1000 files\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: Skill is too large: more than 1000 files\n",
+   "stdout": ""
+  }
+ },
+ "sign-trust-unavailable": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Files to sign (2):\n  SKILL.md\n  skillsign.yaml\nError: Signing failed: TUF repository unreachable\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Files to sign (2):\n  SKILL.md\n  skillsign.yaml\nError: Signing failed: TUF repository unreachable\n",
+   "stdout": ""
+  }
+ },
+ "sign-two-files": {
+  "json": {
+   "exit": 0,
+   "sidecar": "version: 2\nskill_id: github.com/test-org/my-skill\nskill_version: 1.0.0\nsigner: https://github.com/test-org/repo\ntimestamp: <now>\ndigest: sha256:1c8e64b2b956dde9402fe950e2b443929f31863e8aaa85c3032b31b42ed3f695\nrekor_log_id: 9f6780d2e6b437cf9f46a44f4c6ef827f3fa0f5406380e2f2e5f179563103af1\nrekor_log_index: 12345\nrekor_timestamp: 2026-01-01T12:00:00Z\nrekor_set: MEYCIQCxtQZyjwt5wj4WoU9DEkGTW8trIPZsvcSFaeH9JcH1dgIhAJliLWFjeumLTZHxDFnD4sS18XhrbvzmqRoQF9NQfYmt\ncertificate: |\n  -----BEGIN CERTIFICATE-----\n  MIIByzCCAXGgAwIBAgIUU+aJxB2H63QxBdTXJTWgYftS0M8wCgYIKoZIzj0EAwIw\n  GTEXMBUGA1UEAwwOVGVzdCBGdWxjaW8gQ0EwHhcNMjYwMTAxMTE1NTAwWhcNMjYw\n  MTAxMTIwNTAwWjAZMRcwFQYDVQQDDA5Ta2lsbFNpZ24gVGVzdDBZMBMGByqGSM49\n  AgEGCCqGSM49AwEHA0IABKssRPtYu+vS5MPcM9utA214xGUrU3UaX+Bs7apSzGjA\n  uenFB6ImiuIUynMxt1WYZN+Dc54AAxlQlfDo1E56r0ejgZYwgZMwHwYDVR0jBBgw\n  FoAUu2WLlF8jDJMFuMmJH/hXd7ZUqN8wKwYDVR0RBCQwIoYgaHR0cHM6Ly9naXRo\n  dWIuY29tL3Rlc3Qtb3JnL3JlcG8wEwYDVR0lBAwwCgYIKwYBBQUHAwMwLgYKKwYB\n  BAGDvzABCAQgDB5odHRwczovL2dpdGh1Yi5jb20vbG9naW4vb2F1dGgwCgYIKoZI\n  zj0EAwIDSAAwRQIhAJzv7NsLk2Tk1Q/QJwfn0M5JgifTC5qFKl7xhRE8VLmxAiAl\n  wCuaMGKHMpZZBRdrjG+4EHS+D1LmHlDekGzMhnEBHQ==\n  -----END CERTIFICATE-----\nsignature: MEQCIA+UR8t/UuIVmEKJZFJrYi52MttWf0mX+Qd93OyNxnbQAiBDhU98PmH5eLQHsNcstmO5eaLPnLM5LpL6Ga6hhgl8mg==\nfiles:\n  - path: \"SKILL.md\"\n    sha256: 0487a1490deb0bbd15ef1d88db04b2de72e9a5c9b7b806e9b38f1769b266a8cd\n    executable: false\n  - path: \"scripts/run.sh\"\n    sha256: bfdeaeb08cffb6a36438bcd12dda25417e3cdd36f1e7e482a2849d539225288b\n    executable: false\n  - path: \"skillsign.yaml\"\n    sha256: d3dd6c9fbfe3af97ebc5aa6c8c14705c9c0191a5f85b94194aaa7a541d6eeaef\n    executable: false\n",
+   "stderr": "Files to sign (3):\n  SKILL.md\n  scripts/run.sh\n  skillsign.yaml\n",
+   "stdout": "{\n  \"file\": \"SKILL.md\",\n  \"sidecar\": \"SKILL.md.skillsign\",\n  \"signer\": \"https://github.com/test-org/repo\",\n  \"files\": [\n    \"SKILL.md\",\n    \"scripts/run.sh\",\n    \"skillsign.yaml\"\n  ]\n}\n"
+  },
+  "quiet": {
+   "exit": 0,
+   "sidecar": "version: 2\nskill_id: github.com/test-org/my-skill\nskill_version: 1.0.0\nsigner: https://github.com/test-org/repo\ntimestamp: <now>\ndigest: sha256:1c8e64b2b956dde9402fe950e2b443929f31863e8aaa85c3032b31b42ed3f695\nrekor_log_id: 9f6780d2e6b437cf9f46a44f4c6ef827f3fa0f5406380e2f2e5f179563103af1\nrekor_log_index: 12345\nrekor_timestamp: 2026-01-01T12:00:00Z\nrekor_set: MEYCIQCxtQZyjwt5wj4WoU9DEkGTW8trIPZsvcSFaeH9JcH1dgIhAJliLWFjeumLTZHxDFnD4sS18XhrbvzmqRoQF9NQfYmt\ncertificate: |\n  -----BEGIN CERTIFICATE-----\n  MIIByzCCAXGgAwIBAgIUU+aJxB2H63QxBdTXJTWgYftS0M8wCgYIKoZIzj0EAwIw\n  GTEXMBUGA1UEAwwOVGVzdCBGdWxjaW8gQ0EwHhcNMjYwMTAxMTE1NTAwWhcNMjYw\n  MTAxMTIwNTAwWjAZMRcwFQYDVQQDDA5Ta2lsbFNpZ24gVGVzdDBZMBMGByqGSM49\n  AgEGCCqGSM49AwEHA0IABKssRPtYu+vS5MPcM9utA214xGUrU3UaX+Bs7apSzGjA\n  uenFB6ImiuIUynMxt1WYZN+Dc54AAxlQlfDo1E56r0ejgZYwgZMwHwYDVR0jBBgw\n  FoAUu2WLlF8jDJMFuMmJH/hXd7ZUqN8wKwYDVR0RBCQwIoYgaHR0cHM6Ly9naXRo\n  dWIuY29tL3Rlc3Qtb3JnL3JlcG8wEwYDVR0lBAwwCgYIKwYBBQUHAwMwLgYKKwYB\n  BAGDvzABCAQgDB5odHRwczovL2dpdGh1Yi5jb20vbG9naW4vb2F1dGgwCgYIKoZI\n  zj0EAwIDSAAwRQIhAJzv7NsLk2Tk1Q/QJwfn0M5JgifTC5qFKl7xhRE8VLmxAiAl\n  wCuaMGKHMpZZBRdrjG+4EHS+D1LmHlDekGzMhnEBHQ==\n  -----END CERTIFICATE-----\nsignature: MEQCIA+UR8t/UuIVmEKJZFJrYi52MttWf0mX+Qd93OyNxnbQAiBDhU98PmH5eLQHsNcstmO5eaLPnLM5LpL6Ga6hhgl8mg==\nfiles:\n  - path: \"SKILL.md\"\n    sha256: 0487a1490deb0bbd15ef1d88db04b2de72e9a5c9b7b806e9b38f1769b266a8cd\n    executable: false\n  - path: \"scripts/run.sh\"\n    sha256: bfdeaeb08cffb6a36438bcd12dda25417e3cdd36f1e7e482a2849d539225288b\n    executable: false\n  - path: \"skillsign.yaml\"\n    sha256: d3dd6c9fbfe3af97ebc5aa6c8c14705c9c0191a5f85b94194aaa7a541d6eeaef\n    executable: false\n",
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 0,
+   "sidecar": "version: 2\nskill_id: github.com/test-org/my-skill\nskill_version: 1.0.0\nsigner: https://github.com/test-org/repo\ntimestamp: <now>\ndigest: sha256:1c8e64b2b956dde9402fe950e2b443929f31863e8aaa85c3032b31b42ed3f695\nrekor_log_id: 9f6780d2e6b437cf9f46a44f4c6ef827f3fa0f5406380e2f2e5f179563103af1\nrekor_log_index: 12345\nrekor_timestamp: 2026-01-01T12:00:00Z\nrekor_set: MEYCIQCxtQZyjwt5wj4WoU9DEkGTW8trIPZsvcSFaeH9JcH1dgIhAJliLWFjeumLTZHxDFnD4sS18XhrbvzmqRoQF9NQfYmt\ncertificate: |\n  -----BEGIN CERTIFICATE-----\n  MIIByzCCAXGgAwIBAgIUU+aJxB2H63QxBdTXJTWgYftS0M8wCgYIKoZIzj0EAwIw\n  GTEXMBUGA1UEAwwOVGVzdCBGdWxjaW8gQ0EwHhcNMjYwMTAxMTE1NTAwWhcNMjYw\n  MTAxMTIwNTAwWjAZMRcwFQYDVQQDDA5Ta2lsbFNpZ24gVGVzdDBZMBMGByqGSM49\n  AgEGCCqGSM49AwEHA0IABKssRPtYu+vS5MPcM9utA214xGUrU3UaX+Bs7apSzGjA\n  uenFB6ImiuIUynMxt1WYZN+Dc54AAxlQlfDo1E56r0ejgZYwgZMwHwYDVR0jBBgw\n  FoAUu2WLlF8jDJMFuMmJH/hXd7ZUqN8wKwYDVR0RBCQwIoYgaHR0cHM6Ly9naXRo\n  dWIuY29tL3Rlc3Qtb3JnL3JlcG8wEwYDVR0lBAwwCgYIKwYBBQUHAwMwLgYKKwYB\n  BAGDvzABCAQgDB5odHRwczovL2dpdGh1Yi5jb20vbG9naW4vb2F1dGgwCgYIKoZI\n  zj0EAwIDSAAwRQIhAJzv7NsLk2Tk1Q/QJwfn0M5JgifTC5qFKl7xhRE8VLmxAiAl\n  wCuaMGKHMpZZBRdrjG+4EHS+D1LmHlDekGzMhnEBHQ==\n  -----END CERTIFICATE-----\nsignature: MEQCIA+UR8t/UuIVmEKJZFJrYi52MttWf0mX+Qd93OyNxnbQAiBDhU98PmH5eLQHsNcstmO5eaLPnLM5LpL6Ga6hhgl8mg==\nfiles:\n  - path: \"SKILL.md\"\n    sha256: 0487a1490deb0bbd15ef1d88db04b2de72e9a5c9b7b806e9b38f1769b266a8cd\n    executable: false\n  - path: \"scripts/run.sh\"\n    sha256: bfdeaeb08cffb6a36438bcd12dda25417e3cdd36f1e7e482a2849d539225288b\n    executable: false\n  - path: \"skillsign.yaml\"\n    sha256: d3dd6c9fbfe3af97ebc5aa6c8c14705c9c0191a5f85b94194aaa7a541d6eeaef\n    executable: false\n",
+   "stderr": "Files to sign (3):\n  SKILL.md\n  scripts/run.sh\n  skillsign.yaml\n",
+   "stdout": "Signed: SKILL.md\nSidecar: SKILL.md.skillsign\nSigner: https://github.com/test-org/repo\n"
+  }
+ },
+ "sign-two-sidecars": {
+  "json": {
+   "exit": 10,
+   "sidecar": "version: 2\nskill_id: github.com/test-org/my-skill\nskill_version: 1.0.0\nsigner: https://github.com/test-org/repo\ntimestamp: 2026-01-01T12:00:00Z\ndigest: sha256:f62675d946b2cdc1f803307ee9818f297fcde50e843a2e71be9e80237697790f\nrekor_log_id: 9f6780d2e6b437cf9f46a44f4c6ef827f3fa0f5406380e2f2e5f179563103af1\nrekor_log_index: 12345\nrekor_timestamp: 2026-01-01T12:00:00Z\nrekor_set: MEUCIQCMucv0LJukx/ubSYee3Z/NRnch1nVtWg2KFcORvZm0rAIgPk2irhcEXIzgYboD0pMRK8sDNH+SNIqtmEDcZ/IFIds=\ncertificate: |\n  -----BEGIN CERTIFICATE-----\n  MIIByjCCAXGgAwIBAgIUac4oSC4fa2AtNgoDjVrIioPIJ/kwCgYIKoZIzj0EAwIw\n  GTEXMBUGA1UEAwwOVGVzdCBGdWxjaW8gQ0EwHhcNMjYwMTAxMTE1NTAwWhcNMjYw\n  MTAxMTIwNTAwWjAZMRcwFQYDVQQDDA5Ta2lsbFNpZ24gVGVzdDBZMBMGByqGSM49\n  AgEGCCqGSM49AwEHA0IABOUwwu40rg6ZA9SsVvn7U6pNWcUwS1MxogbyRu36uX/X\n  1dxBgJFIJ3gthyIba4hScU+lphiq1jpGJuH7DG4k3P2jgZYwgZMwHwYDVR0jBBgw\n  FoAUu2WLlF8jDJMFuMmJH/hXd7ZUqN8wKwYDVR0RBCQwIoYgaHR0cHM6Ly9naXRo\n  dWIuY29tL3Rlc3Qtb3JnL3JlcG8wEwYDVR0lBAwwCgYIKwYBBQUHAwMwLgYKKwYB\n  BAGDvzABCAQgDB5odHRwczovL2dpdGh1Yi5jb20vbG9naW4vb2F1dGgwCgYIKoZI\n  zj0EAwIDRwAwRAIgKXJVgkmw2IMSZ7aL5s0v/9Zj8ewZbyhT5MP1heKalsgCIFcw\n  ocL8SmxSSSVxU7dkGNR77JTnK2bazoz2E8DDdlgh\n  -----END CERTIFICATE-----\nsignature: MEYCIQD0hIdpEjEt9JfEZsKGfxgqpanrYxRfk4rL2EKCtmoVLQIhAPI8JlG1XQB6JrbDNw5s6w83Fe/3Mou89A9zjJIdjSMn\nfiles:\n  - path: \"SKILL.md\"\n    sha256: 0487a1490deb0bbd15ef1d88db04b2de72e9a5c9b7b806e9b38f1769b266a8cd\n    executable: false\n  - path: \"skillsign.yaml\"\n    sha256: d3dd6c9fbfe3af97ebc5aa6c8c14705c9c0191a5f85b94194aaa7a541d6eeaef\n    executable: false\n",
+   "stderr": "Error: Cannot sign a skill that holds SKILL.md.skillsign: two files that both match the sidecar's name, skill.md.skillsign: two files that both match the sidecar's name\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": "version: 2\nskill_id: github.com/test-org/my-skill\nskill_version: 1.0.0\nsigner: https://github.com/test-org/repo\ntimestamp: 2026-01-01T12:00:00Z\ndigest: sha256:f62675d946b2cdc1f803307ee9818f297fcde50e843a2e71be9e80237697790f\nrekor_log_id: 9f6780d2e6b437cf9f46a44f4c6ef827f3fa0f5406380e2f2e5f179563103af1\nrekor_log_index: 12345\nrekor_timestamp: 2026-01-01T12:00:00Z\nrekor_set: MEUCIQCMucv0LJukx/ubSYee3Z/NRnch1nVtWg2KFcORvZm0rAIgPk2irhcEXIzgYboD0pMRK8sDNH+SNIqtmEDcZ/IFIds=\ncertificate: |\n  -----BEGIN CERTIFICATE-----\n  MIIByjCCAXGgAwIBAgIUac4oSC4fa2AtNgoDjVrIioPIJ/kwCgYIKoZIzj0EAwIw\n  GTEXMBUGA1UEAwwOVGVzdCBGdWxjaW8gQ0EwHhcNMjYwMTAxMTE1NTAwWhcNMjYw\n  MTAxMTIwNTAwWjAZMRcwFQYDVQQDDA5Ta2lsbFNpZ24gVGVzdDBZMBMGByqGSM49\n  AgEGCCqGSM49AwEHA0IABOUwwu40rg6ZA9SsVvn7U6pNWcUwS1MxogbyRu36uX/X\n  1dxBgJFIJ3gthyIba4hScU+lphiq1jpGJuH7DG4k3P2jgZYwgZMwHwYDVR0jBBgw\n  FoAUu2WLlF8jDJMFuMmJH/hXd7ZUqN8wKwYDVR0RBCQwIoYgaHR0cHM6Ly9naXRo\n  dWIuY29tL3Rlc3Qtb3JnL3JlcG8wEwYDVR0lBAwwCgYIKwYBBQUHAwMwLgYKKwYB\n  BAGDvzABCAQgDB5odHRwczovL2dpdGh1Yi5jb20vbG9naW4vb2F1dGgwCgYIKoZI\n  zj0EAwIDRwAwRAIgKXJVgkmw2IMSZ7aL5s0v/9Zj8ewZbyhT5MP1heKalsgCIFcw\n  ocL8SmxSSSVxU7dkGNR77JTnK2bazoz2E8DDdlgh\n  -----END CERTIFICATE-----\nsignature: MEYCIQD0hIdpEjEt9JfEZsKGfxgqpanrYxRfk4rL2EKCtmoVLQIhAPI8JlG1XQB6JrbDNw5s6w83Fe/3Mou89A9zjJIdjSMn\nfiles:\n  - path: \"SKILL.md\"\n    sha256: 0487a1490deb0bbd15ef1d88db04b2de72e9a5c9b7b806e9b38f1769b266a8cd\n    executable: false\n  - path: \"skillsign.yaml\"\n    sha256: d3dd6c9fbfe3af97ebc5aa6c8c14705c9c0191a5f85b94194aaa7a541d6eeaef\n    executable: false\n",
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": "version: 2\nskill_id: github.com/test-org/my-skill\nskill_version: 1.0.0\nsigner: https://github.com/test-org/repo\ntimestamp: 2026-01-01T12:00:00Z\ndigest: sha256:f62675d946b2cdc1f803307ee9818f297fcde50e843a2e71be9e80237697790f\nrekor_log_id: 9f6780d2e6b437cf9f46a44f4c6ef827f3fa0f5406380e2f2e5f179563103af1\nrekor_log_index: 12345\nrekor_timestamp: 2026-01-01T12:00:00Z\nrekor_set: MEUCIQCMucv0LJukx/ubSYee3Z/NRnch1nVtWg2KFcORvZm0rAIgPk2irhcEXIzgYboD0pMRK8sDNH+SNIqtmEDcZ/IFIds=\ncertificate: |\n  -----BEGIN CERTIFICATE-----\n  MIIByjCCAXGgAwIBAgIUac4oSC4fa2AtNgoDjVrIioPIJ/kwCgYIKoZIzj0EAwIw\n  GTEXMBUGA1UEAwwOVGVzdCBGdWxjaW8gQ0EwHhcNMjYwMTAxMTE1NTAwWhcNMjYw\n  MTAxMTIwNTAwWjAZMRcwFQYDVQQDDA5Ta2lsbFNpZ24gVGVzdDBZMBMGByqGSM49\n  AgEGCCqGSM49AwEHA0IABOUwwu40rg6ZA9SsVvn7U6pNWcUwS1MxogbyRu36uX/X\n  1dxBgJFIJ3gthyIba4hScU+lphiq1jpGJuH7DG4k3P2jgZYwgZMwHwYDVR0jBBgw\n  FoAUu2WLlF8jDJMFuMmJH/hXd7ZUqN8wKwYDVR0RBCQwIoYgaHR0cHM6Ly9naXRo\n  dWIuY29tL3Rlc3Qtb3JnL3JlcG8wEwYDVR0lBAwwCgYIKwYBBQUHAwMwLgYKKwYB\n  BAGDvzABCAQgDB5odHRwczovL2dpdGh1Yi5jb20vbG9naW4vb2F1dGgwCgYIKoZI\n  zj0EAwIDRwAwRAIgKXJVgkmw2IMSZ7aL5s0v/9Zj8ewZbyhT5MP1heKalsgCIFcw\n  ocL8SmxSSSVxU7dkGNR77JTnK2bazoz2E8DDdlgh\n  -----END CERTIFICATE-----\nsignature: MEYCIQD0hIdpEjEt9JfEZsKGfxgqpanrYxRfk4rL2EKCtmoVLQIhAPI8JlG1XQB6JrbDNw5s6w83Fe/3Mou89A9zjJIdjSMn\nfiles:\n  - path: \"SKILL.md\"\n    sha256: 0487a1490deb0bbd15ef1d88db04b2de72e9a5c9b7b806e9b38f1769b266a8cd\n    executable: false\n  - path: \"skillsign.yaml\"\n    sha256: d3dd6c9fbfe3af97ebc5aa6c8c14705c9c0191a5f85b94194aaa7a541d6eeaef\n    executable: false\n",
+   "stderr": "Error: Cannot sign a skill that holds SKILL.md.skillsign: two files that both match the sidecar's name, skill.md.skillsign: two files that both match the sidecar's name\n",
+   "stdout": ""
+  }
+ },
+ "sign-two-skill-mds": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: Two files named SKILL.md beside SKILL.md; keep one\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: Two files named SKILL.md beside SKILL.md; keep one\n",
+   "stdout": ""
+  }
+ },
+ "sign-unlistable-directory": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: Cannot read skill file: [Errno 13] Permission denied: '.'\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: Cannot read skill file: [Errno 13] Permission denied: '.'\n",
+   "stdout": ""
+  }
+ },
+ "sign-unreadable-directory": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: cannot read ./locked: Permission denied\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: cannot read ./locked: Permission denied\n",
+   "stdout": ""
+  }
+ },
+ "sign-unreadable-file": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: cannot read ./secret: Permission denied\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: cannot read ./secret: Permission denied\n",
+   "stdout": ""
+  }
+ },
+ "sign-unsearchable-directory": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: cannot read ./locked/f: Permission denied\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: cannot read ./locked/f: Permission denied\n",
+   "stdout": ""
+  }
+ },
+ "sign-unsupported-platform": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: skillsign sign does not run on this platform. Windows is not supported: it cannot open a file without following a link\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: skillsign sign does not run on this platform. Windows is not supported: it cannot open a file without following a link\n",
+   "stdout": ""
+  }
+ },
+ "sign-write-fails": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Files to sign (2):\n  SKILL.md\n  skillsign.yaml\nError: Failed to write sidecar: [Errno 13] Permission denied: '<dir>/<tmp>'\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Files to sign (2):\n  SKILL.md\n  skillsign.yaml\nError: Failed to write sidecar: [Errno 13] Permission denied: '<dir>/<tmp>'\n",
+   "stdout": ""
+  }
+ },
+ "status-authenticated": {
+  "json": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "{\n  \"authenticated\": true,\n  \"identity\": \"testuser@example.com\",\n  \"issuer\": \"https://github.com/login/oauth\",\n  \"expired\": false\n}\n"
+  },
+  "quiet": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "Authenticated as: testuser@example.com\nIssuer: https://github.com/login/oauth\n"
+  }
+ },
+ "status-bad-token": {
+  "json": {
+   "exit": 10,
+   "stderr": "Error: failed to process ambient token: Identity token is malformed or missing claims\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "stderr": "Error: failed to process ambient token: Identity token is malformed or missing claims\n",
+   "stdout": ""
+  }
+ },
+ "status-expired-token": {
+  "json": {
+   "exit": 10,
+   "stderr": "Error: failed to process ambient token: Identity token is malformed or missing claims\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "stderr": "Error: failed to process ambient token: Identity token is malformed or missing claims\n",
+   "stdout": ""
+  }
+ },
+ "status-not-authenticated": {
+  "json": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "{\n  \"authenticated\": false,\n  \"identity\": null,\n  \"issuer\": null,\n  \"expired\": false\n}\n"
+  },
+  "quiet": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "Not authenticated.\nRun 'skillsign auth login' to authenticate.\n"
+  }
+ },
+ "strict": {
+  "json": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"VERIFIED\",\n    \"exit_code\": 0,\n    \"signer\": \"https://github.com/test-org/repo\",\n    \"issuer\": \"https://github.com/login/oauth\",\n    \"skill_id\": \"github.com/test-org/my-skill\",\n    \"skill_version\": \"1.0.0\",\n    \"error\": null\n  }\n]\n"
+  },
+  "quiet": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "SKILL.md: VERIFIED\n  Signer: https://github.com/test-org/repo\n  Issuer: https://github.com/login/oauth\n  Skill:  github.com/test-org/my-skill v1.0.0\n1 file checked\n"
+  }
+ },
+ "strict-bad-body": {
+  "json": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"INVALID_CERT\",\n    \"exit_code\": 1,\n    \"signer\": \"https://github.com/test-org/repo\",\n    \"issuer\": \"https://github.com/login/oauth\",\n    \"skill_id\": \"github.com/test-org/my-skill\",\n    \"skill_version\": \"1.0.0\",\n    \"error\": \"Rekor strict verification failed: Expecting value: line 1 column 1 (char 0)\"\n  }\n]\n"
+  },
+  "quiet": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "SKILL.md: INVALID_CERT\n  Rekor strict verification failed: Expecting value: line 1 column 1 (char 0)\n1 file checked\n"
+  }
+ },
+ "strict-mismatch": {
+  "json": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"INVALID_CERT\",\n    \"exit_code\": 1,\n    \"signer\": \"https://github.com/test-org/repo\",\n    \"issuer\": \"https://github.com/login/oauth\",\n    \"skill_id\": \"github.com/test-org/my-skill\",\n    \"skill_version\": \"1.0.0\",\n    \"error\": \"Rekor entry does not match this signature: integratedTime, logIndex differs\"\n  }\n]\n"
+  },
+  "quiet": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "SKILL.md: INVALID_CERT\n  Rekor entry does not match this signature: integratedTime, logIndex differs\n1 file checked\n"
+  }
+ },
+ "strict-no-entries": {
+  "json": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"INVALID_CERT\",\n    \"exit_code\": 1,\n    \"signer\": \"https://github.com/test-org/repo\",\n    \"issuer\": \"https://github.com/login/oauth\",\n    \"skill_id\": \"github.com/test-org/my-skill\",\n    \"skill_version\": \"1.0.0\",\n    \"error\": \"Rekor strict verification failed: Rekor returned no entries for log_index 12345\"\n  }\n]\n"
+  },
+  "quiet": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "SKILL.md: INVALID_CERT\n  Rekor strict verification failed: Rekor returned no entries for log_index 12345\n1 file checked\n"
+  }
+ },
+ "strict-no-fields": {
+  "json": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"INVALID_CERT\",\n    \"exit_code\": 1,\n    \"signer\": \"https://github.com/test-org/repo\",\n    \"issuer\": \"https://github.com/login/oauth\",\n    \"skill_id\": \"github.com/test-org/my-skill\",\n    \"skill_version\": \"1.0.0\",\n    \"error\": \"Rekor strict verification failed: Expecting value: line 1 column 1 (char 0)\"\n  }\n]\n"
+  },
+  "quiet": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "SKILL.md: INVALID_CERT\n  Rekor strict verification failed: Expecting value: line 1 column 1 (char 0)\n1 file checked\n"
+  }
+ },
+ "strict-not-json": {
+  "json": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"INVALID_CERT\",\n    \"exit_code\": 1,\n    \"signer\": \"https://github.com/test-org/repo\",\n    \"issuer\": \"https://github.com/login/oauth\",\n    \"skill_id\": \"github.com/test-org/my-skill\",\n    \"skill_version\": \"1.0.0\",\n    \"error\": \"Rekor strict verification failed: Rekor returned invalid JSON for log_index 12345: Expecting value: line 1 column 1 (char 0)\"\n  }\n]\n"
+  },
+  "quiet": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "SKILL.md: INVALID_CERT\n  Rekor strict verification failed: Rekor returned invalid JSON for log_index 12345: Expecting value: line 1 column 1 (char 0)\n1 file checked\n"
+  }
+ },
+ "strict-rekor-down": {
+  "json": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"INVALID_CERT\",\n    \"exit_code\": 1,\n    \"signer\": \"https://github.com/test-org/repo\",\n    \"issuer\": \"https://github.com/login/oauth\",\n    \"skill_id\": \"github.com/test-org/my-skill\",\n    \"skill_version\": \"1.0.0\",\n    \"error\": \"Rekor strict verification failed: Rekor query failed for log_index 12345: <urlopen error connection refused>\"\n  }\n]\n"
+  },
+  "quiet": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "SKILL.md: INVALID_CERT\n  Rekor strict verification failed: Rekor query failed for log_index 12345: <urlopen error connection refused>\n1 file checked\n"
+  }
+ },
+ "unknown-command": {
+  "json": {
+   "exit": 10,
+   "stderr": "Usage: skillsign [OPTIONS] COMMAND [ARGS]...\nTry 'skillsign --help' for help.\n\nError: No such command 'nonsense'.\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "stderr": "Usage: skillsign [OPTIONS] COMMAND [ARGS]...\nTry 'skillsign --help' for help.\n\nError: No such command 'nonsense'.\n",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "stderr": "Usage: skillsign [OPTIONS] COMMAND [ARGS]...\nTry 'skillsign --help' for help.\n\nError: No such command 'nonsense'.\n",
+   "stdout": ""
+  }
+ },
+ "unknown-option": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Usage: skillsign sign [OPTIONS] FILE\nTry 'skillsign sign --help' for help.\n\nError: No such option '--nonsense'.\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Usage: skillsign sign [OPTIONS] FILE\nTry 'skillsign sign --help' for help.\n\nError: No such option '--nonsense'.\n",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Usage: skillsign sign [OPTIONS] FILE\nTry 'skillsign sign --help' for help.\n\nError: No such option '--nonsense'.\n",
+   "stdout": ""
+  }
+ },
+ "unsign": {
+  "json": {
+   "exit": 0,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": "{\n  \"file\": \"SKILL.md\",\n  \"removed\": true\n}\n"
+  },
+  "quiet": {
+   "exit": 0,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 0,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": "Removed: SKILL.md.skillsign\n"
+  }
+ },
+ "unsign-fails": {
+  "json": {
+   "exit": 10,
+   "sidecar": "version: 2\nskill_id: github.com/test-org/my-skill\nskill_version: 1.0.0\nsigner: https://github.com/test-org/repo\ntimestamp: 2026-01-01T12:00:00Z\ndigest: sha256:f62675d946b2cdc1f803307ee9818f297fcde50e843a2e71be9e80237697790f\nrekor_log_id: 9f6780d2e6b437cf9f46a44f4c6ef827f3fa0f5406380e2f2e5f179563103af1\nrekor_log_index: 12345\nrekor_timestamp: 2026-01-01T12:00:00Z\nrekor_set: MEUCIQCMucv0LJukx/ubSYee3Z/NRnch1nVtWg2KFcORvZm0rAIgPk2irhcEXIzgYboD0pMRK8sDNH+SNIqtmEDcZ/IFIds=\ncertificate: |\n  -----BEGIN CERTIFICATE-----\n  MIIByjCCAXGgAwIBAgIUac4oSC4fa2AtNgoDjVrIioPIJ/kwCgYIKoZIzj0EAwIw\n  GTEXMBUGA1UEAwwOVGVzdCBGdWxjaW8gQ0EwHhcNMjYwMTAxMTE1NTAwWhcNMjYw\n  MTAxMTIwNTAwWjAZMRcwFQYDVQQDDA5Ta2lsbFNpZ24gVGVzdDBZMBMGByqGSM49\n  AgEGCCqGSM49AwEHA0IABOUwwu40rg6ZA9SsVvn7U6pNWcUwS1MxogbyRu36uX/X\n  1dxBgJFIJ3gthyIba4hScU+lphiq1jpGJuH7DG4k3P2jgZYwgZMwHwYDVR0jBBgw\n  FoAUu2WLlF8jDJMFuMmJH/hXd7ZUqN8wKwYDVR0RBCQwIoYgaHR0cHM6Ly9naXRo\n  dWIuY29tL3Rlc3Qtb3JnL3JlcG8wEwYDVR0lBAwwCgYIKwYBBQUHAwMwLgYKKwYB\n  BAGDvzABCAQgDB5odHRwczovL2dpdGh1Yi5jb20vbG9naW4vb2F1dGgwCgYIKoZI\n  zj0EAwIDRwAwRAIgKXJVgkmw2IMSZ7aL5s0v/9Zj8ewZbyhT5MP1heKalsgCIFcw\n  ocL8SmxSSSVxU7dkGNR77JTnK2bazoz2E8DDdlgh\n  -----END CERTIFICATE-----\nsignature: MEYCIQD0hIdpEjEt9JfEZsKGfxgqpanrYxRfk4rL2EKCtmoVLQIhAPI8JlG1XQB6JrbDNw5s6w83Fe/3Mou89A9zjJIdjSMn\nfiles:\n  - path: \"SKILL.md\"\n    sha256: 0487a1490deb0bbd15ef1d88db04b2de72e9a5c9b7b806e9b38f1769b266a8cd\n    executable: false\n  - path: \"skillsign.yaml\"\n    sha256: d3dd6c9fbfe3af97ebc5aa6c8c14705c9c0191a5f85b94194aaa7a541d6eeaef\n    executable: false\n",
+   "stderr": "Error: [Errno 13] Permission denied: 'SKILL.md.skillsign'\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": "version: 2\nskill_id: github.com/test-org/my-skill\nskill_version: 1.0.0\nsigner: https://github.com/test-org/repo\ntimestamp: 2026-01-01T12:00:00Z\ndigest: sha256:f62675d946b2cdc1f803307ee9818f297fcde50e843a2e71be9e80237697790f\nrekor_log_id: 9f6780d2e6b437cf9f46a44f4c6ef827f3fa0f5406380e2f2e5f179563103af1\nrekor_log_index: 12345\nrekor_timestamp: 2026-01-01T12:00:00Z\nrekor_set: MEUCIQCMucv0LJukx/ubSYee3Z/NRnch1nVtWg2KFcORvZm0rAIgPk2irhcEXIzgYboD0pMRK8sDNH+SNIqtmEDcZ/IFIds=\ncertificate: |\n  -----BEGIN CERTIFICATE-----\n  MIIByjCCAXGgAwIBAgIUac4oSC4fa2AtNgoDjVrIioPIJ/kwCgYIKoZIzj0EAwIw\n  GTEXMBUGA1UEAwwOVGVzdCBGdWxjaW8gQ0EwHhcNMjYwMTAxMTE1NTAwWhcNMjYw\n  MTAxMTIwNTAwWjAZMRcwFQYDVQQDDA5Ta2lsbFNpZ24gVGVzdDBZMBMGByqGSM49\n  AgEGCCqGSM49AwEHA0IABOUwwu40rg6ZA9SsVvn7U6pNWcUwS1MxogbyRu36uX/X\n  1dxBgJFIJ3gthyIba4hScU+lphiq1jpGJuH7DG4k3P2jgZYwgZMwHwYDVR0jBBgw\n  FoAUu2WLlF8jDJMFuMmJH/hXd7ZUqN8wKwYDVR0RBCQwIoYgaHR0cHM6Ly9naXRo\n  dWIuY29tL3Rlc3Qtb3JnL3JlcG8wEwYDVR0lBAwwCgYIKwYBBQUHAwMwLgYKKwYB\n  BAGDvzABCAQgDB5odHRwczovL2dpdGh1Yi5jb20vbG9naW4vb2F1dGgwCgYIKoZI\n  zj0EAwIDRwAwRAIgKXJVgkmw2IMSZ7aL5s0v/9Zj8ewZbyhT5MP1heKalsgCIFcw\n  ocL8SmxSSSVxU7dkGNR77JTnK2bazoz2E8DDdlgh\n  -----END CERTIFICATE-----\nsignature: MEYCIQD0hIdpEjEt9JfEZsKGfxgqpanrYxRfk4rL2EKCtmoVLQIhAPI8JlG1XQB6JrbDNw5s6w83Fe/3Mou89A9zjJIdjSMn\nfiles:\n  - path: \"SKILL.md\"\n    sha256: 0487a1490deb0bbd15ef1d88db04b2de72e9a5c9b7b806e9b38f1769b266a8cd\n    executable: false\n  - path: \"skillsign.yaml\"\n    sha256: d3dd6c9fbfe3af97ebc5aa6c8c14705c9c0191a5f85b94194aaa7a541d6eeaef\n    executable: false\n",
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": "version: 2\nskill_id: github.com/test-org/my-skill\nskill_version: 1.0.0\nsigner: https://github.com/test-org/repo\ntimestamp: 2026-01-01T12:00:00Z\ndigest: sha256:f62675d946b2cdc1f803307ee9818f297fcde50e843a2e71be9e80237697790f\nrekor_log_id: 9f6780d2e6b437cf9f46a44f4c6ef827f3fa0f5406380e2f2e5f179563103af1\nrekor_log_index: 12345\nrekor_timestamp: 2026-01-01T12:00:00Z\nrekor_set: MEUCIQCMucv0LJukx/ubSYee3Z/NRnch1nVtWg2KFcORvZm0rAIgPk2irhcEXIzgYboD0pMRK8sDNH+SNIqtmEDcZ/IFIds=\ncertificate: |\n  -----BEGIN CERTIFICATE-----\n  MIIByjCCAXGgAwIBAgIUac4oSC4fa2AtNgoDjVrIioPIJ/kwCgYIKoZIzj0EAwIw\n  GTEXMBUGA1UEAwwOVGVzdCBGdWxjaW8gQ0EwHhcNMjYwMTAxMTE1NTAwWhcNMjYw\n  MTAxMTIwNTAwWjAZMRcwFQYDVQQDDA5Ta2lsbFNpZ24gVGVzdDBZMBMGByqGSM49\n  AgEGCCqGSM49AwEHA0IABOUwwu40rg6ZA9SsVvn7U6pNWcUwS1MxogbyRu36uX/X\n  1dxBgJFIJ3gthyIba4hScU+lphiq1jpGJuH7DG4k3P2jgZYwgZMwHwYDVR0jBBgw\n  FoAUu2WLlF8jDJMFuMmJH/hXd7ZUqN8wKwYDVR0RBCQwIoYgaHR0cHM6Ly9naXRo\n  dWIuY29tL3Rlc3Qtb3JnL3JlcG8wEwYDVR0lBAwwCgYIKwYBBQUHAwMwLgYKKwYB\n  BAGDvzABCAQgDB5odHRwczovL2dpdGh1Yi5jb20vbG9naW4vb2F1dGgwCgYIKoZI\n  zj0EAwIDRwAwRAIgKXJVgkmw2IMSZ7aL5s0v/9Zj8ewZbyhT5MP1heKalsgCIFcw\n  ocL8SmxSSSVxU7dkGNR77JTnK2bazoz2E8DDdlgh\n  -----END CERTIFICATE-----\nsignature: MEYCIQD0hIdpEjEt9JfEZsKGfxgqpanrYxRfk4rL2EKCtmoVLQIhAPI8JlG1XQB6JrbDNw5s6w83Fe/3Mou89A9zjJIdjSMn\nfiles:\n  - path: \"SKILL.md\"\n    sha256: 0487a1490deb0bbd15ef1d88db04b2de72e9a5c9b7b806e9b38f1769b266a8cd\n    executable: false\n  - path: \"skillsign.yaml\"\n    sha256: d3dd6c9fbfe3af97ebc5aa6c8c14705c9c0191a5f85b94194aaa7a541d6eeaef\n    executable: false\n",
+   "stderr": "Error: [Errno 13] Permission denied: 'SKILL.md.skillsign'\n",
+   "stdout": ""
+  }
+ },
+ "unsign-no-such-file": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Usage: skillsign unsign [OPTIONS] FILE\nTry 'skillsign unsign --help' for help.\n\nError: Invalid value for 'FILE': Path 'SKILL.md' does not exist.\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Usage: skillsign unsign [OPTIONS] FILE\nTry 'skillsign unsign --help' for help.\n\nError: Invalid value for 'FILE': Path 'SKILL.md' does not exist.\n",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Usage: skillsign unsign [OPTIONS] FILE\nTry 'skillsign unsign --help' for help.\n\nError: Invalid value for 'FILE': Path 'SKILL.md' does not exist.\n",
+   "stdout": ""
+  }
+ },
+ "unsign-unlistable-directory": {
+  "json": {
+   "exit": 10,
+   "sidecar": "version: 2\nskill_id: github.com/test-org/my-skill\nskill_version: 1.0.0\nsigner: https://github.com/test-org/repo\ntimestamp: 2026-01-01T12:00:00Z\ndigest: sha256:f62675d946b2cdc1f803307ee9818f297fcde50e843a2e71be9e80237697790f\nrekor_log_id: 9f6780d2e6b437cf9f46a44f4c6ef827f3fa0f5406380e2f2e5f179563103af1\nrekor_log_index: 12345\nrekor_timestamp: 2026-01-01T12:00:00Z\nrekor_set: MEUCIQCMucv0LJukx/ubSYee3Z/NRnch1nVtWg2KFcORvZm0rAIgPk2irhcEXIzgYboD0pMRK8sDNH+SNIqtmEDcZ/IFIds=\ncertificate: |\n  -----BEGIN CERTIFICATE-----\n  MIIByjCCAXGgAwIBAgIUac4oSC4fa2AtNgoDjVrIioPIJ/kwCgYIKoZIzj0EAwIw\n  GTEXMBUGA1UEAwwOVGVzdCBGdWxjaW8gQ0EwHhcNMjYwMTAxMTE1NTAwWhcNMjYw\n  MTAxMTIwNTAwWjAZMRcwFQYDVQQDDA5Ta2lsbFNpZ24gVGVzdDBZMBMGByqGSM49\n  AgEGCCqGSM49AwEHA0IABOUwwu40rg6ZA9SsVvn7U6pNWcUwS1MxogbyRu36uX/X\n  1dxBgJFIJ3gthyIba4hScU+lphiq1jpGJuH7DG4k3P2jgZYwgZMwHwYDVR0jBBgw\n  FoAUu2WLlF8jDJMFuMmJH/hXd7ZUqN8wKwYDVR0RBCQwIoYgaHR0cHM6Ly9naXRo\n  dWIuY29tL3Rlc3Qtb3JnL3JlcG8wEwYDVR0lBAwwCgYIKwYBBQUHAwMwLgYKKwYB\n  BAGDvzABCAQgDB5odHRwczovL2dpdGh1Yi5jb20vbG9naW4vb2F1dGgwCgYIKoZI\n  zj0EAwIDRwAwRAIgKXJVgkmw2IMSZ7aL5s0v/9Zj8ewZbyhT5MP1heKalsgCIFcw\n  ocL8SmxSSSVxU7dkGNR77JTnK2bazoz2E8DDdlgh\n  -----END CERTIFICATE-----\nsignature: MEYCIQD0hIdpEjEt9JfEZsKGfxgqpanrYxRfk4rL2EKCtmoVLQIhAPI8JlG1XQB6JrbDNw5s6w83Fe/3Mou89A9zjJIdjSMn\nfiles:\n  - path: \"SKILL.md\"\n    sha256: 0487a1490deb0bbd15ef1d88db04b2de72e9a5c9b7b806e9b38f1769b266a8cd\n    executable: false\n  - path: \"skillsign.yaml\"\n    sha256: d3dd6c9fbfe3af97ebc5aa6c8c14705c9c0191a5f85b94194aaa7a541d6eeaef\n    executable: false\n",
+   "stderr": "Error: cannot read .: Permission denied\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": "version: 2\nskill_id: github.com/test-org/my-skill\nskill_version: 1.0.0\nsigner: https://github.com/test-org/repo\ntimestamp: 2026-01-01T12:00:00Z\ndigest: sha256:f62675d946b2cdc1f803307ee9818f297fcde50e843a2e71be9e80237697790f\nrekor_log_id: 9f6780d2e6b437cf9f46a44f4c6ef827f3fa0f5406380e2f2e5f179563103af1\nrekor_log_index: 12345\nrekor_timestamp: 2026-01-01T12:00:00Z\nrekor_set: MEUCIQCMucv0LJukx/ubSYee3Z/NRnch1nVtWg2KFcORvZm0rAIgPk2irhcEXIzgYboD0pMRK8sDNH+SNIqtmEDcZ/IFIds=\ncertificate: |\n  -----BEGIN CERTIFICATE-----\n  MIIByjCCAXGgAwIBAgIUac4oSC4fa2AtNgoDjVrIioPIJ/kwCgYIKoZIzj0EAwIw\n  GTEXMBUGA1UEAwwOVGVzdCBGdWxjaW8gQ0EwHhcNMjYwMTAxMTE1NTAwWhcNMjYw\n  MTAxMTIwNTAwWjAZMRcwFQYDVQQDDA5Ta2lsbFNpZ24gVGVzdDBZMBMGByqGSM49\n  AgEGCCqGSM49AwEHA0IABOUwwu40rg6ZA9SsVvn7U6pNWcUwS1MxogbyRu36uX/X\n  1dxBgJFIJ3gthyIba4hScU+lphiq1jpGJuH7DG4k3P2jgZYwgZMwHwYDVR0jBBgw\n  FoAUu2WLlF8jDJMFuMmJH/hXd7ZUqN8wKwYDVR0RBCQwIoYgaHR0cHM6Ly9naXRo\n  dWIuY29tL3Rlc3Qtb3JnL3JlcG8wEwYDVR0lBAwwCgYIKwYBBQUHAwMwLgYKKwYB\n  BAGDvzABCAQgDB5odHRwczovL2dpdGh1Yi5jb20vbG9naW4vb2F1dGgwCgYIKoZI\n  zj0EAwIDRwAwRAIgKXJVgkmw2IMSZ7aL5s0v/9Zj8ewZbyhT5MP1heKalsgCIFcw\n  ocL8SmxSSSVxU7dkGNR77JTnK2bazoz2E8DDdlgh\n  -----END CERTIFICATE-----\nsignature: MEYCIQD0hIdpEjEt9JfEZsKGfxgqpanrYxRfk4rL2EKCtmoVLQIhAPI8JlG1XQB6JrbDNw5s6w83Fe/3Mou89A9zjJIdjSMn\nfiles:\n  - path: \"SKILL.md\"\n    sha256: 0487a1490deb0bbd15ef1d88db04b2de72e9a5c9b7b806e9b38f1769b266a8cd\n    executable: false\n  - path: \"skillsign.yaml\"\n    sha256: d3dd6c9fbfe3af97ebc5aa6c8c14705c9c0191a5f85b94194aaa7a541d6eeaef\n    executable: false\n",
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": "version: 2\nskill_id: github.com/test-org/my-skill\nskill_version: 1.0.0\nsigner: https://github.com/test-org/repo\ntimestamp: 2026-01-01T12:00:00Z\ndigest: sha256:f62675d946b2cdc1f803307ee9818f297fcde50e843a2e71be9e80237697790f\nrekor_log_id: 9f6780d2e6b437cf9f46a44f4c6ef827f3fa0f5406380e2f2e5f179563103af1\nrekor_log_index: 12345\nrekor_timestamp: 2026-01-01T12:00:00Z\nrekor_set: MEUCIQCMucv0LJukx/ubSYee3Z/NRnch1nVtWg2KFcORvZm0rAIgPk2irhcEXIzgYboD0pMRK8sDNH+SNIqtmEDcZ/IFIds=\ncertificate: |\n  -----BEGIN CERTIFICATE-----\n  MIIByjCCAXGgAwIBAgIUac4oSC4fa2AtNgoDjVrIioPIJ/kwCgYIKoZIzj0EAwIw\n  GTEXMBUGA1UEAwwOVGVzdCBGdWxjaW8gQ0EwHhcNMjYwMTAxMTE1NTAwWhcNMjYw\n  MTAxMTIwNTAwWjAZMRcwFQYDVQQDDA5Ta2lsbFNpZ24gVGVzdDBZMBMGByqGSM49\n  AgEGCCqGSM49AwEHA0IABOUwwu40rg6ZA9SsVvn7U6pNWcUwS1MxogbyRu36uX/X\n  1dxBgJFIJ3gthyIba4hScU+lphiq1jpGJuH7DG4k3P2jgZYwgZMwHwYDVR0jBBgw\n  FoAUu2WLlF8jDJMFuMmJH/hXd7ZUqN8wKwYDVR0RBCQwIoYgaHR0cHM6Ly9naXRo\n  dWIuY29tL3Rlc3Qtb3JnL3JlcG8wEwYDVR0lBAwwCgYIKwYBBQUHAwMwLgYKKwYB\n  BAGDvzABCAQgDB5odHRwczovL2dpdGh1Yi5jb20vbG9naW4vb2F1dGgwCgYIKoZI\n  zj0EAwIDRwAwRAIgKXJVgkmw2IMSZ7aL5s0v/9Zj8ewZbyhT5MP1heKalsgCIFcw\n  ocL8SmxSSSVxU7dkGNR77JTnK2bazoz2E8DDdlgh\n  -----END CERTIFICATE-----\nsignature: MEYCIQD0hIdpEjEt9JfEZsKGfxgqpanrYxRfk4rL2EKCtmoVLQIhAPI8JlG1XQB6JrbDNw5s6w83Fe/3Mou89A9zjJIdjSMn\nfiles:\n  - path: \"SKILL.md\"\n    sha256: 0487a1490deb0bbd15ef1d88db04b2de72e9a5c9b7b806e9b38f1769b266a8cd\n    executable: false\n  - path: \"skillsign.yaml\"\n    sha256: d3dd6c9fbfe3af97ebc5aa6c8c14705c9c0191a5f85b94194aaa7a541d6eeaef\n    executable: false\n",
+   "stderr": "Error: cannot read .: Permission denied\n",
+   "stdout": ""
+  }
+ },
+ "unsign-unsigned": {
+  "json": {
+   "exit": 2,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": "{\n  \"file\": \"SKILL.md\",\n  \"removed\": false\n}\n"
+  },
+  "quiet": {
+   "exit": 2,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 2,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": "SKILL.md: no sidecar found\n"
+  }
+ },
+ "unsign-unsupported-platform": {
+  "json": {
+   "exit": 10,
+   "sidecar": "version: 2\nskill_id: github.com/test-org/my-skill\nskill_version: 1.0.0\nsigner: https://github.com/test-org/repo\ntimestamp: 2026-01-01T12:00:00Z\ndigest: sha256:f62675d946b2cdc1f803307ee9818f297fcde50e843a2e71be9e80237697790f\nrekor_log_id: 9f6780d2e6b437cf9f46a44f4c6ef827f3fa0f5406380e2f2e5f179563103af1\nrekor_log_index: 12345\nrekor_timestamp: 2026-01-01T12:00:00Z\nrekor_set: MEUCIQCMucv0LJukx/ubSYee3Z/NRnch1nVtWg2KFcORvZm0rAIgPk2irhcEXIzgYboD0pMRK8sDNH+SNIqtmEDcZ/IFIds=\ncertificate: |\n  -----BEGIN CERTIFICATE-----\n  MIIByjCCAXGgAwIBAgIUac4oSC4fa2AtNgoDjVrIioPIJ/kwCgYIKoZIzj0EAwIw\n  GTEXMBUGA1UEAwwOVGVzdCBGdWxjaW8gQ0EwHhcNMjYwMTAxMTE1NTAwWhcNMjYw\n  MTAxMTIwNTAwWjAZMRcwFQYDVQQDDA5Ta2lsbFNpZ24gVGVzdDBZMBMGByqGSM49\n  AgEGCCqGSM49AwEHA0IABOUwwu40rg6ZA9SsVvn7U6pNWcUwS1MxogbyRu36uX/X\n  1dxBgJFIJ3gthyIba4hScU+lphiq1jpGJuH7DG4k3P2jgZYwgZMwHwYDVR0jBBgw\n  FoAUu2WLlF8jDJMFuMmJH/hXd7ZUqN8wKwYDVR0RBCQwIoYgaHR0cHM6Ly9naXRo\n  dWIuY29tL3Rlc3Qtb3JnL3JlcG8wEwYDVR0lBAwwCgYIKwYBBQUHAwMwLgYKKwYB\n  BAGDvzABCAQgDB5odHRwczovL2dpdGh1Yi5jb20vbG9naW4vb2F1dGgwCgYIKoZI\n  zj0EAwIDRwAwRAIgKXJVgkmw2IMSZ7aL5s0v/9Zj8ewZbyhT5MP1heKalsgCIFcw\n  ocL8SmxSSSVxU7dkGNR77JTnK2bazoz2E8DDdlgh\n  -----END CERTIFICATE-----\nsignature: MEYCIQD0hIdpEjEt9JfEZsKGfxgqpanrYxRfk4rL2EKCtmoVLQIhAPI8JlG1XQB6JrbDNw5s6w83Fe/3Mou89A9zjJIdjSMn\nfiles:\n  - path: \"SKILL.md\"\n    sha256: 0487a1490deb0bbd15ef1d88db04b2de72e9a5c9b7b806e9b38f1769b266a8cd\n    executable: false\n  - path: \"skillsign.yaml\"\n    sha256: d3dd6c9fbfe3af97ebc5aa6c8c14705c9c0191a5f85b94194aaa7a541d6eeaef\n    executable: false\n",
+   "stderr": "Error: skillsign unsign does not run on this platform. Windows is not supported: it cannot open a file without following a link\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": "version: 2\nskill_id: github.com/test-org/my-skill\nskill_version: 1.0.0\nsigner: https://github.com/test-org/repo\ntimestamp: 2026-01-01T12:00:00Z\ndigest: sha256:f62675d946b2cdc1f803307ee9818f297fcde50e843a2e71be9e80237697790f\nrekor_log_id: 9f6780d2e6b437cf9f46a44f4c6ef827f3fa0f5406380e2f2e5f179563103af1\nrekor_log_index: 12345\nrekor_timestamp: 2026-01-01T12:00:00Z\nrekor_set: MEUCIQCMucv0LJukx/ubSYee3Z/NRnch1nVtWg2KFcORvZm0rAIgPk2irhcEXIzgYboD0pMRK8sDNH+SNIqtmEDcZ/IFIds=\ncertificate: |\n  -----BEGIN CERTIFICATE-----\n  MIIByjCCAXGgAwIBAgIUac4oSC4fa2AtNgoDjVrIioPIJ/kwCgYIKoZIzj0EAwIw\n  GTEXMBUGA1UEAwwOVGVzdCBGdWxjaW8gQ0EwHhcNMjYwMTAxMTE1NTAwWhcNMjYw\n  MTAxMTIwNTAwWjAZMRcwFQYDVQQDDA5Ta2lsbFNpZ24gVGVzdDBZMBMGByqGSM49\n  AgEGCCqGSM49AwEHA0IABOUwwu40rg6ZA9SsVvn7U6pNWcUwS1MxogbyRu36uX/X\n  1dxBgJFIJ3gthyIba4hScU+lphiq1jpGJuH7DG4k3P2jgZYwgZMwHwYDVR0jBBgw\n  FoAUu2WLlF8jDJMFuMmJH/hXd7ZUqN8wKwYDVR0RBCQwIoYgaHR0cHM6Ly9naXRo\n  dWIuY29tL3Rlc3Qtb3JnL3JlcG8wEwYDVR0lBAwwCgYIKwYBBQUHAwMwLgYKKwYB\n  BAGDvzABCAQgDB5odHRwczovL2dpdGh1Yi5jb20vbG9naW4vb2F1dGgwCgYIKoZI\n  zj0EAwIDRwAwRAIgKXJVgkmw2IMSZ7aL5s0v/9Zj8ewZbyhT5MP1heKalsgCIFcw\n  ocL8SmxSSSVxU7dkGNR77JTnK2bazoz2E8DDdlgh\n  -----END CERTIFICATE-----\nsignature: MEYCIQD0hIdpEjEt9JfEZsKGfxgqpanrYxRfk4rL2EKCtmoVLQIhAPI8JlG1XQB6JrbDNw5s6w83Fe/3Mou89A9zjJIdjSMn\nfiles:\n  - path: \"SKILL.md\"\n    sha256: 0487a1490deb0bbd15ef1d88db04b2de72e9a5c9b7b806e9b38f1769b266a8cd\n    executable: false\n  - path: \"skillsign.yaml\"\n    sha256: d3dd6c9fbfe3af97ebc5aa6c8c14705c9c0191a5f85b94194aaa7a541d6eeaef\n    executable: false\n",
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": "version: 2\nskill_id: github.com/test-org/my-skill\nskill_version: 1.0.0\nsigner: https://github.com/test-org/repo\ntimestamp: 2026-01-01T12:00:00Z\ndigest: sha256:f62675d946b2cdc1f803307ee9818f297fcde50e843a2e71be9e80237697790f\nrekor_log_id: 9f6780d2e6b437cf9f46a44f4c6ef827f3fa0f5406380e2f2e5f179563103af1\nrekor_log_index: 12345\nrekor_timestamp: 2026-01-01T12:00:00Z\nrekor_set: MEUCIQCMucv0LJukx/ubSYee3Z/NRnch1nVtWg2KFcORvZm0rAIgPk2irhcEXIzgYboD0pMRK8sDNH+SNIqtmEDcZ/IFIds=\ncertificate: |\n  -----BEGIN CERTIFICATE-----\n  MIIByjCCAXGgAwIBAgIUac4oSC4fa2AtNgoDjVrIioPIJ/kwCgYIKoZIzj0EAwIw\n  GTEXMBUGA1UEAwwOVGVzdCBGdWxjaW8gQ0EwHhcNMjYwMTAxMTE1NTAwWhcNMjYw\n  MTAxMTIwNTAwWjAZMRcwFQYDVQQDDA5Ta2lsbFNpZ24gVGVzdDBZMBMGByqGSM49\n  AgEGCCqGSM49AwEHA0IABOUwwu40rg6ZA9SsVvn7U6pNWcUwS1MxogbyRu36uX/X\n  1dxBgJFIJ3gthyIba4hScU+lphiq1jpGJuH7DG4k3P2jgZYwgZMwHwYDVR0jBBgw\n  FoAUu2WLlF8jDJMFuMmJH/hXd7ZUqN8wKwYDVR0RBCQwIoYgaHR0cHM6Ly9naXRo\n  dWIuY29tL3Rlc3Qtb3JnL3JlcG8wEwYDVR0lBAwwCgYIKwYBBQUHAwMwLgYKKwYB\n  BAGDvzABCAQgDB5odHRwczovL2dpdGh1Yi5jb20vbG9naW4vb2F1dGgwCgYIKoZI\n  zj0EAwIDRwAwRAIgKXJVgkmw2IMSZ7aL5s0v/9Zj8ewZbyhT5MP1heKalsgCIFcw\n  ocL8SmxSSSVxU7dkGNR77JTnK2bazoz2E8DDdlgh\n  -----END CERTIFICATE-----\nsignature: MEYCIQD0hIdpEjEt9JfEZsKGfxgqpanrYxRfk4rL2EKCtmoVLQIhAPI8JlG1XQB6JrbDNw5s6w83Fe/3Mou89A9zjJIdjSMn\nfiles:\n  - path: \"SKILL.md\"\n    sha256: 0487a1490deb0bbd15ef1d88db04b2de72e9a5c9b7b806e9b38f1769b266a8cd\n    executable: false\n  - path: \"skillsign.yaml\"\n    sha256: d3dd6c9fbfe3af97ebc5aa6c8c14705c9c0191a5f85b94194aaa7a541d6eeaef\n    executable: false\n",
+   "stderr": "Error: skillsign unsign does not run on this platform. Windows is not supported: it cannot open a file without following a link\n",
+   "stdout": ""
+  }
+ },
+ "verify": {
+  "json": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"VERIFIED\",\n    \"exit_code\": 0,\n    \"signer\": \"https://github.com/test-org/repo\",\n    \"issuer\": \"https://github.com/login/oauth\",\n    \"skill_id\": \"github.com/test-org/my-skill\",\n    \"skill_version\": \"1.0.0\",\n    \"error\": null\n  }\n]\n"
+  },
+  "quiet": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "SKILL.md: VERIFIED\n  Signer: https://github.com/test-org/repo\n  Issuer: https://github.com/login/oauth\n  Skill:  github.com/test-org/my-skill v1.0.0\n1 file checked\n"
+  }
+ },
+ "verify-added-removed-refused": {
+  "json": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"TAMPERED\",\n    \"exit_code\": 1,\n    \"signer\": \"https://github.com/test-org/repo\",\n    \"issuer\": null,\n    \"skill_id\": \"github.com/test-org/my-skill\",\n    \"skill_version\": \"1.0.0\",\n    \"error\": \"Mismatch: the skill differs from the signed file list:\\n  added: link (symbolic link)\\n  added: new.txt\\n  removed: scripts/run.sh\"\n  }\n]\n"
+  },
+  "quiet": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "SKILL.md: TAMPERED\n  Mismatch: the skill differs from the signed file list:\n    added: link (symbolic link)\n    added: new.txt\n    removed: scripts/run.sh\n1 file checked\n"
+  }
+ },
+ "verify-bad-set": {
+  "json": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"INVALID_CERT\",\n    \"exit_code\": 1,\n    \"signer\": \"https://github.com/test-org/repo\",\n    \"issuer\": null,\n    \"skill_id\": \"github.com/test-org/my-skill\",\n    \"skill_version\": \"1.0.0\",\n    \"error\": \"Signed entry timestamp does not verify: keyring: invalid signature\"\n  }\n]\n"
+  },
+  "quiet": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "SKILL.md: INVALID_CERT\n  Signed entry timestamp does not verify: keyring: invalid signature\n1 file checked\n"
+  }
+ },
+ "verify-bad-signature": {
+  "json": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"TAMPERED\",\n    \"exit_code\": 1,\n    \"signer\": \"https://github.com/test-org/repo\",\n    \"issuer\": null,\n    \"skill_id\": \"github.com/test-org/my-skill\",\n    \"skill_version\": \"1.0.0\",\n    \"error\": \"ECDSA signature verification failed\"\n  }\n]\n"
+  },
+  "quiet": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "SKILL.md: TAMPERED\n  ECDSA signature verification failed\n1 file checked\n"
+  }
+ },
+ "verify-bad-signer": {
+  "json": {
+   "exit": 10,
+   "stderr": "Error: --signer must be a https://github.com/... URL or an email address, got 'bob'\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "stderr": "Error: --signer must be a https://github.com/... URL or an email address, got 'bob'\n",
+   "stdout": ""
+  }
+ },
+ "verify-broken-link": {
+  "json": {
+   "exit": 10,
+   "stderr": "Error: cannot read gone: it is a link that leads nowhere\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "stderr": "Error: cannot read gone: it is a link that leads nowhere\n",
+   "stdout": ""
+  }
+ },
+ "verify-changed-and-unauthenticated": {
+  "json": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"TAMPERED\",\n    \"exit_code\": 1,\n    \"signer\": \"https://github.com/test-org/repo\",\n    \"issuer\": null,\n    \"skill_id\": \"github.com/test-org/my-skill\",\n    \"skill_version\": \"1.0.0\",\n    \"error\": \"Mismatch: the skill differs from its sidecar. The signed file list cannot be authenticated, so the changed files cannot be named\"\n  }\n]\n"
+  },
+  "quiet": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "SKILL.md: TAMPERED\n  Mismatch: the skill differs from its sidecar. The signed file list cannot be authenticated, so the changed files cannot be named\n1 file checked\n"
+  }
+ },
+ "verify-changed-content": {
+  "json": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"TAMPERED\",\n    \"exit_code\": 1,\n    \"signer\": \"https://github.com/test-org/repo\",\n    \"issuer\": null,\n    \"skill_id\": \"github.com/test-org/my-skill\",\n    \"skill_version\": \"1.0.0\",\n    \"error\": \"Mismatch: the skill differs from the signed file list:\\n  changed: SKILL.md\"\n  }\n]\n"
+  },
+  "quiet": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "SKILL.md: TAMPERED\n  Mismatch: the skill differs from the signed file list:\n    changed: SKILL.md\n1 file checked\n"
+  }
+ },
+ "verify-digest-mismatch": {
+  "json": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"TAMPERED\",\n    \"exit_code\": 1,\n    \"signer\": \"https://github.com/test-org/repo\",\n    \"issuer\": null,\n    \"skill_id\": \"github.com/test-org/my-skill\",\n    \"skill_version\": \"1.0.1\",\n    \"error\": \"Digest mismatch: computed 'sha256:f3578d108b6492884d44d088cf05beb24d4d126a25b7e2c4a2ce5580d2f05cb7', sidecar has 'sha256:f62675d946b2cdc1f803307ee9818f297fcde50e843a2e71be9e80237697790f'\"\n  }\n]\n"
+  },
+  "quiet": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "SKILL.md: TAMPERED\n  Digest mismatch: computed 'sha256:f3578d108b6492884d44d088cf05beb24d4d126a25b7e2c4a2ce5580d2f05cb7', sidecar has 'sha256:f62675d946b2cdc1f803307ee9818f297fcde50e843a2e71be9e80237697790f'\n1 file checked\n"
+  }
+ },
+ "verify-directory": {
+  "json": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "[\n  {\n    \"file\": \"./SKILL.md\",\n    \"result\": \"VERIFIED\",\n    \"exit_code\": 0,\n    \"signer\": \"https://github.com/test-org/repo\",\n    \"issuer\": \"https://github.com/login/oauth\",\n    \"skill_id\": \"github.com/test-org/my-skill\",\n    \"skill_version\": \"1.0.0\",\n    \"error\": null\n  }\n]\n"
+  },
+  "quiet": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "./SKILL.md: VERIFIED\n  Signer: https://github.com/test-org/repo\n  Issuer: https://github.com/login/oauth\n  Skill:  github.com/test-org/my-skill v1.0.0\n1 file checked\n"
+  }
+ },
+ "verify-directory-two-readings": {
+  "json": {
+   "exit": 10,
+   "stderr": "Error: cannot tell what '[a]' means: a directory has that name, and as a pattern it also matches './a'. Write [[] for a literal [, [*] for * and [?] for ?\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "stderr": "Error: cannot tell what '[a]' means: a directory has that name, and as a pattern it also matches './a'. Write [[] for a literal [, [*] for * and [?] for ?\n",
+   "stdout": ""
+  }
+ },
+ "verify-email": {
+  "json": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"VERIFIED\",\n    \"exit_code\": 0,\n    \"signer\": \"testuser@example.com\",\n    \"issuer\": \"https://github.com/login/oauth\",\n    \"skill_id\": \"github.com/test-org/my-skill\",\n    \"skill_version\": \"1.0.0\",\n    \"error\": null\n  }\n]\n"
+  },
+  "quiet": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "SKILL.md: VERIFIED\n  Signer: testuser@example.com\n  Issuer: https://github.com/login/oauth\n  Skill:  github.com/test-org/my-skill v1.0.0\n1 file checked\n"
+  }
+ },
+ "verify-empty-directory-match": {
+  "json": {
+   "exit": 10,
+   "stderr": "Error: no skill file in 'dir', which 'd*' matches\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "stderr": "Error: no skill file in 'dir', which 'd*' matches\n",
+   "stdout": ""
+  }
+ },
+ "verify-empty-issuer": {
+  "json": {
+   "exit": 10,
+   "stderr": "Error: --signer-issuer must not be empty\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "stderr": "Error: --signer-issuer must not be empty\n",
+   "stdout": ""
+  }
+ },
+ "verify-executable-bit": {
+  "json": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"TAMPERED\",\n    \"exit_code\": 1,\n    \"signer\": \"https://github.com/test-org/repo\",\n    \"issuer\": null,\n    \"skill_id\": \"github.com/test-org/my-skill\",\n    \"skill_version\": \"1.0.0\",\n    \"error\": \"Mismatch: the skill differs from the signed file list:\\n  changed: scripts/run.sh\"\n  }\n]\n"
+  },
+  "quiet": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "SKILL.md: TAMPERED\n  Mismatch: the skill differs from the signed file list:\n    changed: scripts/run.sh\n1 file checked\n"
+  }
+ },
+ "verify-glob": {
+  "json": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"VERIFIED\",\n    \"exit_code\": 0,\n    \"signer\": \"https://github.com/test-org/repo\",\n    \"issuer\": \"https://github.com/login/oauth\",\n    \"skill_id\": \"github.com/test-org/my-skill\",\n    \"skill_version\": \"1.0.0\",\n    \"error\": null\n  }\n]\n"
+  },
+  "quiet": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "SKILL.md: VERIFIED\n  Signer: https://github.com/test-org/repo\n  Issuer: https://github.com/login/oauth\n  Skill:  github.com/test-org/my-skill v1.0.0\n1 file checked\n"
+  }
+ },
+ "verify-issuer-mismatch": {
+  "json": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"IDENTITY_MISMATCH\",\n    \"exit_code\": 1,\n    \"signer\": \"https://github.com/test-org/repo\",\n    \"issuer\": null,\n    \"skill_id\": \"github.com/test-org/my-skill\",\n    \"skill_version\": \"1.0.0\",\n    \"error\": \"Issuer mismatch: certificate has 'https://github.com/login/oauth', expected 'other'\"\n  }\n]\n"
+  },
+  "quiet": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "SKILL.md: IDENTITY_MISMATCH\n  Issuer mismatch: certificate has 'https://github.com/login/oauth', expected 'other'\n1 file checked\n"
+  }
+ },
+ "verify-loose-file": {
+  "json": {
+   "exit": 2,
+   "stderr": "",
+   "stdout": "[\n  {\n    \"file\": \"d/notes.md\",\n    \"result\": \"UNSIGNED\",\n    \"exit_code\": 2,\n    \"signer\": null,\n    \"issuer\": null,\n    \"skill_id\": null,\n    \"skill_version\": null,\n    \"error\": null\n  }\n]\n"
+  },
+  "quiet": {
+   "exit": 2,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 2,
+   "stderr": "",
+   "stdout": "d/notes.md: UNSIGNED (no sidecar found)\n1 file checked\n"
+  }
+ },
+ "verify-no-eku": {
+  "json": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"INVALID_CERT\",\n    \"exit_code\": 1,\n    \"signer\": \"https://github.com/test-org/repo\",\n    \"issuer\": null,\n    \"skill_id\": \"github.com/test-org/my-skill\",\n    \"skill_version\": \"1.0.0\",\n    \"error\": \"Certificate does not have an Extended Key Usage extension\"\n  }\n]\n"
+  },
+  "quiet": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "SKILL.md: INVALID_CERT\n  Certificate does not have an Extended Key Usage extension\n1 file checked\n"
+  }
+ },
+ "verify-no-fulcio-certs": {
+  "json": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"INVALID_CERT\",\n    \"exit_code\": 1,\n    \"signer\": \"https://github.com/test-org/repo\",\n    \"issuer\": null,\n    \"skill_id\": \"github.com/test-org/my-skill\",\n    \"skill_version\": \"1.0.0\",\n    \"error\": \"Cannot retrieve Fulcio certs from TUF root: no certificate authorities\"\n  }\n]\n"
+  },
+  "quiet": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "SKILL.md: INVALID_CERT\n  Cannot retrieve Fulcio certs from TUF root: no certificate authorities\n1 file checked\n"
+  }
+ },
+ "verify-no-issuer": {
+  "json": {
+   "exit": 10,
+   "stderr": "Usage: skillsign verify [OPTIONS] FILES...\nTry 'skillsign verify --help' for help.\n\nError: Missing option '--signer-issuer'.\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "stderr": "Usage: skillsign verify [OPTIONS] FILES...\nTry 'skillsign verify --help' for help.\n\nError: Missing option '--signer-issuer'.\n",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "stderr": "Usage: skillsign verify [OPTIONS] FILES...\nTry 'skillsign verify --help' for help.\n\nError: Missing option '--signer-issuer'.\n",
+   "stdout": ""
+  }
+ },
+ "verify-no-match": {
+  "json": {
+   "exit": 10,
+   "stderr": "Error: no files matched 'nothing'\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "stderr": "Error: no files matched 'nothing'\n",
+   "stdout": ""
+  }
+ },
+ "verify-no-signer": {
+  "json": {
+   "exit": 10,
+   "stderr": "Usage: skillsign verify [OPTIONS] FILES...\nTry 'skillsign verify --help' for help.\n\nError: Missing option '--signer'.\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "stderr": "Usage: skillsign verify [OPTIONS] FILES...\nTry 'skillsign verify --help' for help.\n\nError: Missing option '--signer'.\n",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "stderr": "Usage: skillsign verify [OPTIONS] FILES...\nTry 'skillsign verify --help' for help.\n\nError: Missing option '--signer'.\n",
+   "stdout": ""
+  }
+ },
+ "verify-one-unreadable-among-several": {
+  "json": {
+   "exit": 10,
+   "stderr": "a/SKILL.md: ERROR \u2014 cannot read a/SKILL.md: Permission denied\n",
+   "stdout": "[\n  {\n    \"file\": \"a/SKILL.md\",\n    \"result\": \"ERROR\",\n    \"exit_code\": 10,\n    \"signer\": null,\n    \"issuer\": null,\n    \"skill_id\": null,\n    \"skill_version\": null,\n    \"error\": \"cannot read a/SKILL.md: Permission denied\"\n  },\n  {\n    \"file\": \"b/SKILL.md\",\n    \"result\": \"UNSIGNED\",\n    \"exit_code\": 2,\n    \"signer\": null,\n    \"issuer\": null,\n    \"skill_id\": null,\n    \"skill_version\": null,\n    \"error\": null\n  }\n]\n"
+  },
+  "quiet": {
+   "exit": 10,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "stderr": "a/SKILL.md: ERROR \u2014 cannot read a/SKILL.md: Permission denied\n",
+   "stdout": "b/SKILL.md: UNSIGNED (no sidecar found)\n1 file checked\n"
+  }
+ },
+ "verify-option-like-path": {
+  "json": {
+   "exit": 10,
+   "stderr": "Usage: skillsign verify [OPTIONS] FILES...\nTry 'skillsign verify --help' for help.\n\nError: '--strict' is both a path here and written like an option. Put -- before the file names, or write it as ./NAME\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "stderr": "Usage: skillsign verify [OPTIONS] FILES...\nTry 'skillsign verify --help' for help.\n\nError: '--strict' is both a path here and written like an option. Put -- before the file names, or write it as ./NAME\n",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "stderr": "Usage: skillsign verify [OPTIONS] FILES...\nTry 'skillsign verify --help' for help.\n\nError: '--strict' is both a path here and written like an option. Put -- before the file names, or write it as ./NAME\n",
+   "stdout": ""
+  }
+ },
+ "verify-outside-validity": {
+  "json": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"INVALID_CERT\",\n    \"exit_code\": 1,\n    \"signer\": \"https://github.com/test-org/repo\",\n    \"issuer\": null,\n    \"skill_id\": \"github.com/test-org/my-skill\",\n    \"skill_version\": \"1.0.0\",\n    \"error\": \"Rekor timestamp 2026-01-01T13:00:00+00:00 is outside certificate validity window [2026-01-01T11:55:00+00:00, 2026-01-01T12:05:00+00:00]\"\n  }\n]\n"
+  },
+  "quiet": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "SKILL.md: INVALID_CERT\n  Rekor timestamp 2026-01-01T13:00:00+00:00 is outside certificate validity window [2026-01-01T11:55:00+00:00, 2026-01-01T12:05:00+00:00]\n1 file checked\n"
+  }
+ },
+ "verify-p384-key": {
+  "json": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"INVALID_CERT\",\n    \"exit_code\": 1,\n    \"signer\": \"https://github.com/test-org/repo\",\n    \"issuer\": null,\n    \"skill_id\": \"github.com/test-org/my-skill\",\n    \"skill_version\": \"1.0.0\",\n    \"error\": \"Certificate key uses secp384r1, expected P-256\"\n  }\n]\n"
+  },
+  "quiet": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "SKILL.md: INVALID_CERT\n  Certificate key uses secp384r1, expected P-256\n1 file checked\n"
+  }
+ },
+ "verify-pattern-without-match": {
+  "json": {
+   "exit": 10,
+   "stderr": "Error: no files matched '*.txt'\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "stderr": "Error: no files matched '*.txt'\n",
+   "stdout": ""
+  }
+ },
+ "verify-rsa-key": {
+  "json": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"INVALID_CERT\",\n    \"exit_code\": 1,\n    \"signer\": \"https://github.com/test-org/repo\",\n    \"issuer\": null,\n    \"skill_id\": \"github.com/test-org/my-skill\",\n    \"skill_version\": \"1.0.0\",\n    \"error\": \"Certificate key is not ECDSA\"\n  }\n]\n"
+  },
+  "quiet": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "SKILL.md: INVALID_CERT\n  Certificate key is not ECDSA\n1 file checked\n"
+  }
+ },
+ "verify-san-mismatch": {
+  "json": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"IDENTITY_MISMATCH\",\n    \"exit_code\": 1,\n    \"signer\": \"https://github.com/test-org/elsewhere\",\n    \"issuer\": null,\n    \"skill_id\": \"github.com/test-org/my-skill\",\n    \"skill_version\": \"1.0.0\",\n    \"error\": \"SAN mismatch: certificate has 'https://github.com/test-org/repo', sidecar signer is 'https://github.com/test-org/elsewhere'\"\n  }\n]\n"
+  },
+  "quiet": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "SKILL.md: IDENTITY_MISMATCH\n  SAN mismatch: certificate has 'https://github.com/test-org/repo', sidecar signer is 'https://github.com/test-org/elsewhere'\n1 file checked\n"
+  }
+ },
+ "verify-separator-like-path": {
+  "json": {
+   "exit": 10,
+   "stderr": "Usage: skillsign verify [OPTIONS] FILES...\nTry 'skillsign verify --help' for help.\n\nError: '--' is a path here, so it would be taken for the separator and not checked. Write names as ./NAME, or quote the pattern\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "stderr": "Usage: skillsign verify [OPTIONS] FILES...\nTry 'skillsign verify --help' for help.\n\nError: '--' is a path here, so it would be taken for the separator and not checked. Write names as ./NAME, or quote the pattern\n",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "stderr": "Usage: skillsign verify [OPTIONS] FILES...\nTry 'skillsign verify --help' for help.\n\nError: '--' is a path here, so it would be taken for the separator and not checked. Write names as ./NAME, or quote the pattern\n",
+   "stdout": ""
+  }
+ },
+ "verify-several": {
+  "json": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "[\n  {\n    \"file\": \"a/SKILL.md\",\n    \"result\": \"VERIFIED\",\n    \"exit_code\": 0,\n    \"signer\": \"https://github.com/test-org/repo\",\n    \"issuer\": \"https://github.com/login/oauth\",\n    \"skill_id\": \"github.com/test-org/my-skill\",\n    \"skill_version\": \"1.0.0\",\n    \"error\": null\n  },\n  {\n    \"file\": \"b/SKILL.md\",\n    \"result\": \"TAMPERED\",\n    \"exit_code\": 1,\n    \"signer\": \"https://github.com/test-org/repo\",\n    \"issuer\": null,\n    \"skill_id\": \"github.com/test-org/my-skill\",\n    \"skill_version\": \"1.0.0\",\n    \"error\": \"Mismatch: the skill differs from the signed file list:\\n  changed: SKILL.md\"\n  },\n  {\n    \"file\": \"c/SKILL.md\",\n    \"result\": \"UNSIGNED\",\n    \"exit_code\": 2,\n    \"signer\": null,\n    \"issuer\": null,\n    \"skill_id\": null,\n    \"skill_version\": null,\n    \"error\": null\n  }\n]\n"
+  },
+  "quiet": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "a/SKILL.md: VERIFIED\n  Signer: https://github.com/test-org/repo\n  Issuer: https://github.com/login/oauth\n  Skill:  github.com/test-org/my-skill v1.0.0\nb/SKILL.md: TAMPERED\n  Mismatch: the skill differs from the signed file list:\n    changed: SKILL.md\nc/SKILL.md: UNSIGNED (no sidecar found)\n3 files checked\n"
+  }
+ },
+ "verify-sidecar-is-directory": {
+  "json": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"TAMPERED\",\n    \"exit_code\": 1,\n    \"signer\": null,\n    \"issuer\": null,\n    \"skill_id\": null,\n    \"skill_version\": null,\n    \"error\": \"sidecar is not a regular file: SKILL.md.skillsign\"\n  }\n]\n"
+  },
+  "quiet": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "SKILL.md: TAMPERED\n  sidecar is not a regular file: SKILL.md.skillsign\n1 file checked\n"
+  }
+ },
+ "verify-sidecar-is-link": {
+  "json": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"TAMPERED\",\n    \"exit_code\": 1,\n    \"signer\": null,\n    \"issuer\": null,\n    \"skill_id\": null,\n    \"skill_version\": null,\n    \"error\": \"sidecar is not a regular file: SKILL.md.skillsign\"\n  }\n]\n"
+  },
+  "quiet": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "SKILL.md: TAMPERED\n  sidecar is not a regular file: SKILL.md.skillsign\n1 file checked\n"
+  }
+ },
+ "verify-sidecar-malformed": {
+  "json": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"MALFORMED_SIDECAR\",\n    \"exit_code\": 1,\n    \"signer\": null,\n    \"issuer\": null,\n    \"skill_id\": null,\n    \"skill_version\": null,\n    \"error\": \"MALFORMED_SIDECAR: line 2 of the sidecar is not as sign writes it\"\n  }\n]\n"
+  },
+  "quiet": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "SKILL.md: MALFORMED_SIDECAR\n  MALFORMED_SIDECAR: line 2 of the sidecar is not as sign writes it\n1 file checked\n"
+  }
+ },
+ "verify-sidecar-not-utf8": {
+  "json": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"MALFORMED_SIDECAR\",\n    \"exit_code\": 1,\n    \"signer\": null,\n    \"issuer\": null,\n    \"skill_id\": null,\n    \"skill_version\": null,\n    \"error\": \"MALFORMED_SIDECAR: sidecar contains invalid UTF-8: 'utf-8' codec can't decode byte 0xff in position 11: invalid start byte\"\n  }\n]\n"
+  },
+  "quiet": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "SKILL.md: MALFORMED_SIDECAR\n  MALFORMED_SIDECAR: sidecar contains invalid UTF-8: 'utf-8' codec can't decode byte 0xff in position 11: invalid start byte\n1 file checked\n"
+  }
+ },
+ "verify-sidecar-of-other-file": {
+  "json": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "[\n  {\n    \"file\": \"notes.md\",\n    \"result\": \"MALFORMED_SIDECAR\",\n    \"exit_code\": 1,\n    \"signer\": \"https://github.com/test-org/repo\",\n    \"issuer\": null,\n    \"skill_id\": \"github.com/test-org/my-skill\",\n    \"skill_version\": \"1.0.0\",\n    \"error\": \"MALFORMED_SIDECAR: only a SKILL.md can be signed\"\n  }\n]\n"
+  },
+  "quiet": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "notes.md: MALFORMED_SIDECAR\n  MALFORMED_SIDECAR: only a SKILL.md can be signed\n1 file checked\n"
+  }
+ },
+ "verify-sidecar-too-big": {
+  "json": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"TAMPERED\",\n    \"exit_code\": 1,\n    \"signer\": null,\n    \"issuer\": null,\n    \"skill_id\": null,\n    \"skill_version\": null,\n    \"error\": \"sidecar exceeds the 512 KiB size limit\"\n  }\n]\n"
+  },
+  "quiet": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "SKILL.md: TAMPERED\n  sidecar exceeds the 512 KiB size limit\n1 file checked\n"
+  }
+ },
+ "verify-sidecar-too-many-paths": {
+  "json": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"TAMPERED\",\n    \"exit_code\": 1,\n    \"signer\": null,\n    \"issuer\": null,\n    \"skill_id\": null,\n    \"skill_version\": null,\n    \"error\": \"sidecar lists more than 1000 files\"\n  }\n]\n"
+  },
+  "quiet": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "SKILL.md: TAMPERED\n  sidecar lists more than 1000 files\n1 file checked\n"
+  }
+ },
+ "verify-sidecar-unreadable": {
+  "json": {
+   "exit": 10,
+   "stderr": "SKILL.md: ERROR \u2014 Cannot read sidecar: Permission denied\n",
+   "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"ERROR\",\n    \"exit_code\": 10,\n    \"signer\": null,\n    \"issuer\": null,\n    \"skill_id\": null,\n    \"skill_version\": null,\n    \"error\": \"Cannot read sidecar: Permission denied\"\n  }\n]\n"
+  },
+  "quiet": {
+   "exit": 10,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "stderr": "SKILL.md: ERROR \u2014 Cannot read sidecar: Permission denied\n",
+   "stdout": "0 files checked\n"
+  }
+ },
+ "verify-sidecar-version-1": {
+  "json": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"MALFORMED_SIDECAR\",\n    \"exit_code\": 1,\n    \"signer\": null,\n    \"issuer\": null,\n    \"skill_id\": null,\n    \"skill_version\": null,\n    \"error\": \"MALFORMED_SIDECAR: sidecar version 1 signs only SKILL.md and is no longer accepted, so nothing was verified. If you use this skill, get a newly signed copy from its author. If you are the author, review every file of the skill, then run 'skillsign sign --force'\"\n  }\n]\n"
+  },
+  "quiet": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "SKILL.md: MALFORMED_SIDECAR\n  MALFORMED_SIDECAR: sidecar version 1 signs only SKILL.md and is no longer accepted, so nothing was verified. If you use this skill, get a newly signed copy from its author. If you are the author, review every file of the skill, then run 'skillsign sign --force'\n1 file checked\n"
+  }
+ },
+ "verify-sidecar-version-9": {
+  "json": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"MALFORMED_SIDECAR\",\n    \"exit_code\": 1,\n    \"signer\": null,\n    \"issuer\": null,\n    \"skill_id\": null,\n    \"skill_version\": null,\n    \"error\": \"MALFORMED_SIDECAR: unknown sidecar version: 9\"\n  }\n]\n"
+  },
+  "quiet": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "SKILL.md: MALFORMED_SIDECAR\n  MALFORMED_SIDECAR: unknown sidecar version: 9\n1 file checked\n"
+  }
+ },
+ "verify-signer-mismatch": {
+  "json": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"IDENTITY_MISMATCH\",\n    \"exit_code\": 1,\n    \"signer\": \"https://github.com/test-org/repo\",\n    \"issuer\": null,\n    \"skill_id\": \"github.com/test-org/my-skill\",\n    \"skill_version\": \"1.0.0\",\n    \"error\": \"Signer mismatch: certificate has 'https://github.com/test-org/repo', expected 'https://github.com/test-org/repox'\"\n  }\n]\n"
+  },
+  "quiet": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "SKILL.md: IDENTITY_MISMATCH\n  Signer mismatch: certificate has 'https://github.com/test-org/repo', expected 'https://github.com/test-org/repox'\n1 file checked\n"
+  }
+ },
+ "verify-signer-twice": {
+  "json": {
+   "exit": 10,
+   "stderr": "Usage: skillsign verify [OPTIONS] FILES...\nTry 'skillsign verify --help' for help.\n\nError: Invalid value for '--signer': give it only once\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "stderr": "Usage: skillsign verify [OPTIONS] FILES...\nTry 'skillsign verify --help' for help.\n\nError: Invalid value for '--signer': give it only once\n",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "stderr": "Usage: skillsign verify [OPTIONS] FILES...\nTry 'skillsign verify --help' for help.\n\nError: Invalid value for '--signer': give it only once\n",
+   "stdout": ""
+  }
+ },
+ "verify-skill-file-gone": {
+  "json": {
+   "exit": 10,
+   "stderr": "Error: no files matched 'SKILL.md'\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "stderr": "Error: no files matched 'SKILL.md'\n",
+   "stdout": ""
+  }
+ },
+ "verify-skill-id-mismatch": {
+  "json": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"SKILL_ID_MISMATCH\",\n    \"exit_code\": 1,\n    \"signer\": \"https://github.com/test-org/repo\",\n    \"issuer\": \"https://github.com/login/oauth\",\n    \"skill_id\": \"github.com/someone-else/my-skill\",\n    \"skill_version\": \"1.0.0\",\n    \"error\": \"Owner mismatch: skill_id owner is github.com/someone-else, signer owner is github.com/test-org\"\n  }\n]\n"
+  },
+  "quiet": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "SKILL.md: SKILL_ID_MISMATCH\n  Owner mismatch: skill_id owner is github.com/someone-else, signer owner is github.com/test-org\n1 file checked\n"
+  }
+ },
+ "verify-too-large": {
+  "json": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"TAMPERED\",\n    \"exit_code\": 1,\n    \"signer\": \"https://github.com/test-org/repo\",\n    \"issuer\": null,\n    \"skill_id\": \"github.com/test-org/my-skill\",\n    \"skill_version\": \"1.0.0\",\n    \"error\": \"The skill is too large to verify: more than 1000 files\"\n  }\n]\n"
+  },
+  "quiet": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "SKILL.md: TAMPERED\n  The skill is too large to verify: more than 1000 files\n1 file checked\n"
+  }
+ },
+ "verify-too-many-links": {
+  "json": {
+   "exit": 10,
+   "stderr": "Error: cannot search 'l0/**/SKILL.md': too many links lead to the same directories\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "stderr": "Error: cannot search 'l0/**/SKILL.md': too many links lead to the same directories\n",
+   "stdout": ""
+  }
+ },
+ "verify-trust-unavailable": {
+  "json": {
+   "exit": 1,
+   "stderr": "Sigstore TUF unavailable: TUF repository unreachable\n",
+   "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"INVALID_CERT\",\n    \"exit_code\": 1,\n    \"signer\": \"https://github.com/test-org/repo\",\n    \"issuer\": null,\n    \"skill_id\": \"github.com/test-org/my-skill\",\n    \"skill_version\": \"1.0.0\",\n    \"error\": \"Cannot verify: Sigstore trust root unavailable\"\n  }\n]\n"
+  },
+  "quiet": {
+   "exit": 1,
+   "stderr": "Sigstore TUF unavailable: TUF repository unreachable\n",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 1,
+   "stderr": "Sigstore TUF unavailable: TUF repository unreachable\n",
+   "stdout": "SKILL.md: INVALID_CERT\n  Cannot verify: Sigstore trust root unavailable\n1 file checked\n"
+  }
+ },
+ "verify-two-files": {
+  "json": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"VERIFIED\",\n    \"exit_code\": 0,\n    \"signer\": \"https://github.com/test-org/repo\",\n    \"issuer\": \"https://github.com/login/oauth\",\n    \"skill_id\": \"github.com/test-org/my-skill\",\n    \"skill_version\": \"1.0.0\",\n    \"error\": null\n  }\n]\n"
+  },
+  "quiet": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "SKILL.md: VERIFIED\n  Signer: https://github.com/test-org/repo\n  Issuer: https://github.com/login/oauth\n  Skill:  github.com/test-org/my-skill v1.0.0\n1 file checked\n"
+  }
+ },
+ "verify-two-readings": {
+  "json": {
+   "exit": 10,
+   "stderr": "Error: cannot tell what '[a].md' means: there is a path of that name, and as a pattern it also matches 'a.md'. Write [[] for a literal [, [*] for * and [?] for ?\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "stderr": "Error: cannot tell what '[a].md' means: there is a path of that name, and as a pattern it also matches 'a.md'. Write [[] for a literal [, [*] for * and [?] for ?\n",
+   "stdout": ""
+  }
+ },
+ "verify-uninspectable-path": {
+  "json": {
+   "exit": 10,
+   "stderr": "Error: cannot search d/e: Permission denied\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "stderr": "Error: cannot search d/e: Permission denied\n",
+   "stdout": ""
+  }
+ },
+ "verify-unlistable-directory": {
+  "json": {
+   "exit": 10,
+   "stderr": "SKILL.md: ERROR \u2014 cannot read .: Permission denied\n",
+   "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"ERROR\",\n    \"exit_code\": 10,\n    \"signer\": null,\n    \"issuer\": null,\n    \"skill_id\": null,\n    \"skill_version\": null,\n    \"error\": \"cannot read .: Permission denied\"\n  }\n]\n"
+  },
+  "quiet": {
+   "exit": 10,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "stderr": "SKILL.md: ERROR \u2014 cannot read .: Permission denied\n",
+   "stdout": "0 files checked\n"
+  }
+ },
+ "verify-unlistable-pattern-parent": {
+  "json": {
+   "exit": 10,
+   "stderr": "Error: cannot search d: Permission denied\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "stderr": "Error: cannot search d: Permission denied\n",
+   "stdout": ""
+  }
+ },
+ "verify-unparsable-chain": {
+  "json": {
+   "exit": 0,
+   "stderr": "Cannot parse certificate_chain from sidecar: [('asn1 encoding routines', '', 'mstring wrong tag'), ('asn1 encoding routines', '', 'nested asn1 error'), ('asn1 encoding routines', '', 'nested asn1 error'), ('asn1 encoding routines', '', 'nested asn1 error'), ('asn1 encoding routines', '', 'nested asn1 error'), ('asn1 encoding routines', '', 'nested asn1 error')]\n",
+   "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"VERIFIED\",\n    \"exit_code\": 0,\n    \"signer\": \"https://github.com/test-org/repo\",\n    \"issuer\": \"https://github.com/login/oauth\",\n    \"skill_id\": \"github.com/test-org/my-skill\",\n    \"skill_version\": \"1.0.0\",\n    \"error\": null\n  }\n]\n"
+  },
+  "quiet": {
+   "exit": 0,
+   "stderr": "Cannot parse certificate_chain from sidecar: [('asn1 encoding routines', '', 'mstring wrong tag'), ('asn1 encoding routines', '', 'nested asn1 error'), ('asn1 encoding routines', '', 'nested asn1 error'), ('asn1 encoding routines', '', 'nested asn1 error'), ('asn1 encoding routines', '', 'nested asn1 error'), ('asn1 encoding routines', '', 'nested asn1 error')]\n",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 0,
+   "stderr": "Cannot parse certificate_chain from sidecar: [('asn1 encoding routines', '', 'mstring wrong tag'), ('asn1 encoding routines', '', 'nested asn1 error'), ('asn1 encoding routines', '', 'nested asn1 error'), ('asn1 encoding routines', '', 'nested asn1 error'), ('asn1 encoding routines', '', 'nested asn1 error'), ('asn1 encoding routines', '', 'nested asn1 error')]\n",
+   "stdout": "SKILL.md: VERIFIED\n  Signer: https://github.com/test-org/repo\n  Issuer: https://github.com/login/oauth\n  Skill:  github.com/test-org/my-skill v1.0.0\n1 file checked\n"
+  }
+ },
+ "verify-unreadable-link": {
+  "json": {
+   "exit": 10,
+   "stderr": "Error: cannot search s/link: Permission denied\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "stderr": "Error: cannot search s/link: Permission denied\n",
+   "stdout": ""
+  }
+ },
+ "verify-unsearchable": {
+  "json": {
+   "exit": 10,
+   "stderr": "Error: cannot search d/e: Permission denied\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "stderr": "Error: cannot search d/e: Permission denied\n",
+   "stdout": ""
+  }
+ },
+ "verify-unsigned": {
+  "json": {
+   "exit": 2,
+   "stderr": "",
+   "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"UNSIGNED\",\n    \"exit_code\": 2,\n    \"signer\": null,\n    \"issuer\": null,\n    \"skill_id\": null,\n    \"skill_version\": null,\n    \"error\": null\n  }\n]\n"
+  },
+  "quiet": {
+   "exit": 2,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 2,
+   "stderr": "",
+   "stdout": "SKILL.md: UNSIGNED (no sidecar found)\n1 file checked\n"
+  }
+ },
+ "verify-unsupported-platform": {
+  "json": {
+   "exit": 10,
+   "stderr": "Error: skillsign verify does not run on this platform. Windows is not supported: it cannot open a file without following a link\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "stderr": "Error: skillsign verify does not run on this platform. Windows is not supported: it cannot open a file without following a link\n",
+   "stdout": ""
+  }
+ },
+ "verify-wrong-ca": {
+  "json": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"INVALID_CERT\",\n    \"exit_code\": 1,\n    \"signer\": \"https://github.com/test-org/repo\",\n    \"issuer\": null,\n    \"skill_id\": \"github.com/test-org/my-skill\",\n    \"skill_version\": \"1.0.0\",\n    \"error\": \"Certificate chain validation failed against Sigstore Fulcio root: unable to get local issuer certificate\"\n  }\n]\n"
+  },
+  "quiet": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "SKILL.md: INVALID_CERT\n  Certificate chain validation failed against Sigstore Fulcio root: unable to get local issuer certificate\n1 file checked\n"
+  }
+ },
+ "verify-wrong-eku": {
+  "json": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"INVALID_CERT\",\n    \"exit_code\": 1,\n    \"signer\": \"https://github.com/test-org/repo\",\n    \"issuer\": null,\n    \"skill_id\": \"github.com/test-org/my-skill\",\n    \"skill_version\": \"1.0.0\",\n    \"error\": \"Certificate EKU does not include id-kp-codeSigning (OID 1.3.6.1.5.5.7.3.3)\"\n  }\n]\n"
+  },
+  "quiet": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 1,
+   "stderr": "",
+   "stdout": "SKILL.md: INVALID_CERT\n  Certificate EKU does not include id-kp-codeSigning (OID 1.3.6.1.5.5.7.3.3)\n1 file checked\n"
+  }
+ },
+ "version": {
+  "json": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "skillsign, version 0.2.1\n"
+  },
+  "quiet": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "skillsign, version 0.2.1\n"
+  },
+  "text": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "skillsign, version 0.2.1\n"
+  }
+ }
+}
