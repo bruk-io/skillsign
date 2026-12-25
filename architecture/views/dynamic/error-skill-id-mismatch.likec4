@@ -6,7 +6,7 @@ views {
     variant sequence
 
     skillConsumer -> skillsign.cli.verificationEngine {
-      title 'Runs: skillsign verify ./SKILL.md — all crypto checks pass'
+      title 'Runs: skillsign verify --signer you@example.com --signer-issuer https://github.com/login/oauth ./SKILL.md'
       navigateTo verificationFlow
       notes '''
         Sidecar parsing, canonical form, digest comparison, ECDSA signature,

@@ -1,31 +1,42 @@
 # SkillSign
 
-> **Early development.** Do not yet rely on `skillsign verify` succeeding as a reason to trust a skill.
-
 Cryptographic signing and verification for Claude Code SKILL.md files using [Sigstore](https://sigstore.dev) keyless signing.
 
-Sign skills with your GitHub identity — no long-lived keys. Verify authorship and integrity before execution. Every signature is recorded in a public transparency log.
+Sign skills with your GitHub or email sign-in, or a GitHub Actions workflow, with no long-lived keys. Verify who signed a skill and that it is unchanged before you use it. Every signature is recorded in a public transparency log.
+
+## What VERIFIED does not tell you
+
+- **That the signature still stands.** A signature cannot be withdrawn. Revocation is not built.
+- **That it is the release you meant.** An older genuine release of a skill still verifies, and so does another skill from the same signer put at its path. If that matters, compare `skill_id` and `skill_version` from the JSON output (`skillsign --format json verify ...`) with the ones you expect.
+- **Who called a reusable workflow.** Its signature is credited to the owner of the workflow, not to the repository that called it. A policy rule with `signer_repo` limits the caller.
+- **That anything checks before loading.** Nothing makes a tool verify a skill before it loads it. The [Claude Code hook](#claude-code-hook) is best effort unless it is in managed settings.
 
 ## Quick Start
 
+You need Python 3.15+, [uv](https://docs.astral.sh/uv/) and git, on macOS or Linux. Installing from the clone is the only way today: a PyPI package (and with it `uvx`) and a Homebrew tap are planned.
+
 ```bash
-# Requires Python 3.15+ and uv
 git clone https://github.com/bruk-io/skillsign.git
 cd skillsign
 uv sync
+uv run skillsign --version
 
-# Authenticate with GitHub
-uv run skillsign auth login
+# A skill to try: a directory with a SKILL.md and a skillsign.yaml
+mkdir ../my-skill
+printf '# My skill\n' > ../my-skill/SKILL.md
+printf 'skill_id: github.com/your-name/my-skill\nskill_version: 1.0.0\n' > ../my-skill/skillsign.yaml
 
-# Sign a skill file (opens browser for GitHub OIDC)
-uv run skillsign sign ./SKILL.md
+# Sign it (opens a browser to sign in)
+uv run skillsign sign ../my-skill/SKILL.md
 
 # Verify it, stating who you expect to have signed it
 uv run skillsign verify \
   --signer you@example.com \
   --signer-issuer https://github.com/login/oauth \
-  ./SKILL.md
+  ../my-skill/SKILL.md
 ```
+
+Replace `you@example.com` with the address of your sign-in, and the issuer with that of your provider. `uv run skillsign auth login` shows both. It keeps no session: `sign` opens its own sign-in.
 
 When the file names come from a wildcard or a list, put `--` before them so none is read as an option.
 
@@ -35,13 +46,14 @@ Instead of one signer, you can trust the GitHub Actions workflows of an organisa
 
 ```bash
 # Any workflow in any repository of the organisation
-uv run skillsign verify --signer-org my-company ./SKILL.md
+uv run skillsign verify --signer-org my-company ../my-skill/SKILL.md
 
 # A policy file, pinned by its digest if you like (--policy-digest sha256:<hex>)
-uv run skillsign verify --policy .skillsign-policy.yaml ./SKILL.md
+uv run skillsign verify --policy .skillsign-policy.yaml ../my-skill/SKILL.md
 
+# --signer-org passes only a signature made by a workflow of that organisation.
 # No network request: the local Sigstore cache is trusted without being checked
-uv run skillsign verify --offline --signer-org my-company ./SKILL.md
+uv run skillsign verify --offline --signer-org my-company ../my-skill/SKILL.md
 ```
 
 ```yaml
@@ -192,11 +204,13 @@ rules:
 
 The whole directory of a `SKILL.md` is signed, not only that file.
 
-- **`sign`** — Authenticates via GitHub OIDC, gets a short-lived Fulcio certificate, signs the whole directory of your SKILL.md, records the signature in Rekor, and writes a detached `.skillsign` sidecar
-- **`verify`** — Recomputes the digest of every file in the skill, names the ones that differ, checks the signature, checks Rekor's signed timestamp, validates the certificate chain, and confirms the signer and issuer you expect, or applies your trust policy
-- **`auth login`** — Interactive GitHub authentication via Sigstore's OIDC flow
-- **`auth status`** — Shows current authentication state
-- **`hook claude-code`** — Blocks Claude Code from loading a skill that does not verify (see above)
+- **`sign`**: signs in, gets a short-lived Fulcio certificate, signs the whole directory of your SKILL.md, records the signature in Rekor and writes a detached `.skillsign` sidecar
+- **`verify`**: recomputes the digest of every file in the skill, names the ones that differ, checks the signature, Rekor's signed timestamp and the certificate chain, and confirms the signer and issuer you expect, or applies your trust policy
+- **`inspect`**: shows what a sidecar says without verifying it
+- **`unsign`**: deletes a sidecar
+- **`auth login`**: signs in through Sigstore and shows the identity and issuer. No session is kept
+- **`auth status`**: shows the credential of a CI job, if there is one. It does not remember an `auth login`, so on your own machine it says `Not authenticated.`
+- **`hook claude-code`**: blocks Claude Code from loading a skill that does not verify (see above)
 
 ## Exit Codes
 
@@ -210,11 +224,9 @@ The whole directory of a `SKILL.md` is signed, not only that file.
 
 Treat every code but 0 as failure. Deleting a sidecar turns a changed skill from 1 (TAMPERED) into 2 (UNSIGNED).
 
-Exit 0 does not say **which** skill or release was verified. Replace a whole skill directory, sidecar included, with another skill or an older release from the same signer, and `verify` still exits 0. If that matters, compare `skill_id` and `skill_version` from the JSON output (`skillsign --format json verify ...`) with the ones you expect.
-
 ## Signing Modes
 
-SkillSign supports two signing paths, each with different identity and trust properties:
+SkillSign has two signing paths, each with different identity and trust properties:
 
 ### CI Signing (GitHub Actions)
 
@@ -238,84 +250,66 @@ This ties the signature to an individual. Only someone who can authenticate as t
 
 CI signatures prove "this repo produced this artifact" — but repos change hands, maintainers rotate, and workflow files can be modified by anyone with push access. A compromised repo produces legitimate-looking CI signatures.
 
-Developer signatures prove "this person endorsed this artifact." Combined with a future registry that maps `skill_id` to authorized signers, this enables a stronger trust model:
+Developer signatures prove "this person endorsed this artifact." Combined with a planned registry ([drafted](https://github.com/bruk-io/skillsign/blob/main/docs/registry-spec.md), not built) that maps `skill_id` to authorized signers, this enables a stronger trust model:
 
-1. A registry entry says "skill `github.com/acme/deploy` may only be signed by `alice@example.com`"
-2. Even if the repo is compromised, an attacker can't produce a signature that matches the registry's authorized signer
-3. Consumers verify both the signature *and* the signer-to-skill binding from the registry
+1. A registry entry would say "skill `github.com/acme/deploy` may only be signed by `alice@example.com`"
+2. Even if the repo is compromised, an attacker couldn't produce a signature that matches the registry's authorized signer
+3. Consumers would verify both the signature *and* the signer-to-skill binding from the registry
 
-CI signing is convenient for automation. Developer signing is stronger for trust — especially once a registry exists to enforce who is allowed to sign what.
+CI signing is convenient for automation. Developer signing is stronger for trust — especially once the planned registry can enforce who is allowed to sign what.
 
 ## What SkillSign Protects Against
 
 - **Tampered skills** — The whole skill directory is signed: every file beside `SKILL.md` and below it, hidden ones included. Changing, adding or removing any of them, or changing whether one is executable, fails verification. Files are compared byte for byte
-- **Impersonation** — Signer identity is bound to a Fulcio certificate via GitHub OIDC; forgery fails verification
+- **Impersonation** — The signer's identity is in a Fulcio certificate issued after an OIDC sign-in, and `verify` passes only for the signer and issuer you name, or a policy does
 - **Supply chain risk** — Scripts and reference files are covered with the skill. Skills it loads from elsewhere are not: verify those too
 
 Keep a skill in a subdirectory of its repository, since `.git` is covered too, and set `* -text` in `.gitattributes` so line endings are not converted. The sidecar lists every file name and hash, so check the list `sign` shows before you publish it.
 
-To verify every skill in a tree, match the `SKILL.md` files:
+To verify every skill in a tree, here a directory `my-skills` beside the clone, match the `SKILL.md` files:
 
 ```bash
 uv run skillsign verify \
   --signer you@example.com \
   --signer-issuer https://github.com/login/oauth \
-  'skills/**/SKILL.md'
+  '../my-skills/**/SKILL.md'
 ```
 
 ## Roadmap
 
-| Phase | Milestone | Status | Summary |
-|-------|-----------|--------|---------|
-| **1. MVP** | `v0.1-mvp` | **15/15 done** | End-to-end sign and verify through real Sigstore. Canonical form, digest, OIDC auth, signing engine, sidecar read/write, verification engine, TUF client, CLI commands, exit codes, test suite. |
-| **2. Hardening** | `v0.1-hardening` | Not started | `--strict` mode, `--offline` mode, `inspect`/`unsign` commands, `--format json`, all error flows with correct exit codes. |
-| **3. Adoption** | `v0.1-adoption` | Not started | Policy engine, `signer_org` matching, `max_age_days`, GitHub Actions example workflow, PyPI + Homebrew distribution. |
-| **4. Ecosystem** | `v0.2-planning` | Done | `signer_repo` and `signer_ref` policy fields, Claude Code hooks, a draft registry specification (nothing in it is implemented). |
-
-Open work items: [#16](https://github.com/bruk-io/skillsign/issues/16) (QA e2e), [#18](https://github.com/bruk-io/skillsign/issues/18) (SET strict mode), [#20](https://github.com/bruk-io/skillsign/issues/20) (worktree cleanup).
-
-See [`docs/roadmap.md`](https://github.com/bruk-io/skillsign/blob/main/docs/roadmap.md) for the full breakdown.
+Signing, verification, trust policies and the Claude Code hook are built. A PyPI package, a Homebrew tap, `--emit-canonical` and a registry are planned. The [roadmap](https://github.com/bruk-io/skillsign/blob/main/docs/roadmap.md) has each deliverable, open work is in the [issue tracker](https://github.com/bruk-io/skillsign/issues), and versions are on the [releases page](https://github.com/bruk-io/skillsign/releases).
 
 ## Requirements
 
 - Python 3.15+
 - macOS or Linux. Windows is not supported: `sign`, `verify`, `inspect` and `unsign` exit 10 there
 - [uv](https://docs.astral.sh/uv/) for package management
-- Internet access (Sigstore infrastructure: Fulcio CA, Rekor transparency log, TUF root)
-
-## Known Limitations
-
-- `inspect` and `unsign` commands are not yet implemented
-- No pip install yet — clone + `uv sync` is the current install path
-- Signing requires interactive browser-based GitHub authentication (or ambient CI credentials in GitHub Actions)
+- Internet access for signing and verification (Fulcio, Rekor, the TUF repository), unless you verify with `--offline`
 
 ## Project Structure
 
 ```
 skillsign/
-├── src/skillsign/      # Python package
-│   ├── cli.py          # Click CLI entry point
-│   ├── skill_tree.py   # Walks a skill directory
-│   ├── digest.py       # SHA-256 digest computation
-│   ├── signing.py      # Sigstore signing engine
-│   ├── verify.py       # Verification engine
-│   ├── sidecar.py      # Sidecar read/write
-│   ├── auth.py         # OIDC authentication
-│   ├── policy.py       # Trust policy engine
-│   └── errors.py       # Error types and exit codes
-├── tests/              # Unit, integration, and e2e tests
-├── architecture/       # C4 model (LikeC4 DSL)
-├── site/               # Product website (HTML + bh-01)
-├── docs/               # Developer docs (MkDocs)
+├── src/skillsign/        # Python package
+│   ├── app.py            # Entry point, wires the parts together
+│   ├── domain/           # Decisions, with no I/O: digest, sidecar, verify, policy
+│   ├── infra/            # Files, clock, sign-in, Sigstore, Rekor
+│   └── presentation/     # CLI, hook and the order of the calls
+├── tests/                # Unit, integration and e2e tests
+├── example/              # A sample skill and the CI example
+├── architecture/         # C4 model (LikeC4 DSL)
+├── site/                 # Product website (HTML + bh-01)
+├── docs/                 # Developer docs (MkDocs)
 └── pyproject.toml
 ```
 
 ## Documentation
 
 - [Specification](https://github.com/bruk-io/skillsign/blob/main/docs/spec.md) — v0.2 draft, the source of truth for all behavior
-- [Product site](https://bruk-io.github.io/skillsign/main/) — Overview, how it works, getting started
-- [Dev docs](https://bruk-io.github.io/skillsign/main/docs/) — API reference and developer guides
-- [Architecture](https://bruk-io.github.io/skillsign/main/architecture/) — Interactive C4 diagrams (LikeC4)
+- [Product site](https://skillsign.ai/latest/) — Overview, how it works, getting started
+- [Dev docs](https://skillsign.ai/latest/docs/) — Specification, roadmap and architecture
+- [Architecture](https://skillsign.ai/latest/architecture/) — Interactive C4 diagrams (LikeC4)
+- [Releases](https://github.com/bruk-io/skillsign/releases)
 
 ## License
 

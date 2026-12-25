@@ -1,0 +1,319 @@
+"""Check the published pages against the command line they describe.
+
+Nothing here signs or reaches the network: each command is only parsed, and the
+sample output is compared with what the command prints for the test trust root.
+"""
+
+import html
+import json
+import re
+import shlex
+import tomllib
+from collections.abc import Iterator
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import click
+import pytest
+from click.testing import CliRunner
+
+from skillsign.app import cli
+from tests.integration.conftest import setup_files
+from tests.integration.fake_edges import SIGNER_URL, fake_edges
+
+pytestmark = pytest.mark.integration
+
+ROOT = Path(__file__).resolve().parents[2]
+# docs/cycles/ holds dated records, which keep the commands of their time
+PAGES = [
+    ROOT / "README.md",
+    *sorted((ROOT / "site").glob("*.html")),
+    *sorted((ROOT / "docs").glob("*.md")),
+]
+MODELS = sorted((ROOT / "architecture").rglob("*.likec4"))
+PROJECT: dict[str, Any] = tomllib.loads((ROOT / "pyproject.toml").read_text())[
+    "project"
+]
+VERSION: str = PROJECT["version"]
+PYTHON = PROJECT["requires-python"].removeprefix(">=")
+
+_FENCE = re.compile(r"^([ \t]*)```[^\n]*\n(.*?)^\1```", re.MULTILINE | re.DOTALL)
+_HTML_BLOCK = re.compile(r"<(bh-code-block|pre)\b[^>]*>(.*?)</\1>", re.DOTALL)
+_TAG = re.compile(r"</?[a-z][a-z0-9-]*(?:\s[^<>]*)?/?>")
+_COMMAND = re.compile(r"(?:uv run )?(?:\S*/)?skillsign(?:\s|$)")
+# A hook registration, with "skillsign" as its command or as the script it runs
+_HOOK_ARGS = re.compile(r'"args":\s*(\[[^\]]*"hook"[^\]]*\])')
+_RUNS = re.compile(r"Runs:\s*(skillsign [^'\n]*)")
+# What --version prints, at the start of a line of a sample
+_SHOWN_VERSION = re.compile(r"^skillsign(?:, version)? (\d+\.\d+\.\d+)", re.MULTILINE)
+
+
+def code_blocks(page: Path) -> list[str]:
+    """Return the text of each code block of a Markdown or HTML page."""
+    text = page.read_text()
+    if page.suffix == ".md":
+        return [match[2] for match in _FENCE.finditer(text)]
+    return [
+        html.unescape(_TAG.sub("", match[2])) for match in _HTML_BLOCK.finditer(text)
+    ]
+
+
+def commands_in(block: str) -> Iterator[list[str]]:
+    """Yield the arguments of each skillsign command not marked as planned."""
+    comment = ""
+    for line in block.replace("\\\n", " ").splitlines():
+        line = line.strip().removeprefix("$ ")
+        if line.startswith("#"):
+            comment = line
+            continue
+        planned = "planned" in f"{comment} {line}".lower()
+        comment = ""
+        if planned:
+            continue
+        for part in line.split(" && "):
+            # "skillsign, version 1.2.3" is what --version prints, not a command
+            if not _COMMAND.match(part):
+                continue
+            words = shlex.split(part, comments=True)
+            start = 3 if words[:2] == ["uv", "run"] else 1
+            args = words[start:]
+            yield args
+
+
+def hook_commands_in(block: str) -> Iterator[list[str]]:
+    """Yield the arguments of each hook registration in a block of settings."""
+    for match in _HOOK_ARGS.finditer(block):
+        args = json.loads(match[1])
+        yield args[args.index("hook") :]
+
+
+def published_commands() -> list[tuple[str, list[str]]]:
+    """Return every command of the pages and diagrams, each with where it is."""
+    found = [
+        (str(page.relative_to(ROOT)), args)
+        for page in PAGES
+        for block in code_blocks(page)
+        for args in [*commands_in(block), *hook_commands_in(block)]
+    ]
+    found += [
+        (str(model.relative_to(ROOT)), shlex.split(match[1])[1:])
+        for model in MODELS
+        for match in _RUNS.finditer(model.read_text())
+    ]
+    return found
+
+
+def parse(args: list[str]) -> tuple[click.Context, str]:
+    """Parse a command line without running it.
+
+    Returns the context of the command reached and its name, such as "verify" or
+    "hook claude-code". Raises what Click raises for a line it refuses.
+    """
+    ctx = cli.make_context("skillsign", list(args))
+    command: click.Command = cli
+    names: list[str] = []
+    while isinstance(command, click.Group):
+        rest = [*ctx._protected_args, *ctx.args]  # noqa: SLF001
+        name, found, rest = command.resolve_command(ctx, rest)
+        assert name is not None and found is not None
+        names.append(name)
+        command = found
+        ctx = command.make_context(name, rest, parent=ctx)
+    return ctx, " ".join(names)
+
+
+def check_command(args: list[str]) -> None:
+    """Fail unless Click accepts the line and a verification names its trust."""
+    try:
+        ctx, name = parse(args)
+    except click.exceptions.Exit as done:
+        assert done.exit_code == 0
+        return
+    if name in ("verify", "hook claude-code"):
+        given = {key for key, value in ctx.params.items() if value}
+        assert (
+            "policy_file" in given
+            or "signer_org" in given
+            or {"signer", "signer_issuer"} <= given
+        ), f"no trusted signer is named: {shlex.join(args)}"
+
+
+def make_files(args: list[str]) -> None:
+    """Create the files that a command line names, so that Click finds them."""
+    for arg in args:
+        if arg.endswith("SKILL.md") and not any(c in arg for c in "*?["):
+            path = Path(arg)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+
+
+@pytest.fixture
+def workdir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Work in a directory with room beside it, as a clone has."""
+    path = tmp_path / "skillsign"
+    path.mkdir()
+    monkeypatch.chdir(path)
+    return path
+
+
+def test_commands_are_found_in_every_kind_of_page() -> None:
+    sources = {source for source, _ in published_commands()}
+
+    assert {
+        "README.md",
+        "site/getting-started.html",
+        "docs/index.md",
+        "docs/spec.md",
+    } <= sources
+    assert any(source.startswith("architecture/") for source in sources)
+
+
+@pytest.mark.parametrize(
+    ("source", "args"),
+    published_commands(),
+    ids=[f"{source}: {shlex.join(args)}" for source, args in published_commands()],
+)
+def test_published_command_parses(source: str, args: list[str], workdir: Path) -> None:
+    make_files(args)
+
+    check_command(args)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "verify ./SKILL.md",
+        "verify --signer you@example.com ./SKILL.md",
+        "verify --signer-issuer https://github.com/login/oauth ./SKILL.md",
+        "hook claude-code",
+    ],
+)
+def test_a_command_that_names_no_trust_fails(line: str, workdir: Path) -> None:
+    args = shlex.split(line)
+    make_files(args)
+
+    with pytest.raises(AssertionError, match="no trusted signer"):
+        check_command(args)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "verify --no-such-option --signer-org my-org ./SKILL.md",
+        "verify --signer-org my-org --quiet ./SKILL.md",
+        "frobnicate",
+    ],
+)
+def test_a_command_that_click_refuses_fails(line: str, workdir: Path) -> None:
+    args = shlex.split(line)
+    make_files(args)
+
+    with pytest.raises(click.UsageError):
+        check_command(args)
+
+
+def test_a_command_marked_planned_is_skipped() -> None:
+    block = "# Planned\nskillsign verify --emit-canonical x\n$ skillsign auth status\n"
+
+    assert list(commands_in(block)) == [["auth", "status"]]
+
+
+@pytest.mark.parametrize("page", PAGES, ids=lambda page: str(page.relative_to(ROOT)))
+def test_no_page_states_another_python_version(page: Path) -> None:
+    stated = re.findall(r"(?:Python|--python)\s+(\d+\.\d+)", page.read_text())
+
+    assert set(stated) <= {PYTHON}
+
+
+def test_every_version_shown_is_the_package_version() -> None:
+    samples = [
+        version
+        for page in PAGES
+        for block in code_blocks(page)
+        for version in _SHOWN_VERSION.findall(block)
+    ]
+    badges = [
+        version
+        for page in PAGES
+        for version in re.findall(r"<bh-badge[^>]*>v([\d.]+)", page.read_text())
+    ]
+
+    assert samples and badges
+    assert set(samples + badges) == {VERSION}
+
+
+def samples_of(command: str) -> list[tuple[list[str], str]]:
+    """Return each block that shows a command with its output.
+
+    Such a block starts with "$ " and the command, and what is not the command or
+    a continuation of it is what it prints.
+    """
+    found = []
+    for page in PAGES:
+        for block in code_blocks(page):
+            joined = block.strip().replace("\\\n", " ")
+            first, _, output = joined.partition("\n")
+            if not first.startswith(f"$ uv run skillsign {command}") or not output:
+                continue
+            found.append((shlex.split(first)[4:], output.strip()))
+    return found
+
+
+def run(args: list[str], **edges: Any) -> str:
+    """Return what a command prints, with edges that reach nothing."""
+    result = CliRunner().invoke(cli, args, obj={"edges": fake_edges(**edges)})
+    assert result.exit_code == 0, result.output
+    return result.output.strip()
+
+
+def test_the_version_samples_are_what_the_command_prints() -> None:
+    samples = samples_of("--version")
+
+    assert samples
+    for args, output in samples:
+        assert run(args) == output
+
+
+def test_the_verify_samples_are_what_the_command_prints(workdir: Path) -> None:
+    samples = [s for s in samples_of("verify") if ": VERIFIED" in s[1]]
+    skill = workdir.parent / "my-skill"
+    skill.mkdir()
+    setup_files(
+        skill,
+        signer="you@example.com",
+        issuer="https://github.com/login/oauth",
+        skill_id="github.com/your-name/my-skill",
+        skill_version="1.0.0",
+    )
+
+    assert samples
+    for args, output in samples:
+        assert run(args) == output
+
+
+def test_the_sign_samples_are_what_the_command_prints(workdir: Path) -> None:
+    samples = samples_of("sign")
+    skill = workdir.parent / "my-skill"
+    skill.mkdir()
+    (skill / "SKILL.md").write_text("# My skill\n")
+    (skill / "skillsign.yaml").write_text(
+        "skill_id: github.com/your-name/my-skill\nskill_version: 1.0.0\n"
+    )
+
+    assert samples
+    for args, output in samples:
+        # The test signer is a workflow, where the page shows a person
+        assert run(args) == output.replace("you@example.com", SIGNER_URL)
+
+
+def test_the_auth_login_samples_are_what_the_command_prints() -> None:
+    samples = samples_of("auth login")
+    token = SimpleNamespace(
+        identity="you@example.com",
+        federated_issuer="https://github.com/login/oauth",
+    )
+
+    assert samples
+    for args, output in samples:
+        assert run(args, identity_token=lambda: token) == output
