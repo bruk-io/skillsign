@@ -1,9 +1,18 @@
 """Unit tests for signed input digest (Section 5.2)."""
 
+import hashlib
+
 import pytest
 
 from skillsign.digest import (
+    EntryDifferences,
+    FileEntry,
+    compare_entries,
     compute_digest,
+    compute_skill_digest,
+    escape_path,
+    is_valid_path,
+    manifest_bytes,
     validate_skill_id,
     validate_skill_version,
 )
@@ -238,3 +247,132 @@ def test_skill_version_whitespace_trimmed() -> None:
     d1 = compute_digest(b"c\n", "github.com/org/skill", "1.0.0")
     d2 = compute_digest(b"c\n", "github.com/org/skill", "  1.0.0  ")
     assert d1 == d2
+
+
+# --- version 2: the file list and its digest ---
+
+_SKILL = FileEntry("SKILL.md", "a" * 64, executable=False)
+_SCRIPT = FileEntry("scripts/run.sh", "b" * 64, executable=True)
+
+# The exact signed bytes for _SKILL and _SCRIPT, written out
+_SIGNED_BYTES = (
+    b"skillsign:v2\x00"
+    b'[{"executable":false,"path":"SKILL.md","sha256":"'
+    + b"a" * 64
+    + b'"},{"executable":true,"path":"scripts/run.sh","sha256":"'
+    + b"b" * 64
+    + b'"}]'
+    + b"\x00github.com/org/skill\x001.0.0"
+)
+
+
+def test_skill_digest_is_over_these_exact_bytes() -> None:
+    digest = compute_skill_digest([_SKILL, _SCRIPT], "github.com/org/skill", "1.0.0")
+    assert digest == hashlib.sha256(_SIGNED_BYTES).digest()
+    assert digest.hex() == (
+        "2523558e2aee4a5c780f2767b5c80c332bbca59d390f8ced8d7768120a747832"
+    )
+    assert manifest_bytes([_SKILL, _SCRIPT]) == _SIGNED_BYTES.split(b"\x00")[1]
+
+
+def test_manifest_is_sorted_by_code_point() -> None:
+    paths = ["a", "B", "\uffff", "\U0001f600", "a/b", "a-b"]
+    entries = [FileEntry(path, "0" * 64, executable=False) for path in paths]
+    manifest = manifest_bytes(entries).decode()
+    positions = {path: manifest.index(f'"path":"{path}"') for path in paths}
+    assert sorted(paths, key=positions.__getitem__) == sorted(paths)
+    assert manifest_bytes(reversed(entries)) == manifest_bytes(entries)
+
+
+def test_skill_digest_trims_id_and_version() -> None:
+    trimmed = compute_skill_digest([_SKILL], "github.com/org/skill", "1.0.0")
+    padded = compute_skill_digest([_SKILL], " github.com/org/skill\t", " 1.0.0 ")
+    assert padded == trimmed
+
+
+@pytest.mark.parametrize(
+    ("skill_id", "version"), [("no-slashes", "1"), ("github.com/org/skill", "")]
+)
+def test_skill_digest_rejects_bad_id_or_version(skill_id: str, version: str) -> None:
+    with pytest.raises(SkillSignError) as exc_info:
+        compute_skill_digest([_SKILL], skill_id, version)
+    assert exc_info.value.exit_code == 10
+
+
+def test_compare_entries_with_the_same_files_has_no_differences() -> None:
+    assert compare_entries([_SKILL, _SCRIPT], [_SCRIPT, _SKILL]) == EntryDifferences()
+
+
+@pytest.mark.parametrize(
+    "found",
+    [
+        FileEntry("SKILL.md", "c" * 64, executable=False),
+        FileEntry("SKILL.md", "a" * 64, executable=True),
+    ],
+    ids=["hash", "executable-bit"],
+)
+def test_compare_entries_reports_a_changed_file(found: FileEntry) -> None:
+    assert compare_entries([_SKILL], [found]) == EntryDifferences(changed=("SKILL.md",))
+
+
+def test_compare_entries_reports_added_and_removed() -> None:
+    assert compare_entries([_SKILL], [_SCRIPT]) == EntryDifferences(
+        added=("scripts/run.sh",), removed=("SKILL.md",)
+    )
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "SKILL.md",
+        ".git/config",
+        "a b/c.md",
+        "\U0001f468\u200d\U0001f4bb.md",
+        "a\u2028b",
+    ],
+)
+def test_valid_paths(path: str) -> None:
+    assert is_valid_path(path)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "",
+        "/a",
+        "a/",
+        "a//b",
+        ".",
+        "..",
+        "a/./b",
+        "a/../b",
+        "a\nb",
+        "a\x00",
+        "a\x7f",
+        "a\x85",
+        "a\udcff",
+    ],
+)
+def test_invalid_paths(path: str) -> None:
+    assert not is_valid_path(path)
+
+
+@pytest.mark.parametrize(
+    ("text", "escaped"),
+    [
+        ("a\nb", "a\\nb"),
+        ("a\x1bb", "a\\x1bb"),
+        ("a\u202eb", "a\\u202eb"),
+        ("a\u2028b", "a\\u2028b"),
+        ("a\u2029b", "a\\u2029b"),
+        ("a\udcffb", "a\\udcffb"),
+        ("\U000e0001", "\\U000e0001"),
+    ],
+)
+def test_escape_path_escapes_what_disguises_output(text: str, escaped: str) -> None:
+    assert escape_path(text) == escaped
+
+
+def test_escape_path_keeps_ordinary_text() -> None:
+    text = "dir/caf\u00e9 \\ \u00a0 \U0001f600.md"
+    assert escape_path(text) == text
