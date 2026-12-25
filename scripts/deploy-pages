@@ -6,12 +6,36 @@ set -euo pipefail
 # Usage:
 #   ./scripts/deploy-pages main ./_build
 #   ./scripts/deploy-pages v0.1.0 ./_build
+#
+# The version is "main" or a release tag such as v0.1.0. The build directory
+# holds only plain files and directories, and no .git entry: the caller can
+# write to the repository, and both are checked before anything is written.
 
 VERSION="${1:?Usage: deploy-pages <version> <build-dir>}"
 BUILD_DIR="${2:?Usage: deploy-pages <version> <build-dir>}"
 
+if [[ "$VERSION" != "main" && ! "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    echo "ERROR: Version '$VERSION' is neither 'main' nor a release tag (vX.Y.Z)." >&2
+    exit 1
+fi
+
+# A trailing slash would make a symlink pass for the directory it points to.
+while [[ "$BUILD_DIR" == ?*/ ]]; do BUILD_DIR="${BUILD_DIR%/}"; done
+
+if [ -L "$BUILD_DIR" ]; then
+    echo "ERROR: Build directory '$BUILD_DIR' is a symlink." >&2
+    exit 1
+fi
+
 if [ ! -d "$BUILD_DIR" ]; then
     echo "ERROR: Build directory '$BUILD_DIR' does not exist. Run 'make build' first."
+    exit 1
+fi
+
+refused="$(find "$BUILD_DIR" \( \( ! -type f ! -type d \) -o -iname .git \) -print)"
+if [ -n "$refused" ]; then
+    echo "ERROR: Build directory holds entries that cannot be published:" >&2
+    printf '%s\n' "$refused" >&2
     exit 1
 fi
 
@@ -46,29 +70,31 @@ if [ "$VERSION" != "main" ]; then
 fi
 
 # Update versions.json
-python3 -c "
+python3 - "$WORK_DIR" "$VERSION" <<'PY'
 import json
+import sys
 from pathlib import Path
 
-versions_path = Path('$WORK_DIR/versions.json')
+work_dir, version = sys.argv[1], sys.argv[2]
+versions_path = Path(work_dir) / "versions.json"
 versions = json.loads(versions_path.read_text()) if versions_path.exists() else []
 
 # Remove existing entry for this version
-versions = [v for v in versions if v['version'] != '$VERSION']
+versions = [v for v in versions if v["version"] != version]
 
 # Add new entry
-entry = {'version': '$VERSION', 'title': '$VERSION'}
-if '$VERSION' == 'main':
-    entry['title'] = 'main (dev)'
+entry = {"version": version, "title": version}
+if version == "main":
+    entry["title"] = "main (dev)"
     # main goes at the end
     versions.append(entry)
 else:
-    entry['aliases'] = ['latest']
+    entry["aliases"] = ["latest"]
     # releases go at the front (newest first)
     versions.insert(0, entry)
 
-versions_path.write_text(json.dumps(versions, indent=2) + '\n')
-"
+versions_path.write_text(json.dumps(versions, indent=2) + "\n")
+PY
 
 # Create root index.html redirect
 cat > "$WORK_DIR/index.html" << 'REDIRECT'
