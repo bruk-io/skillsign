@@ -1,0 +1,1 @@
+import{V as e}from"./main-cF0hAEBh.js";var t={default:()=>e(()=>import(`./default-DWUhVbM9.js`),[],import.meta.url)},n=new Map;function r(e){if(n.has(e))return n.get(e);let r=t[e];if(!r){let n=Object.keys(t),r=`Unknown projectId: `+e+` (available: `+n.join(`, `)+`)`;return console.error(r),Promise.reject(Error(r))}let i=r();return n.set(e,i),i}export{r as loadDrawioSources};
