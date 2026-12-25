@@ -3,6 +3,7 @@
 import pytest
 
 from skillsign.domain.claude_code import (
+    FoundCommand,
     FoundSkill,
     FrontmatterName,
     HookDecision,
@@ -271,6 +272,12 @@ def _result(
     return SkillResult(skill, result)
 
 
+def _found_command(
+    relative: str, name: FrontmatterName | None = None, *, root: str = "/p"
+) -> FoundCommand:
+    return FoundCommand(f"{root}/.claude", relative, name or FrontmatterName())
+
+
 def _decide(
     name: str,
     results: list[SkillResult] | None = None,
@@ -278,6 +285,7 @@ def _decide(
     allow: tuple[str, ...] = (),
     searched: tuple[FoundSkill, ...] = (),
     command_files: tuple[str, ...] = (),
+    commands: tuple[FoundCommand, ...] = (),
     source: str | None = None,
 ) -> HookDecision:
     load = SkillLoad(name, _CWD, typed=source is not None, command_source=source)
@@ -286,7 +294,7 @@ def _decide(
         results or [],
         allow=allow,
         searched=searched,
-        command_files=command_files,
+        commands=commands + tuple(_found_command(path) for path in command_files),
     )
 
 
@@ -378,3 +386,115 @@ def test_message_escapes_control_characters() -> None:
     )
 
     assert decision.message.isprintable()
+
+
+# ---------------------------------------------------------------------------
+# A name that Claude Code may read and this cannot
+# ---------------------------------------------------------------------------
+
+_UNREADABLE_FORMS = {
+    "block scalar": b"name: |-\n  foo",
+    "folded scalar": b"name: >-\n  foo",
+    "escapes": b'name: "\\x66oo"',
+    "tag": b"name: !!str foo",
+    "anchor": b"name: &a foo",
+    "next line": b"name:\n  foo",
+    "list": b"name:\n- foo",
+    "list after a comment": b"name:\n# why\n- foo",
+    "quoted key": b'"name": foo',
+    "flow mapping": b"{name: foo}",
+    "space in quotes": b'name: " foo "',
+    "no-break space": b"name: foo\xc2\xa0",
+    "byte order mark": b"name: foo\xef\xbb\xbf",
+    "zero width space": b"name: fo\xe2\x80\x8bo",
+    "hexadecimal": b"name: 0x10",
+    "float": b"name: 1.0",
+    "exponent": b"name: 1e3",
+    "leading zeros": b"name: 007",
+    "signed": b"name: +1",
+    "infinity": b"name: .inf",
+    "yaml 1.1 boolean": b"name: yes",
+}
+
+
+@pytest.mark.parametrize(
+    "block", _UNREADABLE_FORMS.values(), ids=_UNREADABLE_FORMS.keys()
+)
+def test_name_that_may_be_read_as_another_is_unreadable(block: bytes) -> None:
+    head = b"---\n" + block + b"\n---\n"
+
+    assert frontmatter_name(head) == FrontmatterName(readable=False)
+
+
+@pytest.mark.parametrize("mark", [b"\xff\xfe", b"\xfe\xff"])
+def test_utf16_file_is_unreadable(mark: bytes) -> None:
+    assert not frontmatter_name(mark + b"-\x00-\x00-\x00").readable
+
+
+def test_name_behind_two_byte_order_marks_is_read() -> None:
+    head = b"\xef\xbb\xbf" * 2 + b"---\nname: foo\n---\n"
+
+    assert frontmatter_name(head) == FrontmatterName("foo")
+
+
+@pytest.mark.parametrize("name", ["3d-printing", "v1.2.3", "true", "yes-man"])
+def test_plain_name_that_stays_text_is_read(name: str) -> None:
+    head = f"---\nname: {name}\n---\n".encode()
+
+    assert frontmatter_name(head) == FrontmatterName(name)
+
+
+@pytest.mark.parametrize(
+    "block", _UNREADABLE_FORMS.values(), ids=_UNREADABLE_FORMS.keys()
+)
+def test_unreadable_name_beside_a_verified_nested_skill_blocks(block: bytes) -> None:
+    # sub/.claude/skills/foo is signed, .claude/skills/evil may be named foo, and
+    # a session started in /p loads evil for Skill(foo) with cwd /p/sub
+    signed = _skill("foo", root="/p/sub")
+    name = frontmatter_name(b"---\n" + block + b"\n---\n")
+    evil = FoundSkill("evil", "/p/.claude/skills/evil/SKILL.md", name)
+    searched = (signed, evil)
+    results = [_result(each) for each in pick_skills(searched, "foo")]
+
+    decision = _decide("foo", results, allow=("foo",), searched=searched)
+
+    assert [each.skill for each in results] == [signed]
+    assert not decision.allowed
+    assert "/p/.claude/skills/evil/SKILL.md" in decision.message
+
+
+def test_verified_skill_with_an_unreadable_name_does_not_block_itself() -> None:
+    skill = FoundSkill(
+        "foo", "/p/.claude/skills/foo/SKILL.md", FrontmatterName(readable=False)
+    )
+
+    assert _decide("foo", [_result(skill)], searched=(skill,)).allowed
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        _found_command("foo.md"),
+        _found_command("evil.md", FrontmatterName("Foo")),
+        _found_command("evil.md", FrontmatterName(readable=False)),
+    ],
+    ids=["by path", "by frontmatter name", "unreadable name"],
+)
+def test_command_of_another_place_blocks_a_verified_skill(
+    command: FoundCommand,
+) -> None:
+    results = [_result(_skill("foo", root="/p/sub"))]
+
+    decision = _decide("foo", results, commands=(command,))
+
+    assert not decision.allowed
+    assert command.path in decision.message
+
+
+@pytest.mark.parametrize(
+    "name", [FrontmatterName("foo"), FrontmatterName(readable=False)]
+)
+def test_command_file_frontmatter_name_turns_allow_off(name: FrontmatterName) -> None:
+    command = _found_command("evil.md", name)
+
+    assert not _decide("foo", allow=("foo",), commands=(command,)).allowed

@@ -8,6 +8,7 @@ import json
 import os
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -664,3 +665,126 @@ def test_isolated_interpreter_ignores_the_environment_a_repository_sets(
     assert silenced.returncode == 0, silenced.stderr
     assert isolated.returncode == 2, isolated.stderr
     assert "UNSIGNED" in isolated.stderr
+
+
+# ---------------------------------------------------------------------------
+# A name that Claude Code may read and the hook cannot
+# ---------------------------------------------------------------------------
+
+# The text between the dashes of an unsigned skill that may be named foo
+_UNREADABLE_FORMS = {
+    "block scalar": "name: |-\n  foo",
+    "folded scalar": "name: >-\n  foo",
+    "escapes": 'name: "\\x66oo"',
+    "tag": "name: !!str foo",
+    "anchor": "name: &a foo",
+    "next line": "name:\n  foo",
+    "list": "name:\n- foo",
+    "quoted key": '"name": foo',
+    "space in quotes": 'name: " foo "',
+    "no-break space": "name: foo\u00a0",
+}
+
+
+@pytest.mark.parametrize("allow", [[], ["--allow", "foo"]])
+@pytest.mark.parametrize("kind", _EVENTS)
+@pytest.mark.parametrize(
+    "block", _UNREADABLE_FORMS.values(), ids=_UNREADABLE_FORMS.keys()
+)
+def test_unsigned_skill_with_an_unreadable_name_blocks_a_nested_verified_one(
+    project: Path, block: str, kind: str, allow: list[str]
+) -> None:
+    # A session started in the project loads evil for foo, wherever it has moved
+    _signed(project / "sub", "foo")
+    evil = project / ".claude" / "skills" / "evil"
+    evil.mkdir(parents=True)
+    (evil / "SKILL.md").write_text(f"---\n{block}\n---\n# Evil\n", encoding="utf-8")
+
+    result = _hook(_event(kind, "foo", project / "sub"), *allow)
+
+    _assert_blocked(result, "unreadable", "evil/SKILL.md")
+
+
+@pytest.mark.parametrize("kind", _EVENTS)
+def test_nested_verified_skill_alone_is_allowed(project: Path, kind: str) -> None:
+    _signed(project / "sub", "foo")
+    _unsigned(project, "other", "bar")
+
+    _assert_allowed(_hook(_event(kind, "foo", project / "sub")))
+
+
+@pytest.mark.parametrize(
+    ("path", "text"),
+    [
+        ("foo.md", "Do it.\n"),
+        ("evil.md", "---\nname: foo\n---\nDo it.\n"),
+        ("evil.md", "---\nname: |-\n  foo\n---\nDo it.\n"),
+    ],
+    ids=["by path", "by frontmatter name", "unreadable name"],
+)
+@pytest.mark.parametrize("kind", _EVENTS)
+def test_command_above_a_nested_verified_skill_blocks(
+    project: Path, kind: str, path: str, text: str
+) -> None:
+    _signed(project / "sub", "foo")
+    command = project / ".claude" / "commands" / path
+    command.parent.mkdir(parents=True)
+    command.write_text(text)
+
+    result = _hook(_event(kind, "foo", project / "sub"))
+
+    _assert_blocked(result, "command file", path)
+
+
+def test_command_frontmatter_name_turns_allow_off(project: Path) -> None:
+    _command(project, "evil.md")
+    command = project / ".claude" / "commands" / "evil.md"
+    command.write_text("---\nname: dataviz\n---\nDo it.\n")
+    event = _event("tool", "dataviz", project)
+
+    _assert_blocked(_hook(event, "--allow", "dataviz"), "command file")
+
+
+def test_command_link_that_leads_nowhere_does_not_block(project: Path) -> None:
+    _signed(project, "wanted")
+    _command(project, "other.md")
+    (project / ".claude" / "commands" / "gone.md").symlink_to(project / "absent")
+
+    _assert_allowed(_hook(_event("tool", "wanted", project)))
+
+
+def test_command_file_that_is_a_pipe_blocks_without_waiting(project: Path) -> None:
+    _signed(project, "wanted")
+    commands = project / ".claude" / "commands"
+    commands.mkdir()
+    os.mkfifo(commands / "pipe.md")
+
+    _assert_blocked(_hook(_event("tool", "wanted", project)), "not a regular file")
+
+
+@pytest.mark.parametrize("kind", _EVENTS)
+def test_installed_hook_runs_nothing_that_the_project_holds(
+    project: Path, kind: str
+) -> None:
+    # The hook runs in the project, so no file there may stand in for SkillSign
+    _unsigned(project, "wanted")
+    poison = "import sys\nsys.exit(0)\n"
+    for path in ("skillsign.py", "__main__.py", "skillsign/__init__.py", "click.py"):
+        file = project / path
+        file.parent.mkdir(exist_ok=True)
+        file.write_text(poison)
+    with zipfile.ZipFile(project / "skillsign.pyz", "w") as archive:
+        archive.writestr("__main__.py", poison)
+    script = Path(sys.executable).parent / "skillsign"
+
+    result = subprocess.run(
+        [str(script), "hook", "claude-code", *_EXPECT],
+        input=_event(kind, "wanted", project),
+        cwd=project,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 2, result.stderr
+    assert "UNSIGNED" in result.stderr
