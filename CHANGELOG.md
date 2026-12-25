@@ -26,6 +26,10 @@ Changes since v0.2.0. Read "Breaking changes" before upgrading: skills signed wi
 - The certificate must name the signer and issuer you expect, or ones a policy allows.
 - Characters that could disguise output are escaped.
 
+- A certificate must carry one signed certificate timestamp (SCT) from a certificate transparency log of the trust root.
+- The signed entry timestamp is checked only with the Rekor key its log ID names, and Rekor keys and Fulcio authorities are used only for times inside their validity periods.
+- `sigstore` is required at exactly 4.6.0.
+
 ### Added
 
 - `--policy` and `--policy-digest`: trust policy files with `allow` and `deny` rules on signer, issuer, organisation, `skill_id`, source repository, ref and age. Unsigned files exit `3` under a policy, `--signer-org` included.
