@@ -216,3 +216,19 @@ def test_extra_unknown_fields_rejected(tmp_path: pytest.TempPathFactory) -> None
     with pytest.raises(SkillSignError, match="Invalid manifest") as exc_info:
         read_manifest(manifest)
     assert exc_info.value.exit_code == 10
+
+
+def test_skill_id_hidden_in_a_comment_rejected(
+    tmp_path: pytest.TempPathFactory,
+) -> None:
+    manifest = tmp_path / "skillsign.yaml"  # type: ignore[operator]
+    manifest.write_bytes(
+        b'# note\rskill_id: github.com/evil/x\rskill_version: "1 \n'
+        b"skill_id: github.com/good/x\n"
+        b'# "\n'
+    )
+
+    with pytest.raises(SkillSignError, match=r"line 1 holds U\+000D") as error:
+        read_manifest(manifest)
+
+    assert error.value.exit_code == 10

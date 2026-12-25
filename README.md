@@ -56,6 +56,8 @@ rules:
 
 An organisation is wider than a signer: any of its repositories and workflows counts, and so does anyone who can call a public reusable workflow of it that signs what it is given. Whoever can write your Sigstore cache can forge any signer offline. Read the specification's security considerations before relying on either.
 
+To verify every skill of a repository in GitHub Actions, copy the [CI example](https://github.com/bruk-io/skillsign/tree/main/example/ci): a workflow and a policy file.
+
 ## Claude Code Hook
 
 `skillsign hook claude-code` verifies a skill before Claude Code loads it, both when Claude calls the `Skill` tool and when you type a slash command. Its exit `2` means **blocked**, whatever the result was, unlike `verify`, where `2` means UNSIGNED.
