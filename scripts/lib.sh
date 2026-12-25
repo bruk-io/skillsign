@@ -168,9 +168,9 @@ function cron_init() {
 # OUTS: script_lock
 function lock_init() {
     local lock_dir
-    if [[ ${1-} = 'system' ]]; then
+    if [[ ${1-} == 'system' ]]; then
         lock_dir="/tmp/$script_name.lock"
-    elif [[ ${1-} = 'user' ]]; then
+    elif [[ ${1-} == 'user' ]]; then
         tmp_root
         lock_dir="$tmp_root/$script_name.$UID.lock"
     else

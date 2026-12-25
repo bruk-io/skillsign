@@ -22,18 +22,18 @@ fi
 # A trailing slash would make a symlink pass for the directory it points to.
 while [[ "$BUILD_DIR" == ?*/ ]]; do BUILD_DIR="${BUILD_DIR%/}"; done
 
-if [ -L "$BUILD_DIR" ]; then
+if [[ -L "$BUILD_DIR" ]]; then
     echo "ERROR: Build directory '$BUILD_DIR' is a symlink." >&2
     exit 1
 fi
 
-if [ ! -d "$BUILD_DIR" ]; then
+if [[ ! -d "$BUILD_DIR" ]]; then
     echo "ERROR: Build directory '$BUILD_DIR' does not exist. Run 'make build' first."
     exit 1
 fi
 
 refused="$(find "$BUILD_DIR" \( \( ! -type f ! -type d \) -o -iname .git \) -print)"
-if [ -n "$refused" ]; then
+if [[ -n "$refused" ]]; then
     echo "ERROR: Build directory holds entries that cannot be published:" >&2
     printf '%s\n' "$refused" >&2
     exit 1
@@ -61,12 +61,12 @@ git worktree add "$WORK_DIR" gh-pages
 
 # Copy build into version directory
 rm -rf "${WORK_DIR:?}/$VERSION"
-cp -r "$BUILD_DIR" "$WORK_DIR/$VERSION"
+cp -R "$BUILD_DIR" "$WORK_DIR/$VERSION"
 
 # If this is a release (not "main"), update the "latest" alias
-if [ "$VERSION" != "main" ]; then
+if [[ "$VERSION" != "main" ]]; then
     rm -rf "$WORK_DIR/latest"
-    cp -r "$BUILD_DIR" "$WORK_DIR/latest"
+    cp -R "$BUILD_DIR" "$WORK_DIR/latest"
 fi
 
 # Update versions.json
