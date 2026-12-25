@@ -7,7 +7,6 @@ Strict mode also fetches the log entry from Rekor and requires it to be the
 entry for this signature.
 """
 
-import logging
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
@@ -46,9 +45,6 @@ from skillsign.presentation.skills import (
     shown,
     sidecar_exists,
 )
-
-# The name the warnings have always been logged under
-_logger = logging.getLogger("skillsign.verify")
 
 
 def as_trust_root(root: Any) -> TrustRoot | None:
@@ -185,8 +181,6 @@ def _verify(
     # Steps 4-9
     root = as_trust_root(edges.trust_root(offline=offline))
     judged = judge(tree, sidecar, None, root, trust)
-    for message, detail in judged.warnings:
-        _logger.warning(message, detail)
     if judged.entry is None:
         return judged.outcome
 
