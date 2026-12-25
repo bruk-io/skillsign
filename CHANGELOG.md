@@ -25,6 +25,9 @@ Changes since v0.2.0. Read "Breaking changes" before upgrading: skills signed wi
 - `--strict` requires the log entry's signature, certificate and digest to be those of the sidecar. v0.2.0 compared the digest only.
 - The certificate must name the signer and issuer you expect, or ones a policy allows.
 - Characters that could disguise output are escaped.
+- A certificate must carry one signed certificate timestamp (SCT) from a certificate transparency log of the trust root.
+- The signed entry timestamp is checked only with the Rekor key its log ID names, and Rekor keys and Fulcio authorities are used only for times inside their validity periods.
+- The certificate chain is built from the trust root alone. `verify` no longer uses the sidecar's `certificate_chain`.
 - `sigstore` is required at exactly 4.6.0.
 
 ### Added

@@ -254,7 +254,7 @@ Values above are illustrative. See Section 6.2 for field definitions.
 | `rekor_timestamp` | Yes | The entry's integrated time from Rekor, in ISO 8601 UTC format with mandatory `Z` suffix and whole seconds: `YYYY-MM-DDTHH:MM:SSZ`. Rekor signs whole seconds, so a value with a fraction is `MALFORMED_SIDECAR`. It is trusted only after the SET authenticates it. Used for `max_age_days` policy evaluation (evaluated as: current UTC time minus `rekor_timestamp` <= `max_age_days` * 86400 seconds, no clock skew tolerance). |
 | `rekor_set` | Yes | Rekor Signed Entry Timestamp (SET), encoded as standard Base64 (RFC 4648 §4) with no line breaks. Rekor's signature over the log entry (Section 8.2 step 7), verifiable against Rekor's public key distributed via TUF. |
 | `certificate` | Yes | PEM-encoded short-lived leaf certificate issued by Fulcio |
-| `certificate_chain` | No | PEM-encoded Fulcio intermediate certificate(s). If absent, the verifier must fetch the chain from the TUF root. Recommended for offline verification. |
+| `certificate_chain` | No | PEM-encoded Fulcio intermediate certificate(s), as `sign` received them. A verifier MUST NOT use them: it takes intermediates from the trust root only. |
 | `signature` | Yes | ECDSA P-256 signature over the SHA-256 digest, encoded as standard Base64 (RFC 4648 §4) with no line breaks |
 | `files` | Yes | The manifest of Section 5.2: `path`, `sha256` and `executable` for each covered file, sorted by `path`. At most 1,000. |
 
@@ -395,8 +395,8 @@ Verification reports success only against trust that the caller has stated, with
      "signature": {"content": "<signature>", "publicKey": {"content": "<Base64 of the certificate PEM text>"}}}}
    ```
 
-   `rekor_set` MUST be Rekor's signature over the canonical JSON of `{"body": <Base64 of that body>, "integratedTime": <rekor_timestamp in Unix seconds>, "logID": <rekor_log_id>, "logIndex": <rekor_log_index>}`, verified against a Rekor public key from the Sigstore trust root. Otherwise fail with `INVALID_CERT`.
-8. Verify the certificate was issued by Fulcio by validating its chain to the Fulcio certificates of the trust root, and that the certificate is within its `notBefore`/`notAfter` window. Both are judged **at the integrated time that step 7 authenticated**. No unauthenticated time in the sidecar is used for either. Fail with `INVALID_CERT` otherwise.
+   `rekor_set` MUST be Rekor's signature over the canonical JSON of `{"body": <Base64 of that body>, "integratedTime": <rekor_timestamp in Unix seconds>, "logID": <rekor_log_id>, "logIndex": <rekor_log_index>}`, verified with the Rekor public key of the Sigstore trust root that `rekor_log_id` names, and with no other. That key's validity period MUST contain the integrated time (`rekor_timestamp`). A validity period includes both its ends, and one with no end is open-ended. A key with no validity period, or no start, is not used. Otherwise, and when `rekor_log_id` names no key of the trust root, fail with `INVALID_CERT`.
+8. Verify the certificate was issued by Fulcio by validating its chain to the Fulcio certificates of the trust root, and that the certificate is within its `notBefore`/`notAfter` window. Both are judged **at the integrated time that step 7 authenticated**. No unauthenticated time in the sidecar is used for either. Only the Fulcio certificate authorities whose validity period (as in step 7) contains that time are used; an authority with no validity period, or no start, is not used. The chain is built from the certificates of those authorities alone, and the sidecar's `certificate_chain` is not used: an intermediate of an ended authority could otherwise complete a chain to a root that a valid one shares. The certificate MUST also carry exactly one embedded signed certificate timestamp (SCT, RFC 6962) that a certificate transparency log key of the trust root verifies, with the issuer's key taken from the chain just validated. Fail with `INVALID_CERT` otherwise.
 9. Verify the signer. Extract the SAN value from the certificate (URI SAN first, then email SAN). It MUST equal the `signer` field in the sidecar. With an expected signer it MUST also equal that signer, compared with the certificate itself and never only with the sidecar, and the certificate's OIDC issuer (Section 4.2) MUST equal the expected issuer; a certificate without an issuer extension matches no expected issuer. A policy's `signer`, `issuer` and `signer_org` are matched in step 12, against the certificate. All matching is case-sensitive and exact. Any difference is `IDENTITY_MISMATCH` (exit code `1`). The certificate MUST also carry the Extended Key Usage `id-kp-codeSigning` (OID 1.3.6.1.5.5.7.3.3), else `INVALID_CERT`.
 10. In `--strict` mode: fetch the entry at `rekor_log_index` from Rekor and require it to be the entry for this signature. Its body (re-canonicalised), and therefore its certificate, signature and digest, its log index, its log ID and its integrated time MUST all equal those of step 7. Any difference, or a failed query, is `INVALID_CERT`.
 11. Perform owner-path consistency check: compare the `skill_id` owner path against the `signer` owner path using the `SKILL_ID_MISMATCH` algorithm (Section 8.3). By default, a mismatch is a hard failure (exit code `1`). `require_signer_id_match: false` in a policy file downgrades it to a warning.
@@ -416,7 +416,7 @@ A successful result shows the issuer beside the signer, in text output and as `i
 |--------|---------|
 | `VERIFIED` | Signature is valid, logged by Rekor while the certificate was valid, made by the expected signer and issuer, content unmodified |
 | `TAMPERED` | The skill differs from what was signed: a file changed, added or removed, an execute bit changed, a refused entry, a limit passed, a sidecar that is not a regular file or is too large, or a signature that does not verify |
-| `INVALID_CERT` | The SET does not verify, the certificate cannot be verified against the Fulcio root at the authenticated time, the trust root is unavailable, or in strict mode Rekor does not hold this entry |
+| `INVALID_CERT` | The SET does not verify with the key its log ID names, or that key was not valid at the authenticated time, the certificate cannot be verified against a Fulcio authority valid at that time, its signed certificate timestamp (SCT) is missing or does not verify, the trust root is unavailable, or in strict mode Rekor does not hold this entry |
 | `IDENTITY_MISMATCH` | Certificate SAN or issuer does not match the expected signer and issuer (when they are given), or the SAN does not match the signer the sidecar claims |
 | `UNSIGNED` | No sidecar file found |
 | `POLICY_FAIL` | Every other check passed, but the trust policy does not allow the signature |
@@ -649,6 +649,8 @@ Note: the CLI performs its own glob expansion and does not rely on shell globbin
 
 **Signature freshness**: Certificates are short-lived but signatures are permanent. A signature made with a now-expired certificate is still valid — the certificate was valid at signing time, and Rekor proves this via the `rekor_timestamp`. Consumers who require recent signatures should use `max_age_days` in their policy, evaluated against the authenticated `rekor_timestamp`.
 
+**Validity periods**: Fulcio certificate authorities and Rekor keys are used only for times inside their validity periods (Section 8.2 steps 7 and 8). The periods of certificate transparency log keys are **not** applied, so an SCT from a retired log is still accepted. An offline run judges by the periods in the cached trust data, so a key or authority retired after the cache was written still verifies.
+
 **Key compromise**: A captured ephemeral key is useless once its certificate has expired, because verification requires a Rekor SET that places the signature inside the certificate's window (Section 8.2 steps 7 and 8). While the certificate is still valid, about ten minutes, whoever holds the key and certificate can log a new signature that verifies; nothing a verifier can see tells this apart from the signer. Rekor monitoring is the way to notice it. Compromise of the signer's GitHub or email account is the other relevant threat, and it is addressed by the identity provider's security model.
 
 **Substitution attacks**: The `skill_id` and `skill_version` are included in the signed digest (Section 5.2), preventing a valid signature for one skill from being reused for another skill with identical content. It does not prevent one whole signed skill from being put in the place of another (Section 12, M2).
@@ -766,6 +768,11 @@ For v0.2:
 29. **A `deny` rule cannot name only `signer_repo` or `signer_ref`.**
 30. **The hook needs a verified directory of exactly the requested name.** A signed skill called by a frontmatter `name` that differs from its directory is blocked, and is loaded by its directory name instead. A skill that was not verified and whose name cannot be read blocks every load.
 31. **Co-signing, NFC normalisation, trust on first use, a separate exit code for structural errors and other identity providers are not built** (see the [roadmap](roadmap.md)). NFC normalisation would let the bytes of a signed file change while the signature still verifies.
+
+For the trust root:
+
+32. **A Rekor key or Fulcio authority with no validity period, or no start, is not used**, rather than treated as always valid.
+33. **sigstore-python is pinned to one exact version**, because these checks read its private interfaces. SkillSign cannot be installed beside another version of it, and an upgrade is a deliberate change.
 
 ---
 

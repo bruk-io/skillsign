@@ -125,9 +125,9 @@ def test_only_one_module_depends_on_sigstore_internals() -> None:
         "from sigstore.models import *\n",
         'from operator import attrgetter\nattrgetter("_inner.tlogs")\n',
         'from operator import attrgetter\nattrgetter("_internal.trust")\n',
-        "from skillsign.infra.sigstore_trust import CertificateAuthority\n",
+        "from skillsign.infra.sigstore_trust import KeyringPurpose\n",
         "from .sigstore_trust import Key\n",
-        "from skillsign.infra import sigstore_trust\nsigstore_trust.Key\n",
+        "from skillsign.infra import sigstore_trust\nsigstore_trust.KeyringPurpose\n",
     ],
 )
 def test_a_planted_dependency_is_found(source: str) -> None:
