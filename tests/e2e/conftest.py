@@ -15,9 +15,15 @@ from typing import Any
 import pytest
 from cryptography import x509
 
-from skillsign.sidecar import read_sidecar, write_sidecar
-from skillsign.signing import sign_skill
-from skillsign.verify import ExpectedSigner, certificate_issuer
+from skillsign.app import real_edges
+from skillsign.domain.verify import ExpectedSigner, certificate_issuer
+from skillsign.presentation.sign import sign_skill as _sign_skill
+from skillsign.presentation.skills import read_sidecar, write_sidecar
+
+
+def sign_skill(*args, **kwargs):
+    return _sign_skill(*args, edges=real_edges(), **kwargs)
+
 
 SKILL_CONTENT = """\
 # E2E Test Skill

@@ -2,8 +2,11 @@
 
 import datetime
 
-from skillsign.cli import _format_sign_output, _format_verification_output
-from skillsign.verify import _is_timestamp_in_window
+from skillsign.domain.verify import _is_timestamp_in_window
+from skillsign.presentation.output import format_sign_output as _format_sign_output
+from skillsign.presentation.output import (
+    format_verification_output as _format_verification_output,
+)
 
 # ---------------------------------------------------------------------------
 # _is_timestamp_in_window

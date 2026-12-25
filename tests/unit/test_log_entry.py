@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from skillsign.log_entry import (
+from skillsign.domain.log_entry import (
     LogEntry,
     log_entry_from_sidecar,
     mismatched_fields,

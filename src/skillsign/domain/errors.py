@@ -1,6 +1,6 @@
 """SkillSign error types."""
 
-from skillsign.exit_codes import EXIT_FAILURE
+from skillsign.domain.exit_codes import EXIT_FAILURE
 
 
 class SkillSignError(Exception):
@@ -10,7 +10,7 @@ class SkillSignError(Exception):
     (TAMPERED, INVALID_CERT, IDENTITY_MISMATCH, SKILL_ID_MISMATCH,
     MALFORMED_SIDECAR).  Subclasses or callers that produce different outcomes
     (UNSIGNED, POLICY_FAIL, CLI errors) must pass the appropriate exit code
-    from ``skillsign.exit_codes``.
+    from ``skillsign.domain.exit_codes``.
     """
 
     def __init__(self, message: str, exit_code: int = EXIT_FAILURE) -> None:

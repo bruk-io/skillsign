@@ -24,7 +24,7 @@ jobs:
         run: |
           wheel="$PWD/$(ls dist/*.whl)"
           cd "$RUNNER_TEMP"
-          uv run --no-project --python 3.15 --with "$wheel" python -c "import skillsign.cli, skillsign.verify, skillsign.signing"
+          uv run --no-project --python 3.15 --with "$wheel" python -c "import skillsign.app, skillsign.presentation.verify"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: dist

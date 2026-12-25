@@ -4,8 +4,8 @@ import stat
 
 import pytest
 
-from skillsign.digest import is_valid_path
-from skillsign.skill_tree import SkillName, find_skill_name, refused_kind
+from skillsign.domain.digest import is_valid_path
+from skillsign.domain.skill_tree import SkillName, find_skill_name, refused_kind
 
 
 def test_find_skill_name_prefers_the_exact_name() -> None:

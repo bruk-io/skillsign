@@ -19,10 +19,9 @@ from cryptography.hazmat.primitives.asymmetric.utils import Prehashed
 from cryptography.hazmat.primitives.hashes import SHA256
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
-from skillsign.cli import cli
-from skillsign.digest import compute_skill_digest
-from skillsign.sidecar import read_sidecar
-from skillsign.skill_tree import read_skill_tree
+from skillsign.app import cli
+from skillsign.domain.digest import compute_skill_digest
+from skillsign.presentation.skills import read_sidecar, read_skill_tree
 from tests.conftest import (
     ISSUER,
     TEST_CA_CERT,
@@ -164,10 +163,10 @@ def _patch_sigstore(skill_file: Path, *, san_email: str | None = None):
     mock_ctx.signer.return_value.__exit__ = MagicMock(return_value=False)
 
     return (
-        patch("skillsign.signing.get_identity_token", return_value=MagicMock()),
-        patch("skillsign.signing.ClientTrustConfig"),
+        patch("skillsign.infra.auth.get_identity_token", return_value=MagicMock()),
+        patch("skillsign.infra.signer.ClientTrustConfig"),
         patch(
-            "skillsign.signing.SigningContext.from_trust_config",
+            "skillsign.infra.signer.SigningContext.from_trust_config",
             return_value=mock_ctx,
         ),
     )
@@ -222,7 +221,7 @@ def test_sign_then_verify_returns_verified(tmp_path: Path) -> None:
     assert sign_result.exit_code == 0, sign_result.output
 
     # Verify against the test trust root
-    with patch("skillsign.verify._get_trusted_root", return_value=FakeTrustedRoot()):
+    with patch("skillsign.infra.tuf.get_trusted_root", return_value=FakeTrustedRoot()):
         verify_result = runner.invoke(cli, ["verify", *_expect(), str(skill_file)])
 
     assert verify_result.exit_code == 0, verify_result.output
@@ -250,7 +249,7 @@ def test_sign_then_tamper_returns_tampered(tmp_path: Path) -> None:
     skill_file.write_text("# TAMPERED CONTENT\n\nThis is not the original.\n")
 
     # Verify
-    with patch("skillsign.verify._get_trusted_root", return_value=FakeTrustedRoot()):
+    with patch("skillsign.infra.tuf.get_trusted_root", return_value=FakeTrustedRoot()):
         verify_result = runner.invoke(cli, ["verify", *_expect(), str(skill_file)])
 
     assert verify_result.exit_code == 1, verify_result.output
@@ -292,7 +291,7 @@ def test_sign_then_verify_email_san(tmp_path: Path) -> None:
     assert _SIGNER_EMAIL in sign_result.output
 
     # Verify against the test trust root
-    with patch("skillsign.verify._get_trusted_root", return_value=FakeTrustedRoot()):
+    with patch("skillsign.infra.tuf.get_trusted_root", return_value=FakeTrustedRoot()):
         verify_result = runner.invoke(
             cli, ["verify", *_expect(_SIGNER_EMAIL), str(skill_file)]
         )
