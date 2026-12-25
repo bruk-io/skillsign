@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import itertools
 import json
 import os
 import re
@@ -113,11 +114,30 @@ class _SkillSignGroup(click.Group):
     def _is_for_hook(self, args: Sequence[str]) -> bool:
         """Return True if a command line is meant for ``hook``, mistyped or not.
 
-        The first argument that names a command decides, so that a mistyped
-        option before it does not hide it.
+        The command is the first argument that is no option and no value of one
+        of this group's options, so a value that names a command does not stand
+        for it. Where that is no command, ``hook`` or ``claude-code`` anywhere
+        makes the line the hook's, and so do the two side by side.
         """
-        named = next((arg for arg in args if arg in self.commands), None)
-        return named == "hook" or (named is None and "claude-code" in args)
+        if ("hook", "claude-code") in itertools.pairwise(args):
+            return True
+        takes_value = {
+            name
+            for param in self.params
+            if isinstance(param, click.Option) and not param.is_flag
+            for name in param.opts
+        }
+        words = iter(args)
+        command = None
+        for word in words:
+            if word in takes_value:
+                next(words, None)
+            elif not word.startswith("-"):
+                command = word
+                break
+        if command in self.commands:
+            return command == "hook"
+        return "hook" in args or "claude-code" in args
 
     def _run(
         self,

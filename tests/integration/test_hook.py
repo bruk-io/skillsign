@@ -281,6 +281,10 @@ def test_invalid_policy_blocks(project: Path, tmp_path: Path) -> None:
         ["--quite", "hook", "claude-code"],
         ["--format", "yaml", "hook", "claude-code"],
         ["hok", "claude-code"],
+        ["hok", "claude-code", "--allow", "verify"],
+        ["--format", "verify", "hook", "claude-code"],
+        ["--format", "verify", "hook"],
+        ["--fromat", "verify", "hook", "claude-code"],
     ],
 )
 def test_mistyped_command_line_blocks(line: list[str]) -> None:
@@ -296,6 +300,7 @@ def test_mistyped_command_line_blocks(line: list[str]) -> None:
         ["sign"],
         ["--quite", "verify", "x"],
         ["nope"],
+        ["--format", "hook", "verify", "x", "--nope"],
     ],
 )
 def test_usage_errors_of_other_commands_still_exit_10(line: list[str]) -> None:
@@ -430,6 +435,23 @@ def test_allow_is_off_while_a_name_is_unreadable(project: Path) -> None:
     result = _hook(_event("tool", "mine", project), "--allow", "mine")
 
     _assert_blocked(result, "unreadable")
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["---\nname: plug-skill---\n---\n", "---\ufeff\nname: plug-skill\n---\n"],
+    ids=["dashes-within-a-line", "bom-after-the-opening-dashes"],
+)
+@pytest.mark.parametrize("kind", _EVENTS)
+def test_allow_is_off_for_frontmatter_that_claude_code_splits_elsewhere(
+    project: Path, kind: str, text: str
+) -> None:
+    skill = _unsigned(project, "x")
+    skill.write_text(text + "# Skill\n", encoding="utf-8")
+    changes = {"command_source": "plugin"} if kind == "typed" else {}
+    event = _event(kind, "plug-skill", project, **changes)
+
+    _assert_blocked(_hook(event, "--allow", "plug-skill"), "unreadable", "x/SKILL.md")
 
 
 @pytest.mark.parametrize("allow", [(), ("--allow", "front-name")])
