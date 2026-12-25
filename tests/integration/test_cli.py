@@ -26,6 +26,7 @@ from tests.conftest import (
     ISSUER,
     SIGNER_EMAIL,
     SIGNER_URL,
+    FakeTrustedRoot,
     file_entry,
     make_signed_sidecar,
     write_sidecar_yaml,
@@ -1466,3 +1467,124 @@ def test_missing_trust_names_every_way_to_state_it(tmp_path: Path) -> None:
     assert result.exit_code == 10
     for option in ("--signer", "--signer-issuer", "--signer-org", "--policy"):
         assert option in result.stderr
+
+
+# ---------------------------------------------------------------------------
+# --offline and --offline-age-skip
+# ---------------------------------------------------------------------------
+
+_UNCHECKED = "cached trust data was not checked"
+
+
+def _never(*_: object, **__: object) -> None:
+    raise AssertionError("an edge that reaches the network was called")
+
+
+def _offline_only(*, offline: bool) -> FakeTrustedRoot:
+    assert offline, "an offline run asked for refreshed trust data"
+    return FakeTrustedRoot()
+
+
+def _cached_edges(**changes: Any) -> Edges:
+    edges = {"trust_root": _offline_only, "rekor_entry": _never}
+    return fake_edges(**(edges | changes))
+
+
+def _run(*args: str | Path, edges: Edges | None = None) -> Result:
+    """Run the command line as typed, group options first."""
+    return CliRunner().invoke(
+        cli, [*map(str, args)], obj={"edges": edges or _cached_edges()}
+    )
+
+
+@pytest.mark.parametrize("where", ["group", "command"])
+def test_offline_verifies_and_warns(tmp_path: Path, where: str) -> None:
+    skill = _skill(tmp_path)
+    args = ["--offline", "verify"] if where == "group" else ["verify", "--offline"]
+
+    text = _run(*args, *_EXPECT, skill)
+    as_json = _run("--format", "json", *args, *_EXPECT, skill)
+
+    assert text.exit_code == 0, text.output
+    assert f"Warning: offline: the {_UNCHECKED}" in text.stdout
+    assert _UNCHECKED in _rows(as_json)[0]["warnings"][0]
+
+
+def test_offline_still_checks_the_signed_entry_timestamp(tmp_path: Path) -> None:
+    skill = _skill(tmp_path)
+    sidecar = Path(f"{skill}.skillsign")
+    record = read_sidecar(sidecar)
+    sidecar.write_text(
+        sidecar.read_text().replace(
+            record["rekor_set"], base64.b64encode(b"bad").decode()
+        )
+    )
+
+    result = _run("--format", "json", "--offline", "verify", *_EXPECT, skill)
+
+    assert result.exit_code == 1, result.output
+    assert _rows(result)[0]["result"] == "INVALID_CERT"
+    assert _UNCHECKED in _rows(result)[0]["warnings"][0]
+
+
+def test_offline_without_trust_data_is_invalid_cert(tmp_path: Path) -> None:
+    edges = _cached_edges(trust_root=lambda *, offline: None)
+
+    result = _run("--offline", "verify", *_EXPECT, _skill(tmp_path), edges=edges)
+
+    assert result.exit_code == 1, result.output
+    assert "INVALID_CERT" in result.stdout
+
+
+@pytest.mark.parametrize(
+    "case", ["strict", "aged-policy", "skip-without-offline", "skip-alone"]
+)
+def test_offline_conflicts_exit_10(tmp_path: Path, case: str) -> None:
+    aged = _write_policy(tmp_path, _ALLOW_SIGNER + "      max_age_days: 1\n")
+    options = {
+        "strict": ["--offline", "--strict", *_EXPECT],
+        "aged-policy": ["--offline", "--policy", aged],
+        "skip-without-offline": ["--offline-age-skip", "--policy", aged],
+        "skip-alone": ["--offline-age-skip", *_EXPECT],
+    }[case]
+    edges = fake_edges(trust_root=_never, rekor_entry=_never, now=_never)
+
+    result = _run("verify", *options, _skill(tmp_path), edges=edges)
+
+    assert result.exit_code == 10, result.output
+    assert result.stdout == ""
+
+
+@pytest.mark.parametrize("command", [["sign", "SKILL"], ["auth", "login"]])
+def test_offline_refuses_to_sign_or_log_in(tmp_path: Path, command: list[str]) -> None:
+    skill = make_skill(tmp_path / "unsigned")
+    command = [str(skill) if part == "SKILL" else part for part in command]
+    edges = fake_edges(
+        trust_root=_never,
+        identity_token=_never,
+        ambient_credential=_never,
+        read_token=_never,
+        sign=_never,
+        now=_never,
+    )
+
+    result = _run("--offline", *command, edges=edges)
+
+    assert result.exit_code == 10, result.output
+    assert "--offline cannot be used" in result.stderr
+    assert not Path(f"{skill}.skillsign").exists()
+
+
+def test_offline_age_skip_matches_the_rest_and_says_so(tmp_path: Path) -> None:
+    skill = _skill(tmp_path)
+    aged = _write_policy(tmp_path, _ALLOW_SIGNER + "      max_age_days: 1\n")
+    edges = _cached_edges(now=lambda: datetime.now(UTC) + timedelta(days=9))
+    options = ["verify", "--offline", "--offline-age-skip", "--policy", aged, skill]
+
+    text = _run(*options, edges=edges)
+    as_json = _run("--format", "json", *options, edges=edges)
+
+    assert text.exit_code == 0, text.output
+    assert "max_age_days of policy rule 1 was not checked" in text.stdout
+    warnings = _rows(as_json)[0]["warnings"]
+    assert any("max_age_days" in warning for warning in warnings)
