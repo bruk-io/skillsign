@@ -17,15 +17,17 @@ from skillsign.domain.errors import (
     SidecarTooLargeError,
     SkillSignError,
 )
-from skillsign.domain.identity import ExpectedSigner
 from skillsign.domain.log_entry import FetchedEntry, LogEntry, mismatched_fields
+from skillsign.domain.policy import effective_mode
 from skillsign.domain.verify import (
     Details,
     Outcome,
     Trust,
+    TrustRoot,
     VerificationResult,
     judge,
     judge_owner,
+    judge_policy,
     judge_rekor_entry,
     rekor_unavailable,
     sidecar_details,
@@ -45,7 +47,7 @@ from skillsign.presentation.skills import (
 _logger = logging.getLogger("skillsign.verify")
 
 
-def as_trust(root: Any) -> Trust | None:
+def as_trust_root(root: Any) -> TrustRoot | None:
     """Return what verification takes from a trust root, or None without one."""
     if root is None:
         return None
@@ -54,7 +56,7 @@ def as_trust(root: Any) -> Trust | None:
         with translated():
             rekor.verify_set(root, log_id, payload, signature)
 
-    return Trust(fulcio_certs=lambda: root.get_fulcio_certs(), check_set=check_set)
+    return TrustRoot(fulcio_certs=lambda: root.get_fulcio_certs(), check_set=check_set)
 
 
 def _check_rekor(entry: LogEntry, details: Details, edges: Edges) -> Outcome | None:
@@ -78,7 +80,7 @@ def verify_skill(
     skill_file: Path,
     *,
     edges: Edges,
-    expected_signer: ExpectedSigner,
+    trust: Trust,
     offline: bool = False,
     strict: bool = False,
 ) -> Outcome:
@@ -92,18 +94,20 @@ def verify_skill(
       2. Read and parse the sidecar
       3. Read every file of the skill directory
       4-11. Judge what was read, with one Rekor query in strict mode
+      12. Apply the policy, if there is one
 
-    The expected_signer is who the caller trusts to have signed the skill.
+    The trust is whom the caller trusts to have signed the skill. A policy with
+    an age limit makes the run strict.
     With offline=True the cached trust root is used without refreshing it.
     The strict parameter enables live Rekor verification (step 10).
 
     Raises:
         SkillSignError: The flags conflict or a file cannot be read.
     """
-    if offline and strict:
-        raise SkillSignError(
-            "--offline and --strict are mutually exclusive", exit_code=10
-        )
+    strict, check_age = effective_mode(
+        trust.policy, strict=strict, offline=offline, offline_age_skip=False
+    )
+    now = edges.now()
 
     # Step 1: Locate sidecar
     location = find_sidecar(skill_file)
@@ -139,8 +143,8 @@ def verify_skill(
         return Outcome(VerificationResult.TAMPERED, replace(details, error=too_large))
 
     # Steps 4-9
-    trust = as_trust(edges.trust_root(offline=offline))
-    judged = judge(tree, sidecar, None, trust, expected_signer)
+    root = as_trust_root(edges.trust_root(offline=offline))
+    judged = judge(tree, sidecar, None, root, trust)
     for message, detail in judged.warnings:
         _logger.warning(message, detail)
     if judged.entry is None:
@@ -153,4 +157,16 @@ def verify_skill(
             return failure
 
     # Step 11
-    return judge_owner(sidecar, judged.outcome.details)
+    outcome = judge_owner(sidecar, judged.outcome.details)
+    if trust.policy is None or outcome.result is not VerificationResult.VERIFIED:
+        return outcome
+
+    # Step 12
+    return judge_policy(
+        trust.policy,
+        sidecar,
+        judged.entry,
+        outcome.details,
+        now=now,
+        check_age=check_age,
+    )

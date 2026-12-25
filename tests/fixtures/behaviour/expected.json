@@ -156,17 +156,17 @@
   "json": {
    "exit": 0,
    "stderr": "",
-   "stdout": "Usage: skillsign verify [OPTIONS] FILES...\n\n  Verify one or more SKILL.md files against their sidecars.\n\n  FILES may be paths, glob patterns (e.g. 'skills/**/SKILL.md') or directories.\n  A directory checks every SKILL.md in it and below it. A directory with a\n  SKILL.md of its own is one skill. One without also checks the other *.md files\n  directly in it, which are reported because they cannot be signed.\n\nOptions:\n  --signer TEXT         Identity you expect to have signed: a\n                        https://github.com/... URL or an email address.\n                        [required]\n  --signer-issuer TEXT  OIDC issuer you expect for that identity, as a URL.\n                        [required]\n  --strict              Live Rekor query to confirm log entry.\n  --help                Show this message and exit.\n"
+   "stdout": "Usage: skillsign verify [OPTIONS] FILES...\n\n  Verify one or more SKILL.md files against their sidecars.\n\n  State whom you trust with --signer and --signer-issuer, with --policy, or with\n  both.\n\n  FILES may be paths, glob patterns (e.g. 'skills/**/SKILL.md') or directories.\n  A directory checks every SKILL.md in it and below it. A directory with a\n  SKILL.md of its own is one skill. One without also checks the other *.md files\n  directly in it, which are reported because they cannot be signed.\n\nOptions:\n  --signer TEXT         Identity you expect to have signed: a\n                        https://github.com/... URL or an email address.\n  --signer-issuer TEXT  OIDC issuer you expect for that identity, as a URL.\n  --policy TEXT         Trust policy file that says which signers are allowed.\n  --strict              Live Rekor query to confirm log entry.\n  --help                Show this message and exit.\n"
   },
   "quiet": {
    "exit": 0,
    "stderr": "",
-   "stdout": "Usage: skillsign verify [OPTIONS] FILES...\n\n  Verify one or more SKILL.md files against their sidecars.\n\n  FILES may be paths, glob patterns (e.g. 'skills/**/SKILL.md') or directories.\n  A directory checks every SKILL.md in it and below it. A directory with a\n  SKILL.md of its own is one skill. One without also checks the other *.md files\n  directly in it, which are reported because they cannot be signed.\n\nOptions:\n  --signer TEXT         Identity you expect to have signed: a\n                        https://github.com/... URL or an email address.\n                        [required]\n  --signer-issuer TEXT  OIDC issuer you expect for that identity, as a URL.\n                        [required]\n  --strict              Live Rekor query to confirm log entry.\n  --help                Show this message and exit.\n"
+   "stdout": "Usage: skillsign verify [OPTIONS] FILES...\n\n  Verify one or more SKILL.md files against their sidecars.\n\n  State whom you trust with --signer and --signer-issuer, with --policy, or with\n  both.\n\n  FILES may be paths, glob patterns (e.g. 'skills/**/SKILL.md') or directories.\n  A directory checks every SKILL.md in it and below it. A directory with a\n  SKILL.md of its own is one skill. One without also checks the other *.md files\n  directly in it, which are reported because they cannot be signed.\n\nOptions:\n  --signer TEXT         Identity you expect to have signed: a\n                        https://github.com/... URL or an email address.\n  --signer-issuer TEXT  OIDC issuer you expect for that identity, as a URL.\n  --policy TEXT         Trust policy file that says which signers are allowed.\n  --strict              Live Rekor query to confirm log entry.\n  --help                Show this message and exit.\n"
   },
   "text": {
    "exit": 0,
    "stderr": "",
-   "stdout": "Usage: skillsign verify [OPTIONS] FILES...\n\n  Verify one or more SKILL.md files against their sidecars.\n\n  FILES may be paths, glob patterns (e.g. 'skills/**/SKILL.md') or directories.\n  A directory checks every SKILL.md in it and below it. A directory with a\n  SKILL.md of its own is one skill. One without also checks the other *.md files\n  directly in it, which are reported because they cannot be signed.\n\nOptions:\n  --signer TEXT         Identity you expect to have signed: a\n                        https://github.com/... URL or an email address.\n                        [required]\n  --signer-issuer TEXT  OIDC issuer you expect for that identity, as a URL.\n                        [required]\n  --strict              Live Rekor query to confirm log entry.\n  --help                Show this message and exit.\n"
+   "stdout": "Usage: skillsign verify [OPTIONS] FILES...\n\n  Verify one or more SKILL.md files against their sidecars.\n\n  State whom you trust with --signer and --signer-issuer, with --policy, or with\n  both.\n\n  FILES may be paths, glob patterns (e.g. 'skills/**/SKILL.md') or directories.\n  A directory checks every SKILL.md in it and below it. A directory with a\n  SKILL.md of its own is one skill. One without also checks the other *.md files\n  directly in it, which are reported because they cannot be signed.\n\nOptions:\n  --signer TEXT         Identity you expect to have signed: a\n                        https://github.com/... URL or an email address.\n  --signer-issuer TEXT  OIDC issuer you expect for that identity, as a URL.\n  --policy TEXT         Trust policy file that says which signers are allowed.\n  --strict              Live Rekor query to confirm log entry.\n  --help                Show this message and exit.\n"
   }
  },
  "inspect": {
@@ -2128,17 +2128,17 @@
  "verify-no-issuer": {
   "json": {
    "exit": 10,
-   "stderr": "Usage: skillsign verify [OPTIONS] FILES...\nTry 'skillsign verify --help' for help.\n\nError: Missing option '--signer-issuer'.\n",
+   "stderr": "Error: Missing option '--signer-issuer': --signer and --signer-issuer go together\n",
    "stdout": ""
   },
   "quiet": {
    "exit": 10,
-   "stderr": "Usage: skillsign verify [OPTIONS] FILES...\nTry 'skillsign verify --help' for help.\n\nError: Missing option '--signer-issuer'.\n",
+   "stderr": "",
    "stdout": ""
   },
   "text": {
    "exit": 10,
-   "stderr": "Usage: skillsign verify [OPTIONS] FILES...\nTry 'skillsign verify --help' for help.\n\nError: Missing option '--signer-issuer'.\n",
+   "stderr": "Error: Missing option '--signer-issuer': --signer and --signer-issuer go together\n",
    "stdout": ""
   }
  },
@@ -2162,17 +2162,17 @@
  "verify-no-signer": {
   "json": {
    "exit": 10,
-   "stderr": "Usage: skillsign verify [OPTIONS] FILES...\nTry 'skillsign verify --help' for help.\n\nError: Missing option '--signer'.\n",
+   "stderr": "Error: Missing stated trust: give --signer with --signer-issuer, or --policy\n",
    "stdout": ""
   },
   "quiet": {
    "exit": 10,
-   "stderr": "Usage: skillsign verify [OPTIONS] FILES...\nTry 'skillsign verify --help' for help.\n\nError: Missing option '--signer'.\n",
+   "stderr": "",
    "stdout": ""
   },
   "text": {
    "exit": 10,
-   "stderr": "Usage: skillsign verify [OPTIONS] FILES...\nTry 'skillsign verify --help' for help.\n\nError: Missing option '--signer'.\n",
+   "stderr": "Error: Missing stated trust: give --signer with --signer-issuer, or --policy\n",
    "stdout": ""
   }
  },

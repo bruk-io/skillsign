@@ -12,6 +12,7 @@ import pytest
 
 from skillsign.domain.identity import ExpectedSigner
 from skillsign.domain.verify import (
+    Trust,
     VerificationResult,
 )
 from tests.adapters import verify_skill
@@ -53,7 +54,7 @@ def test_sign_and_verify_round_trip(
     # Copy and verify through the verification engine
     skill_file = setup_signed_copy(signed_artifacts, tmp_path)
     result, meta = verify_skill(
-        skill_file, expected_signer=signed_artifacts.expected_signer
+        skill_file, trust=Trust(signed_artifacts.expected_signer, None)
     )
     assert result == VerificationResult.VERIFIED, (
         f"Expected VERIFIED, got {result}: {meta}"
@@ -74,7 +75,7 @@ def test_verify_tampered_file(
     skill_file.write_text("# TAMPERED\n\nModified after signing.\n")
 
     result, meta = verify_skill(
-        skill_file, expected_signer=signed_artifacts.expected_signer
+        skill_file, trust=Trust(signed_artifacts.expected_signer, None)
     )
     assert result == VerificationResult.TAMPERED, (
         f"Expected TAMPERED, got {result}: {meta}"
@@ -86,7 +87,7 @@ def test_verify_unsigned(tmp_path: Path) -> None:
     skill_file = tmp_path / "SKILL.md"
     skill_file.write_text(SKILL_CONTENT)
 
-    result, _meta = verify_skill(skill_file, expected_signer=_ANY_SIGNER)
+    result, _meta = verify_skill(skill_file, trust=Trust(_ANY_SIGNER, None))
     assert result == VerificationResult.UNSIGNED
 
 
@@ -99,7 +100,7 @@ def test_verify_malformed_sidecar(
     sidecar_path.write_text("not valid yaml: :::{{garbage")
 
     result, _meta = verify_skill(
-        skill_file, expected_signer=signed_artifacts.expected_signer
+        skill_file, trust=Trust(signed_artifacts.expected_signer, None)
     )
     assert result == VerificationResult.MALFORMED_SIDECAR
 
@@ -126,7 +127,7 @@ def test_verify_identity_mismatch(
     )
 
     result, _meta = verify_skill(
-        skill_file, expected_signer=signed_artifacts.expected_signer
+        skill_file, trust=Trust(signed_artifacts.expected_signer, None)
     )
     assert result == VerificationResult.IDENTITY_MISMATCH
 
@@ -148,7 +149,7 @@ def test_verify_skill_id_mismatch(
     )
 
     result, _meta = verify_skill(
-        skill_file, expected_signer=signed_artifacts.expected_signer
+        skill_file, trust=Trust(signed_artifacts.expected_signer, None)
     )
     # skill_id is part of the signed digest input (Section 5.2), so
     # changing it causes a digest mismatch before the owner check runs.
