@@ -86,6 +86,21 @@ def make_jwt(**claims: Any) -> str:
     return ".".join([*encoded, "c2ln"])
 
 
+class RunOutToken:
+    """A token that was read, then ran out before its validity was asked.
+
+    sigstore refuses to read a token that has already expired, so no real
+    token reaches this.
+    """
+
+    identity = "https://github.com/test-org/test-repo"
+    federated_issuer = "https://accounts.google.com"
+
+    def in_validity_period(self) -> bool:
+        """Report that the token is no longer valid."""
+        return False
+
+
 def _sign(token: object, digest: bytes) -> Signed:
     """Sign a digest with a test certificate, as the signing service would."""
     cert, key = make_test_cert(SIGNER_URL)
