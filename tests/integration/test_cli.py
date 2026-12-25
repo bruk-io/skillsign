@@ -4,12 +4,13 @@ import json
 import os
 import tempfile
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from click.testing import CliRunner
 
 from skillsign.cli import cli
+from skillsign.errors import SkillSignError
 from tests.conftest import ISSUER, SIGNER_EMAIL, SIGNER_URL, FakeTrustedRoot
 from tests.integration.conftest import make_skill, setup_files, sign_to_disk
 
@@ -207,6 +208,7 @@ def test_quiet_sign_suppresses_output(runner: CliRunner) -> None:
             "signer": "user@example.com",
             "skill_id": "test/skill",
             "skill_version": "1.0",
+            "files": (),
         }
         with (
             patch("skillsign.signing.sign_skill", return_value=mock_sidecar),
@@ -788,3 +790,111 @@ def test_unexpected_error_from_one_file_counts_as_exit_10(
     assert result.exit_code == 10
     assert "ERROR" in result.stderr
     assert "boom" in result.stderr
+
+
+# ---------------------------------------------------------------------------
+# The files are named and shown, and no name adds a line of output
+# ---------------------------------------------------------------------------
+
+
+def test_verify_names_every_differing_file_in_text_and_json(
+    runner: CliRunner, tmp_path: Path, sigstore: object
+) -> None:
+    skill_file = make_skill(tmp_path)
+    sign_to_disk(skill_file)
+    skill_file.write_text("changed")
+    (tmp_path / "scripts" / "run.sh").unlink()
+    (tmp_path / "add\ned").write_text("new")
+
+    text = runner.invoke(cli, ["verify", *_EXPECT, str(skill_file)])
+    as_json = runner.invoke(
+        cli, ["--format", "json", "verify", *_EXPECT, str(skill_file)]
+    )
+
+    assert text.exit_code == as_json.exit_code == 1
+    expected = [
+        "changed: SKILL.md",
+        "added: add\\ned (name that cannot be signed)",
+        "removed: scripts/run.sh",
+    ]
+    assert [line.strip() for line in text.output.splitlines()[2:5]] == expected
+    error = json.loads(as_json.output)[0]["error"]
+    assert [line.strip() for line in error.splitlines()[1:]] == expected
+
+
+def test_verify_past_a_limit_names_the_limit(
+    runner: CliRunner,
+    tmp_path: Path,
+    sigstore: object,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    skill_file = make_skill(tmp_path)
+    sign_to_disk(skill_file)
+    monkeypatch.setattr("skillsign.skill_tree._MAX_FILES", 2)
+
+    result = runner.invoke(cli, ["verify", *_EXPECT, str(skill_file)])
+
+    assert result.exit_code == 1
+    assert "more than 2 files" in result.output
+
+
+def test_nested_directory_name_adds_no_line_and_is_escaped(
+    runner: CliRunner, tmp_path: Path, trust_root: None
+) -> None:
+    nested = tmp_path / "x\nSKILL.md: VERIFIED\u202e\u2028"
+    nested.mkdir()
+    setup_files(nested)
+
+    verified = runner.invoke(cli, ["verify", *_EXPECT, str(tmp_path)])
+    inspected = runner.invoke(cli, ["inspect", str(nested / "SKILL.md")])
+
+    escaped = "x\\nSKILL.md: VERIFIED\\u202e\\u2028"
+    assert verified.output.count("\n") == 5
+    assert f"{escaped}/SKILL.md: VERIFIED" in verified.output
+    assert f"{escaped}/SKILL.md: SIGNED" in inspected.output
+    assert "\u202e" not in verified.output + inspected.output
+
+
+def test_sign_shows_the_files_before_asking_for_a_token(
+    runner: CliRunner, tmp_path: Path, sigstore: MagicMock
+) -> None:
+    skill_file = make_skill(tmp_path)
+    (tmp_path / ".env").write_text("KEY=1")
+    sigstore.side_effect = SkillSignError("no token", exit_code=10)
+
+    result = runner.invoke(cli, ["sign", str(skill_file)])
+
+    assert result.exit_code == 10
+    assert result.stderr.splitlines() == [
+        "Files to sign (4):",
+        "  .env",
+        "  SKILL.md",
+        "  scripts/run.sh",
+        "  skillsign.yaml",
+        "Warning: hidden files are included: .env",
+        "Error: no token",
+    ]
+
+
+def test_sign_and_inspect_list_the_files(
+    runner: CliRunner, tmp_path: Path, sigstore: object
+) -> None:
+    skill_file = make_skill(tmp_path)
+    files = ["SKILL.md", "scripts/run.sh", "skillsign.yaml"]
+
+    signed = runner.invoke(cli, ["--format", "json", "sign", str(skill_file)])
+    inspected = runner.invoke(cli, ["--format", "json", "inspect", str(skill_file)])
+    text = runner.invoke(cli, ["inspect", str(skill_file)])
+
+    assert json.loads(signed.stdout)["files"] == files
+    assert json.loads(inspected.stdout)["files"] == files
+    assert "Timestamp (unsigned):" in text.output
+    assert "Files:                 3\n    SKILL.md\n" in text.output
+
+
+def test_quiet_sign_lists_nothing(
+    runner: CliRunner, tmp_path: Path, sigstore: object
+) -> None:
+    result = runner.invoke(cli, ["--quiet", "sign", str(make_skill(tmp_path))])
+    assert result.exit_code == 0
+    assert result.output == ""

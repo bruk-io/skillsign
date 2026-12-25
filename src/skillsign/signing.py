@@ -6,6 +6,7 @@ for key generation, Fulcio certificate issuance, and Rekor submission.
 
 import base64
 import os
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -35,7 +36,12 @@ _SIDECAR_VERSION = 2
 _REKOR_VERSION = 1
 
 
-def sign_skill(skill_file: Path, *, force: bool = False) -> dict[str, Any]:
+def sign_skill(
+    skill_file: Path,
+    *,
+    force: bool = False,
+    on_files: Callable[[Sequence[FileEntry]], None] | None = None,
+) -> dict[str, Any]:
     """Execute the full signing algorithm per Section 7.2.1.
 
     Returns a dict containing all sidecar fields (Section 6.2).
@@ -44,6 +50,9 @@ def sign_skill(skill_file: Path, *, force: bool = False) -> dict[str, Any]:
     When force=False (the default), raises SkillSignError if a sidecar
     already exists (Section 7.2.1 step 3). When force=True, the existing
     sidecar check is skipped and the caller is responsible for overwriting.
+
+    on_files is called with the files to be signed before a token is asked for,
+    so that the signer can be shown what the signature will cover.
 
     Raises:
         SkillSignError: Signing or any of its preconditions fails.
@@ -69,6 +78,9 @@ def sign_skill(skill_file: Path, *, force: bool = False) -> dict[str, Any]:
 
     # Step 5: Compute digest
     digest_bytes = compute_skill_digest(entries, skill_id, skill_version)
+
+    if on_files is not None:
+        on_files(entries)
 
     # Step 6-7: Authenticate and obtain Fulcio certificate
     identity_token = get_identity_token()
@@ -132,10 +144,10 @@ def _read_entries(skill_file: Path, skill_name: str) -> tuple[FileEntry, ...]:
     if tree.limit is not None:
         raise SkillSignError(f"Skill is too large: {tree.limit}", exit_code=10)
     if tree.refused:
-        listed = "".join(
-            f"\n  {escape_path(entry.path)}: {entry.reason}" for entry in tree.refused
+        listed = ", ".join(
+            f"{escape_path(entry.path)}: {entry.reason}" for entry in tree.refused
         )
-        raise SkillSignError(f"Cannot sign a skill that holds:{listed}", exit_code=10)
+        raise SkillSignError(f"Cannot sign a skill that holds {listed}", exit_code=10)
     if all(entry.path != skill_name for entry in tree.entries):
         raise SkillSignError(
             f"Skill file not found: {escape_path(str(skill_file))}", exit_code=10
