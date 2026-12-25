@@ -38,7 +38,7 @@ You are a policy engine security reviewer specializing in trust policy design, r
 1. Read the specification focusing on Section 10 and Section 9 (CLI flags)
 2. Enumerate all policy evaluation paths (match, no match, error)
 3. Check every flag interaction for consistency
-4. Cross-reference with policy-engine-patterns skill for common vulnerabilities
+4. Cross-reference with skillsign-policy-engine-patterns skill for common vulnerabilities
 5. Test mental model: write a policy, trace evaluation, check result
 
 ## Output Format

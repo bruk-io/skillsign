@@ -11,19 +11,19 @@ Run a comprehensive security review of the SkillSign specification using 6 speci
 
 | Agent | Domain | Skill |
 |-------|--------|-------|
-| `crypto-reviewer` | Cryptographic protocol correctness, Sigstore integration, temporal binding | sigstore-protocol |
-| `input-surface-reviewer` | YAML parsing, UTF-8 handling, canonical form, format restrictions | parser-attack-taxonomy |
-| `identity-reviewer` | Identity claims, namespace ownership, SAN matching, trust boundaries | identity-attack-patterns |
-| `policy-reviewer` | Policy engine design, rule evaluation, max_age_days, flag interactions | policy-engine-patterns |
-| `attack-researcher` | Threat modeling, attack trees, supply chain, downgrade/replay attacks | threat-modeling |
-| `consistency-checker` | Internal consistency, cross-references, completeness, implementability | spec-quality-checklist |
+| `crypto-reviewer` | Cryptographic protocol correctness, Sigstore integration, temporal binding | `skillsign-sigstore-protocol` |
+| `input-surface-reviewer` | YAML parsing, UTF-8 handling, canonical form, format restrictions | `skillsign-parser-attack-taxonomy` |
+| `identity-reviewer` | Identity claims, namespace ownership, SAN matching, trust boundaries | `skillsign-identity-attack-patterns` |
+| `policy-reviewer` | Policy engine design, rule evaluation, max_age_days, flag interactions | `skillsign-policy-engine-patterns` |
+| `attack-researcher` | Threat modeling, attack trees, supply chain, downgrade/replay attacks | `skillsign-threat-modeling` |
+| `consistency-checker` | Internal consistency, cross-references, completeness, implementability | `skillsign-spec-quality-checklist` |
 
 ## Usage
 
 Launch all 6 agents in parallel against the spec:
 
 ```
-Use the crypto-reviewer, input-surface-reviewer, identity-reviewer, policy-reviewer, attack-researcher, and consistency-checker agents to review SkillSignSpec1.0.md
+Use the crypto-reviewer, input-surface-reviewer, identity-reviewer, policy-reviewer, attack-researcher, and consistency-checker agents to review docs/spec.md
 ```
 
 ## Synthesizing Results
