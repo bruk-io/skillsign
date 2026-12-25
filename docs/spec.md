@@ -531,6 +531,10 @@ These are the codes of every command but `hook`, whose codes are those of Sectio
 
 Only a frontmatter `name` written on one line, plain or quoted, is read. Anything that could state a name in another way, or as another text, counts as unreadable: a value continued or listed on the next line, a block scalar, an escape, a tag, an anchor or an alias, a quoted or repeated `name` key, `---` inside the block, a plain value that YAML may take for a number or a YAML 1.1 boolean, a value with space around it or with a character that does not print, and a file that starts with a UTF-16 byte order mark.
 
+**Names of nested skills.** A `.claude/skills` below `cwd` and the project directory is not searched, so a skill in one is blocked even when it is signed, unless its name is given with `--allow`, and it is then not verified. That includes the `dir:name` form of a name. A name that holds `/`, such as `apps/web:deploy`, is blocked before `--allow` is looked at, so it cannot be allowed.
+
+**Other hooks.** The exit code judges the name in the event and no more. Another `PreToolUse` hook on `Skill`, including one from the repository's own settings, can return `updatedInput` and change which skill loads after the check (reproduced on Claude Code 2.1.358 by a security review). Review the `hooks` block of a repository's settings, as well as its `env` block, before starting Claude Code in it.
+
 ---
 
 ## 10. Trust Policies
