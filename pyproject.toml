@@ -17,7 +17,7 @@ dependencies = [
 skillsign = "skillsign.cli:cli"
 
 [build-system]
-requires = ["setuptools>=75.0"]
+requires = ["setuptools==84.2.1"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
@@ -68,7 +68,13 @@ dev = [
     "ruff>=0.9",
     "mypy>=1.14",
     "coverage>=7.6",
+    "ruamel.yaml==0.19.1",
 ]
 docs = [
     "mkdocs-material>=9.6",
 ]
+
+[tool.uv]
+# Exact versions of what builds from source. Today that is only SkillSign
+# itself: every locked dependency ships a wheel for Python 3.15.
+build-constraint-dependencies = ["setuptools==84.2.1"]

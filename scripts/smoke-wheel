@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Install a built wheel next to the locked runtime dependencies, outside the
+# source tree, and import the application modules from it.
+#
+# Usage:
+#   ./scripts/smoke-wheel dist/skillsign-<version>-py3-none-any.whl
+
+wheel="${1:?Usage: smoke-wheel <wheel>}"
+if [[ ! -f "$wheel" ]]; then
+    echo "ERROR: '$wheel' is not a file." >&2
+    exit 1
+fi
+wheel="$(cd "$(dirname "$wheel")" && pwd)/$(basename "$wheel")"
+
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+
+# The locked dependencies only: the source tree itself is not installed.
+(cd "$repo_root" &&
+    UV_PROJECT_ENVIRONMENT="$tmp/venv" uv sync --locked --no-dev --no-install-project)
+uv pip install --python "$tmp/venv/bin/python" --no-deps "$wheel"
+
+cd "$tmp"
+"$tmp/venv/bin/python" -I -c "import skillsign.cli, skillsign.verify, skillsign.signing"
+echo "smoke-wheel: $(basename "$wheel") imports."
