@@ -21,7 +21,6 @@ from sigstore.oidc import Issuer
 from skillsign.domain.errors import SkillSignError
 from skillsign.domain.manifest import Manifest
 from skillsign.domain.signing import SignedEntry, assemble_sidecar
-from skillsign.infra import clock
 from skillsign.infra.signer import read_bundle
 from skillsign.presentation import sign
 from tests.adapters import fields as typed_fields
@@ -410,14 +409,13 @@ def test_sign_skill_uri_san_preferred_over_email(
     assert result["signer"] == "https://github.com/test-user"
 
 
-def _assemble_from(*, bundle, timestamp=None, **fields):
+def _assemble_from(*, bundle, **fields):
     """Assemble a sidecar from what the signer reads out of a bundle."""
     manifest = Manifest(fields.pop("skill_id"), fields.pop("skill_version"))
     assembled = assemble_sidecar(
         SignedEntry(**vars(read_bundle(bundle))),
         manifest=manifest,
         **fields,
-        timestamp=timestamp or clock.now().strftime("%Y-%m-%dT%H:%M:%SZ"),
     )
     return typed_fields(assembled)
 
