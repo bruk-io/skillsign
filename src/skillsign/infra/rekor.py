@@ -11,7 +11,7 @@ from typing import Any
 from sigstore._internal.trust import KeyringPurpose
 from sigstore._utils import KeyID
 
-from skillsign.errors import SkillSignError
+from skillsign.infra.errors import InfraError
 
 _logger = logging.getLogger(__name__)
 
@@ -24,7 +24,7 @@ def verify_set(
     """Check a signed entry timestamp against the Rekor keys in the trust root.
 
     Raises:
-        SkillSignError: No Rekor key in the trust root verifies the signature.
+        InfraError: No Rekor key in the trust root verifies the signature.
     """
     try:
         keyring = trusted_root.rekor_keyring(KeyringPurpose.VERIFY)
@@ -32,7 +32,7 @@ def verify_set(
             key_id=KeyID(bytes.fromhex(log_id)), signature=signature, data=payload
         )
     except Exception as e:
-        raise SkillSignError(f"Signed entry timestamp does not verify: {e}") from e
+        raise InfraError(f"Signed entry timestamp does not verify: {e}", 1) from e
 
 
 def query_rekor_entry(log_index: int) -> dict[str, Any]:
@@ -42,7 +42,7 @@ def query_rekor_entry(log_index: int) -> dict[str, Any]:
     Returns the parsed entry dict.
 
     Raises:
-        SkillSignError: The query fails or returns no usable entry.
+        InfraError: The query fails or returns no usable entry.
     """
     lookup_url = f"{_REKOR_BASE_URL}/api/v1/log/entries?logIndex={log_index}"
 
@@ -56,21 +56,21 @@ def query_rekor_entry(log_index: int) -> dict[str, Any]:
         with urllib.request.urlopen(req, timeout=30) as resp:
             entries = json.loads(resp.read())
     except (urllib.error.URLError, OSError, TimeoutError) as e:
-        raise SkillSignError(
+        raise InfraError(
             f"Rekor query failed for log_index {log_index}: {e}",
-            exit_code=1,
+            1,
         ) from e
     except (json.JSONDecodeError, ValueError) as e:
-        raise SkillSignError(
+        raise InfraError(
             f"Rekor returned invalid JSON for log_index {log_index}: {e}",
-            exit_code=1,
+            1,
         ) from e
 
     # Response is a dict keyed by entry UUID
     if not entries or not isinstance(entries, dict):
-        raise SkillSignError(
+        raise InfraError(
             f"Rekor returned no entries for log_index {log_index}",
-            exit_code=1,
+            1,
         )
 
     entry_uuid = next(iter(entries))

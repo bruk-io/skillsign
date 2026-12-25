@@ -4,7 +4,7 @@ import hashlib
 
 import pytest
 
-from skillsign.digest import (
+from skillsign.domain.digest import (
     EntryDifferences,
     FileEntry,
     compare_entries,
@@ -15,7 +15,7 @@ from skillsign.digest import (
     validate_skill_id,
     validate_skill_version,
 )
-from skillsign.errors import SkillSignError
+from skillsign.domain.errors import SkillSignError
 
 # --- skill_id validation: valid ---
 

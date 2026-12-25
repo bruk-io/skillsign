@@ -9,9 +9,11 @@ from pathlib import Path
 
 import pytest
 
-from skillsign import skill_tree
-from skillsign.errors import SkillSignError
-from skillsign.skill_tree import RefusedEntry, find_sidecar, read_skill_tree
+from skillsign.domain import skill_tree
+from skillsign.domain.errors import SkillSignError
+from skillsign.domain.skill_tree import RefusedEntry
+from skillsign.infra import skill_tree as walking
+from skillsign.presentation.skills import find_sidecar, read_skill_tree
 
 
 def _write(path: Path, content: bytes = b"x") -> Path:
@@ -146,7 +148,7 @@ def test_two_sidecar_names_are_refused(skill: Path) -> None:
 
 
 def test_file_limit(skill: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(skill_tree, "_MAX_FILES", 3)
+    monkeypatch.setattr(skill_tree, "MAX_FILES", 3)
     _write(skill.parent / "a")
     _write(skill.parent / "b")
     _write(skill.parent / "SKILL.md.skillsign")
@@ -159,7 +161,7 @@ def test_file_limit(skill: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 def test_entry_limit_counts_every_kind(
     skill: Path, monkeypatch: pytest.MonkeyPatch, kind: str
 ) -> None:
-    monkeypatch.setattr(skill_tree, "_MAX_ENTRIES", 20)
+    monkeypatch.setattr(skill_tree, "MAX_ENTRIES", 20)
     for number in range(19):
         entry = skill.parent / f"e{number:02}"
         if kind == "directory":
@@ -172,7 +174,7 @@ def test_entry_limit_counts_every_kind(
 
 
 def test_depth_limit(skill: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(skill_tree, "_MAX_DEPTH", 3)
+    monkeypatch.setattr(skill_tree, "MAX_DEPTH", 3)
     _write(skill.parent / "1" / "2" / "3" / "f")
     assert read_skill_tree(skill).limit is None
     (skill.parent / "1" / "2" / "3" / "4").mkdir()
@@ -182,7 +184,7 @@ def test_depth_limit(skill: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 def test_content_limit_stops_reading(
     skill: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(skill_tree, "_MAX_BYTES", 1000)
+    monkeypatch.setattr(skill_tree, "MAX_BYTES", 1000)
     _write(skill.parent / "a.bin", b"a" * 600)
     _write(skill.parent / "b.bin", b"b" * 100_000)
     read: list[int] = []
@@ -193,7 +195,7 @@ def test_content_limit_stops_reading(
         read.append(len(chunk))
         return chunk
 
-    monkeypatch.setattr(skill_tree.os, "read", counting_read)
+    monkeypatch.setattr(walking.os, "read", counting_read)
     assert read_skill_tree(skill).limit == "more than 1000 bytes of content"
     assert sum(read) == 1001
 

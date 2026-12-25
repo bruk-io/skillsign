@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from click.testing import CliRunner
 
-from skillsign.cli import cli
+from skillsign.app import cli
 
 _EXPECT = [
     "--signer",
@@ -120,7 +120,7 @@ def test_exit_10_for_verify_missing_required_arg(runner: CliRunner) -> None:
 
 
 def test_exit_code_constants_have_correct_values() -> None:
-    from skillsign.exit_codes import (
+    from skillsign.domain.exit_codes import (
         EXIT_CLI_ERROR,
         EXIT_FAILURE,
         EXIT_POLICY_FAIL,
@@ -141,16 +141,20 @@ def test_exit_code_constants_have_correct_values() -> None:
 
 
 def test_skillsign_error_default_exit_code() -> None:
-    from skillsign.errors import SkillSignError
-    from skillsign.exit_codes import EXIT_FAILURE
+    from skillsign.domain.errors import SkillSignError
+    from skillsign.domain.exit_codes import EXIT_FAILURE
 
     err = SkillSignError("test failure")
     assert err.exit_code == EXIT_FAILURE
 
 
 def test_skillsign_error_custom_exit_code() -> None:
-    from skillsign.errors import SkillSignError
-    from skillsign.exit_codes import EXIT_CLI_ERROR, EXIT_POLICY_FAIL, EXIT_UNSIGNED
+    from skillsign.domain.errors import SkillSignError
+    from skillsign.domain.exit_codes import (
+        EXIT_CLI_ERROR,
+        EXIT_POLICY_FAIL,
+        EXIT_UNSIGNED,
+    )
 
     err = SkillSignError("unsigned", exit_code=EXIT_UNSIGNED)
     assert err.exit_code == 2
@@ -169,7 +173,7 @@ def test_skillsign_error_custom_exit_code() -> None:
 
 def test_exit_severity_tampered_beats_policy_fail() -> None:
     """TAMPERED(1) + POLICY_FAIL(3) must yield exit 1, not 3."""
-    from skillsign.cli import _EXIT_SEVERITY
+    from skillsign.presentation.cli import _EXIT_SEVERITY
 
     # Severity of 1 (TAMPERED/hard failure) must be higher than 3 (POLICY_FAIL)
     assert _EXIT_SEVERITY[1] > _EXIT_SEVERITY[3]
@@ -177,14 +181,14 @@ def test_exit_severity_tampered_beats_policy_fail() -> None:
 
 def test_exit_severity_policy_fail_beats_unsigned() -> None:
     """POLICY_FAIL(3) must rank above UNSIGNED(2)."""
-    from skillsign.cli import _EXIT_SEVERITY
+    from skillsign.presentation.cli import _EXIT_SEVERITY
 
     assert _EXIT_SEVERITY[3] > _EXIT_SEVERITY[2]
 
 
 def test_exit_severity_unsigned_beats_verified() -> None:
     """UNSIGNED(2) must rank above VERIFIED(0)."""
-    from skillsign.cli import _EXIT_SEVERITY
+    from skillsign.presentation.cli import _EXIT_SEVERITY
 
     assert _EXIT_SEVERITY[2] > _EXIT_SEVERITY[0]
 
@@ -265,7 +269,7 @@ def _make_test_pem() -> str:
 
 
 def test_extract_cert_names_returns_subject_and_issuer() -> None:
-    from skillsign.cli import _extract_cert_names
+    from skillsign.domain.sidecar import certificate_names as _extract_cert_names
 
     pem = _make_test_pem()
     subject_cn, issuer_cn = _extract_cert_names(pem)
@@ -282,7 +286,7 @@ def test_extract_cert_names_no_cn_falls_back_to_unknown() -> None:
     from cryptography.hazmat.primitives.serialization import Encoding
     from cryptography.x509.oid import NameOID
 
-    from skillsign.cli import _extract_cert_names
+    from skillsign.domain.sidecar import certificate_names as _extract_cert_names
 
     key = ec.generate_private_key(ec.SECP256R1())
     # Use OU instead of CN so CN is absent
@@ -304,7 +308,9 @@ def test_extract_cert_names_no_cn_falls_back_to_unknown() -> None:
 
 
 def test_format_inspect_output_contains_all_fields() -> None:
-    from skillsign.cli import _format_inspect_output
+    from skillsign.presentation.output import (
+        format_inspect_output as _format_inspect_output,
+    )
 
     pem = _make_test_pem()
     data = {
@@ -334,7 +340,9 @@ def test_format_inspect_output_contains_all_fields() -> None:
 
 
 def test_format_inspect_output_label_alignment() -> None:
-    from skillsign.cli import _format_inspect_output
+    from skillsign.presentation.output import (
+        format_inspect_output as _format_inspect_output,
+    )
 
     pem = _make_test_pem()
     data = {
@@ -348,7 +356,7 @@ def test_format_inspect_output_label_alignment() -> None:
         "rekor_timestamp": "2026-01-01T00:00:01Z",
         "certificate": pem,
     }
-    from skillsign.cli import _extract_cert_names
+    from skillsign.domain.sidecar import certificate_names as _extract_cert_names
 
     subject_cn, issuer_cn = _extract_cert_names(pem)
     output = _format_inspect_output("SKILL.md", data, subject_cn, issuer_cn)
@@ -404,11 +412,11 @@ def test_verify_json_unsigned(runner: CliRunner) -> None:
         skill = Path(tmpdir) / "SKILL.md"
         skill.write_text("# SKILL\n")
 
-        from skillsign.verify import VerificationResult
+        from skillsign.domain.verify import VerificationResult
 
         mock_meta: dict = {}
         with patch(
-            "skillsign.verify.verify_skill",
+            "skillsign.presentation.verify.verify_skill",
             return_value=(VerificationResult.UNSIGNED, mock_meta),
         ):
             result = runner.invoke(
@@ -429,7 +437,7 @@ def test_verify_json_verified(runner: CliRunner) -> None:
         skill = Path(tmpdir) / "SKILL.md"
         skill.write_text("# SKILL\n")
 
-        from skillsign.verify import VerificationResult
+        from skillsign.domain.verify import VerificationResult
 
         mock_meta = {
             "signer": "https://github.com/test-org/repo",
@@ -438,7 +446,7 @@ def test_verify_json_verified(runner: CliRunner) -> None:
             "skill_version": "1.0.0",
         }
         with patch(
-            "skillsign.verify.verify_skill",
+            "skillsign.presentation.verify.verify_skill",
             return_value=(VerificationResult.VERIFIED, mock_meta),
         ):
             result = runner.invoke(
@@ -463,11 +471,11 @@ def test_verify_json_multi_file(runner: CliRunner) -> None:
         skill1.write_text("# SKILL\n")
         skill2.write_text("# SKILL\n")
 
-        from skillsign.verify import VerificationResult
+        from skillsign.domain.verify import VerificationResult
 
         mock_meta: dict = {}
         with patch(
-            "skillsign.verify.verify_skill",
+            "skillsign.presentation.verify.verify_skill",
             return_value=(VerificationResult.UNSIGNED, mock_meta),
         ):
             result = runner.invoke(
@@ -519,7 +527,9 @@ def test_inspect_json_signed(runner: CliRunner) -> None:
             "signature": "c" * 64,
             "rekor_set": "d" * 64,
         }
-        with patch("skillsign.sidecar.read_sidecar", return_value=sidecar_data):
+        with patch(
+            "skillsign.presentation.skills.read_sidecar", return_value=sidecar_data
+        ):
             sidecar.write_text("placeholder")
             result = runner.invoke(cli, ["--format", "json", "inspect", str(skill)])
 
@@ -540,7 +550,7 @@ def test_inspect_json_signed(runner: CliRunner) -> None:
 
 
 def test_auth_status_json_not_authenticated(runner: CliRunner) -> None:
-    with patch("skillsign.auth._detect_ambient_credential", return_value=None):
+    with patch("skillsign.infra.auth.detect_ambient_credential", return_value=None):
         result = runner.invoke(cli, ["--format", "json", "auth", "status"])
 
     assert result.exit_code == 0
@@ -558,7 +568,9 @@ def test_auth_status_json_authenticated(runner: CliRunner) -> None:
     mock_token.in_validity_period.return_value = True
 
     with (
-        patch("skillsign.auth._detect_ambient_credential", return_value="raw-token"),
+        patch(
+            "skillsign.infra.auth.detect_ambient_credential", return_value="raw-token"
+        ),
         patch("sigstore.oidc.IdentityToken", return_value=mock_token),
     ):
         result = runner.invoke(cli, ["--format", "json", "auth", "status"])
@@ -578,7 +590,9 @@ def test_auth_status_json_expired(runner: CliRunner) -> None:
     mock_token.in_validity_period.return_value = False
 
     with (
-        patch("skillsign.auth._detect_ambient_credential", return_value="raw-token"),
+        patch(
+            "skillsign.infra.auth.detect_ambient_credential", return_value="raw-token"
+        ),
         patch("sigstore.oidc.IdentityToken", return_value=mock_token),
     ):
         result = runner.invoke(cli, ["--format", "json", "auth", "status"])
@@ -614,8 +628,8 @@ def test_sign_json_output(runner: CliRunner) -> None:
             "files": (),
         }
         with (
-            patch("skillsign.signing.sign_skill", return_value=sidecar_data),
-            patch("skillsign.sidecar.write_sidecar"),
+            patch("skillsign.presentation.sign.sign_skill", return_value=sidecar_data),
+            patch("skillsign.presentation.skills.write_sidecar"),
         ):
             result = runner.invoke(cli, ["--format", "json", "sign", str(skill)])
 
@@ -636,7 +650,7 @@ def test_auth_login_json_output(runner: CliRunner) -> None:
     mock_token.identity = "https://github.com/test-org/test-repo"
     mock_token.federated_issuer = "https://oauth2.sigstore.dev/auth"
 
-    with patch("skillsign.auth.get_identity_token", return_value=mock_token):
+    with patch("skillsign.infra.auth.get_identity_token", return_value=mock_token):
         result = runner.invoke(cli, ["--format", "json", "auth", "login"])
 
     assert result.exit_code == 0

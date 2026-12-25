@@ -11,14 +11,14 @@ import pytest
 from cryptography.hazmat.primitives.serialization import Encoding
 from strictyaml import load
 
-from skillsign.digest import FileEntry
-from skillsign.errors import (
+from skillsign.domain.digest import FileEntry
+from skillsign.domain.errors import (
     MalformedSidecarError,
     SidecarNotRegularError,
     SidecarTooLargeError,
     SkillSignError,
 )
-from skillsign.sidecar import (
+from skillsign.domain.sidecar import (
     _append_literal_block,
     _append_scalar,
     _build_yaml,
@@ -28,10 +28,9 @@ from skillsign.sidecar import (
     _validate_rekor_log_id,
     _validate_signer,
     _validate_timestamp,
-    read_sidecar,
     require_writable_skill_version,
-    write_sidecar,
 )
+from skillsign.presentation.skills import read_sidecar, write_sidecar
 from tests.conftest import make_test_cert
 
 _FILES = (FileEntry("SKILL.md", "c" * 64, executable=False),)
@@ -256,7 +255,9 @@ class TestWriteSidecar:
             created_tmp_files.append(path)
             return fd, path
 
-        with patch("skillsign.sidecar.tempfile.mkstemp", side_effect=tracking_mkstemp):
+        with patch(
+            "skillsign.infra.sidecar.tempfile.mkstemp", side_effect=tracking_mkstemp
+        ):
             write_sidecar(_SAMPLE_SIDECAR, output)
 
         for tmp in created_tmp_files:
@@ -267,7 +268,7 @@ class TestWriteSidecar:
         output = tmp_path / "SKILL.md.skillsign"
         with (
             patch(
-                "skillsign.sidecar.tempfile.mkstemp",
+                "skillsign.infra.sidecar.tempfile.mkstemp",
                 side_effect=OSError("disk full"),
             ),
             pytest.raises(SkillSignError) as exc_info,
@@ -280,7 +281,7 @@ class TestWriteSidecar:
         output = tmp_path / "SKILL.md.skillsign"
         with (
             patch(
-                "skillsign.sidecar.Path.rename",
+                "skillsign.infra.sidecar.Path.rename",
                 side_effect=OSError("rename failed"),
             ),
             pytest.raises(SkillSignError) as exc_info,
@@ -292,7 +293,7 @@ class TestWriteSidecar:
         output = tmp_path / "SKILL.md.skillsign"
         with (
             patch(
-                "skillsign.sidecar.Path.rename",
+                "skillsign.infra.sidecar.Path.rename",
                 side_effect=OSError("rename failed"),
             ),
             pytest.raises(SkillSignError),
@@ -728,7 +729,10 @@ def test_files_out_of_order_or_repeated_are_malformed(
 def test_many_items_are_refused_before_parsing(tmp_path: Path) -> None:
     content = _valid_sidecar_content() + "- x\n" * 100_000
     path = _make_sidecar(tmp_path, content)
-    with patch("skillsign.sidecar.load") as parse, pytest.raises(MalformedSidecarError):
+    with (
+        patch("skillsign.domain.sidecar.load") as parse,
+        pytest.raises(MalformedSidecarError),
+    ):
         read_sidecar(path)
     parse.assert_not_called()
 
@@ -737,7 +741,7 @@ def test_too_many_files_are_refused_before_parsing(tmp_path: Path) -> None:
     files = [FileEntry(f"{n:04}", "c" * 64, executable=False) for n in range(1001)]
     path = _make_sidecar(tmp_path, _build_yaml({**_valid_data(), "files": files}))
     with (
-        patch("skillsign.sidecar.load") as parse,
+        patch("skillsign.domain.sidecar.load") as parse,
         pytest.raises(SidecarTooLargeError, match="1000 files"),
     ):
         read_sidecar(path)
@@ -762,7 +766,10 @@ def test_hidden_line_breaks_are_refused_before_parsing(
     content = _valid_sidecar_content()
     assert old in content
     path = _make_sidecar(tmp_path, content.replace(old, new, 1))
-    with patch("skillsign.sidecar.load") as parse, pytest.raises(MalformedSidecarError):
+    with (
+        patch("skillsign.domain.sidecar.load") as parse,
+        pytest.raises(MalformedSidecarError),
+    ):
         read_sidecar(path)
     parse.assert_not_called()
 
@@ -784,7 +791,10 @@ def test_file_lines_out_of_shape_are_refused_before_parsing(
     content = _valid_sidecar_content()
     assert old in content
     path = _make_sidecar(tmp_path, content.replace(old, new, 1))
-    with patch("skillsign.sidecar.load") as parse, pytest.raises(MalformedSidecarError):
+    with (
+        patch("skillsign.domain.sidecar.load") as parse,
+        pytest.raises(MalformedSidecarError),
+    ):
         read_sidecar(path)
     parse.assert_not_called()
 
@@ -871,7 +881,7 @@ def test_version_that_is_accepted_reads_back(tmp_path: Path, version: str) -> No
 
 def test_honest_sidecar_is_parsed_once(tmp_path: Path) -> None:
     path = _make_sidecar(tmp_path, _valid_sidecar_content())
-    with patch("skillsign.sidecar.load", wraps=load) as parse:
+    with patch("skillsign.domain.sidecar.load", wraps=load) as parse:
         read_sidecar(path)
     assert parse.call_count == 1
 

@@ -5,17 +5,21 @@ from typing import Any
 
 import pytest
 
-from skillsign.errors import SkillSignError
-from skillsign.skill_tree import RefusedEntry, SkillTree
-from skillsign.verify import (
+from skillsign.app import real_edges
+from skillsign.domain.errors import SkillSignError
+from skillsign.domain.skill_tree import RefusedEntry, SkillTree
+from skillsign.domain.verify import (
     ExpectedSigner,
     VerificationResult,
     _difference_lines,
     _is_email_signer,
-    _verify_parsed_inputs,
     certificate_issuer,
     exit_code_for,
+    judge,
+    judge_owner,
 )
+from skillsign.presentation.verify import as_trust
+from skillsign.presentation.verify import verify_skill as _verify_skill
 from tests.conftest import (
     ISSUER,
     ISSUER_V1_OID,
@@ -30,6 +34,11 @@ from tests.conftest import (
     now_timestamp,
 )
 
+
+def verify_skill(*args, **kwargs):
+    return _verify_skill(*args, edges=real_edges(), **kwargs)
+
+
 _EXPECTED = ExpectedSigner(SIGNER_URL, ISSUER)
 _CONTENT = b"# My Skill\n\nDoes stuff.\n"
 _ROOT = FakeTrustedRoot()
@@ -43,7 +52,10 @@ def _verify(
     expected: ExpectedSigner = _EXPECTED,
 ) -> tuple[VerificationResult, dict[str, Any]]:
     tree = SkillTree(entries=(file_entry("SKILL.md", content),), refused=())
-    return _verify_parsed_inputs(tree, sidecar, None, trusted_root, expected)
+    judged = judge(tree, sidecar, None, as_trust(trusted_root), expected)
+    if judged.entry is None:
+        return (judged.result, judged.meta)
+    return judge_owner(sidecar, judged.meta)
 
 
 # ---------------------------------------------------------------------------
@@ -195,7 +207,7 @@ def test_certificate_issuer_is_none_without_extension() -> None:
 
 
 # ---------------------------------------------------------------------------
-# _verify_parsed_inputs
+# judge, then judge_owner
 # ---------------------------------------------------------------------------
 
 
@@ -359,8 +371,7 @@ def test_verify_skill_rejects_offline_and_strict() -> None:
 
     import pytest
 
-    from skillsign.errors import SkillSignError
-    from skillsign.verify import verify_skill
+    from skillsign.domain.errors import SkillSignError
 
     with pytest.raises(SkillSignError, match="mutually exclusive") as exc_info:
         verify_skill(

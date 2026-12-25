@@ -24,5 +24,5 @@ trap 'rm -rf "$tmp"' EXIT
 uv pip install --python "$tmp/venv/bin/python" --no-deps "$wheel"
 
 cd "$tmp"
-"$tmp/venv/bin/python" -I -c "import skillsign.cli, skillsign.verify, skillsign.signing"
+"$tmp/venv/bin/python" -I -c "import skillsign.app, skillsign.presentation.verify"
 echo "smoke-wheel: $(basename "$wheel") imports."

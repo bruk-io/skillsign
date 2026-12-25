@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 import rfc8785
 
-from skillsign.errors import SkillSignError
+from skillsign.domain.errors import SkillSignError
 
 SKILL_DOMAIN_SEPARATOR = b"skillsign:v2"
 NULL_SEP = b"\x00"

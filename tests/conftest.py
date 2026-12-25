@@ -22,8 +22,8 @@ from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 from sigstore._internal.trust import Keyring, KeyringPurpose, RekorKeyring
 from sigstore_models.common import v1 as common_v1
 
-from skillsign.digest import FileEntry, compute_skill_digest
-from skillsign.log_entry import log_entry_from_sidecar, set_payload
+from skillsign.domain.digest import FileEntry, compute_skill_digest
+from skillsign.domain.log_entry import log_entry_from_sidecar, set_payload
 
 SIGNER_URL = "https://github.com/test-org/repo"
 SIGNER_EMAIL = "testuser@gmail.com"

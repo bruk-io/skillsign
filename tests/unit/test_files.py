@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from skillsign.errors import SkillSignError
-from skillsign.files import expand_paths
+from skillsign.domain.errors import SkillSignError
+from skillsign.presentation.skills import expand_paths
 
 # These touch the file system, so they are integration tests where they live
 pytestmark = pytest.mark.integration

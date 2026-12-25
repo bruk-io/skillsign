@@ -1,0 +1,85 @@
+"""The text the commands print."""
+
+from collections.abc import Sequence
+from typing import Any
+
+from skillsign.domain.digest import FileEntry, escape_path
+
+
+def error_lines(meta: dict[str, Any]) -> list[str]:
+    """Return the lines of a result's error, each one escaped.
+
+    Only a message built from lines has more than one, so that no file name or
+    signed value can add a line.
+    """
+    if "error" not in meta:
+        return []
+    lines = meta.get("error_lines", (meta["error"],))
+    return [escape_path(str(line)) for line in lines]
+
+
+def format_verification_output(
+    file: str, result_value: str, meta: dict[str, Any]
+) -> str:
+    """Format a single file's verification result for display."""
+    file = escape_path(file)
+    lines_of_error = error_lines(meta)
+    meta = {key: escape_path(str(value)) for key, value in meta.items()}
+    if result_value == "VERIFIED":
+        return (
+            f"{file}: VERIFIED\n"
+            f"  Signer: {meta['signer']}\n"
+            f"  Issuer: {meta['issuer']}\n"
+            f"  Skill:  {meta['skill_id']} v{meta['skill_version']}"
+        )
+    if result_value == "UNSIGNED":
+        return f"{file}: UNSIGNED (no sidecar found)"
+    return "\n".join(
+        [f"{file}: {result_value}", *(f"  {line}" for line in lines_of_error)]
+    )
+
+
+def format_files_to_sign(entries: Sequence[FileEntry]) -> str:
+    """Format what a signature is about to cover, warning of hidden files."""
+    paths = [entry.path for entry in entries]
+    lines = [f"Files to sign ({len(paths)}):"]
+    lines += [f"  {escape_path(path)}" for path in paths]
+    hidden = [p for p in paths if any(s.startswith(".") for s in p.split("/"))]
+    if hidden:
+        listed = ", ".join(escape_path(path) for path in hidden)
+        lines.append(f"Warning: hidden files are included: {listed}")
+    return "\n".join(lines)
+
+
+def format_sign_output(skill_path: str, sidecar_path: str, signer: str) -> str:
+    """Format sign command output for display."""
+    return (
+        f"Signed: {escape_path(skill_path)}\n"
+        f"Sidecar: {escape_path(sidecar_path)}\n"
+        f"Signer: {escape_path(signer)}"
+    )
+
+
+def format_inspect_output(
+    file: str, data: dict[str, Any], subject_cn: str, issuer_cn: str
+) -> str:
+    """Format inspect metadata for display."""
+    file = escape_path(file)
+    paths = [escape_path(entry.path) for entry in data.get("files", ())]
+    data = {key: escape_path(str(value)) for key, value in data.items()}
+    subject_cn, issuer_cn = escape_path(subject_cn), escape_path(issuer_cn)
+    lines = [
+        f"{file}: SIGNED",
+        f"  Signer:                {data['signer']}",
+        f"  Skill ID:              {data['skill_id']}",
+        f"  Skill Version:         {data['skill_version']}",
+        f"  Timestamp (unsigned):  {data['timestamp']}",
+        f"  Digest:                {data['digest']}",
+        f"  Rekor Log ID:          {data['rekor_log_id']}",
+        f"  Rekor Timestamp:       {data['rekor_timestamp']}",
+        f"  Cert Subject CN:       {subject_cn}",
+        f"  Cert Issuer CN:        {issuer_cn}",
+        f"  Files:                 {len(paths)}",
+        *(f"    {path}" for path in paths),
+    ]
+    return "\n".join(lines)
