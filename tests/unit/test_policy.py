@@ -41,6 +41,8 @@ def _decide(
     skill_id: str = _SKILL,
     age: timedelta = timedelta(),
     check_age: bool = True,
+    repository: str | None = None,
+    ref: str | None = None,
 ) -> Decision:
     return decide(
         policy,
@@ -50,6 +52,8 @@ def _decide(
         signed_at=_NOW - age,
         now=_NOW,
         check_age=check_age,
+        source_repository=repository,
+        source_ref=ref,
     )
 
 
@@ -376,3 +380,164 @@ def test_effective_mode_refuses(
         effective_mode(policy, strict=strict, offline=offline, offline_age_skip=skip)
 
     assert error.value.exit_code == 10
+
+
+_BOTH = Rule(
+    Action.ALLOW,
+    signer=_SIGNER,
+    issuer=_ISSUER,
+    signer_repo="acme/repo",
+    signer_ref="refs/heads/main",
+)
+
+
+def test_parse_reads_signer_repo_and_signer_ref() -> None:
+    policy = _parse(
+        _HEAD
+        + _RULE
+        + "      signer_repo: acme/my_repo.py\n"
+        + "      signer_ref: refs/tags/v1\n"
+    )
+
+    rule = policy.rules[0]
+    assert (rule.signer_repo, rule.signer_ref) == ("acme/my_repo.py", "refs/tags/v1")
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "Acme/repo",
+        "acme/Repo",
+        "acme",
+        "acme/",
+        "/repo",
+        "acme/repo/extra",
+        "acme/.",
+        "acme/..",
+        "ac_me/repo",
+        "acme/*",
+        "acme/repo ",
+        "acme/repo\n",
+        "https://github.com/acme/repo",
+        "acme/r\u00e9po",
+    ],
+)
+def test_malformed_signer_repo_exits_10(value: str) -> None:
+    with pytest.raises(SkillSignError, match="signer_repo") as exc_info:
+        Rule(Action.ALLOW, signer=_SIGNER, issuer=_ISSUER, signer_repo=value)
+    assert exc_info.value.exit_code == 10
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "main",
+        "heads/main",
+        "Refs/heads/main",
+        "",
+        "refs/heads/*",
+        "refs/heads/ma?n",
+        "refs/heads/[m]ain",
+        "refs/heads/a\\b",
+        "refs/heads/main~1",
+        "refs/heads/main^",
+        "refs/heads/a:b",
+        "refs/heads/a..b",
+        "refs/heads/a b",
+        "refs/heads/main\n",
+        "refs/heads/a\x00",
+        "refs/heads/a\x7f",
+    ],
+)
+def test_malformed_signer_ref_exits_10(value: str) -> None:
+    with pytest.raises(SkillSignError, match="signer_ref") as exc_info:
+        Rule(Action.ALLOW, signer=_SIGNER, issuer=_ISSUER, signer_ref=value)
+    assert exc_info.value.exit_code == 10
+
+
+@pytest.mark.parametrize(
+    "field",
+    ["signer_repo: Acme/repo", "signer_ref: main", 'signer_ref: "refs/heads/*"'],
+)
+def test_parse_refuses_malformed_source_fields(field: str) -> None:
+    with pytest.raises(SkillSignError) as exc_info:
+        _parse(_HEAD + _RULE + f"      {field}\n")
+    assert exc_info.value.exit_code == 10
+
+
+@pytest.mark.parametrize(
+    ("repository", "ref", "allowed"),
+    [
+        ("acme/repo", "refs/heads/main", True),
+        ("Acme/Repo", "refs/heads/main", True),
+        ("acme/other", "refs/heads/main", False),
+        ("acme/repo", "refs/heads/Main", False),
+        ("acme/repo", "refs/heads/main2", False),
+        (None, "refs/heads/main", False),
+        ("acme/repo", None, False),
+        (None, None, False),
+    ],
+)
+def test_source_fields_must_both_match(
+    repository: str | None, ref: str | None, allowed: bool
+) -> None:
+    policy = Policy(rules=(_BOTH,))
+
+    decision = _decide(policy, repository=repository, ref=ref)
+
+    assert decision.allowed is allowed
+
+
+def test_signer_repo_refuses_a_letter_that_only_lowers_to_ascii() -> None:
+    rule = Rule(Action.ALLOW, signer=_SIGNER, issuer=_ISSUER, signer_repo="k/repo")
+
+    assert not _decide(Policy(rules=(rule,)), repository="\u212a/repo").allowed
+
+
+def test_other_fields_must_match_beside_the_source_fields() -> None:
+    decision = _decide(
+        Policy(rules=(_BOTH,)),
+        signer=_EMAIL,
+        repository="acme/repo",
+        ref="refs/heads/main",
+    )
+
+    assert not decision.allowed
+
+
+@pytest.mark.parametrize(
+    ("repository", "ref", "allowed"),
+    [
+        ("acme/repo", "refs/heads/main", False),
+        ("acme/repo", "refs/heads/dev", True),
+        ("acme/other", "refs/heads/main", True),
+        (None, None, True),
+    ],
+)
+def test_deny_rule_with_source_fields_needs_every_field(
+    repository: str | None, ref: str | None, allowed: bool
+) -> None:
+    deny = Rule(
+        Action.DENY,
+        signer=_SIGNER,
+        signer_repo="acme/repo",
+        signer_ref="refs/heads/main",
+    )
+    allow = Rule(Action.ALLOW, signer=_SIGNER, issuer=_ISSUER)
+
+    decision = _decide(Policy(rules=(deny, allow)), repository=repository, ref=ref)
+
+    assert decision.allowed is allowed
+
+
+@pytest.mark.parametrize("action", [Action.ALLOW, Action.DENY])
+@pytest.mark.parametrize(
+    "fields",
+    [{"signer_repo": "acme/repo"}, {"signer_ref": "refs/heads/main"}],
+)
+def test_source_fields_alone_do_not_make_a_rule(
+    action: Action, fields: dict[str, str]
+) -> None:
+    with pytest.raises(SkillSignError) as exc_info:
+        Rule(action, **fields)
+    assert exc_info.value.exit_code == 10

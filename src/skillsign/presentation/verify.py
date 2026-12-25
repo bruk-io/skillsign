@@ -202,6 +202,7 @@ def _verify(
         sidecar,
         judged.entry,
         outcome.details,
+        source=judged.source,
         now=now,
         check_age=check_age,
     )

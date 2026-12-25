@@ -1588,3 +1588,92 @@ def test_offline_age_skip_matches_the_rest_and_says_so(tmp_path: Path) -> None:
     assert "max_age_days of policy rule 1 was not checked" in text.stdout
     warnings = _rows(as_json)[0]["warnings"]
     assert any("max_age_days" in warning for warning in warnings)
+
+
+# ---------------------------------------------------------------------------
+# signer_repo and signer_ref: the values come from the certificate's extensions
+# ---------------------------------------------------------------------------
+
+# A reusable workflow: the SAN names its repository, the extensions the caller's
+_SHARED = "https://github.com/test-org/signing/.github/workflows/sign.yml@refs/heads/v9"
+_CALLER_URI = "https://github.com/Caller-Org/app"
+
+
+def _called(tmp_path: Path, **extensions: Any) -> Path:
+    return _skill(tmp_path, signer=_SHARED, **extensions)
+
+
+def _source_rule(action: str, field: str) -> str:
+    lines = [f"  - {action}:", f"      signer: {_SHARED}", f"      issuer: {ISSUER}"]
+    return "\n".join([*lines, f"      {field}", ""])
+
+
+@pytest.mark.parametrize(
+    ("field", "code"),
+    [
+        ("signer_repo: caller-org/app", 0),
+        ("signer_repo: test-org/signing", 3),
+        ("signer_ref: refs/tags/v1", 0),
+        ("signer_ref: refs/tags/V1", 3),
+        ("signer_ref: refs/heads/v9", 3),
+    ],
+)
+def test_source_fields_are_matched_against_the_extensions(
+    tmp_path: Path, field: str, code: int
+) -> None:
+    skill = _called(
+        tmp_path, source_repository_uri=_CALLER_URI, source_ref="refs/tags/v1"
+    )
+    policy = _write_policy(tmp_path, _source_rule("allow", field))
+
+    result = _invoke("--policy", policy, skill)
+
+    assert result.exit_code == code, result.output
+
+
+@pytest.mark.parametrize(
+    "extensions",
+    [{}, {"source_repository_uri": "https://gitlab.com/caller-org/app"}],
+    ids=["absent", "other-host"],
+)
+def test_certificate_without_a_source_matches_no_rule_naming_it(
+    tmp_path: Path, extensions: dict[str, str]
+) -> None:
+    skill = _called(tmp_path, **extensions)
+    field = "signer_repo: caller-org/app"
+    allow = _write_policy(tmp_path, _source_rule("allow", field))
+
+    assert _invoke("--policy", allow, skill).exit_code == 3
+
+    allow_all = f"  - allow:\n      signer: {_SHARED}\n      issuer: {ISSUER}\n"
+    deny = _write_policy(tmp_path, _source_rule("deny", field) + allow_all)
+
+    assert _invoke("--policy", deny, skill).exit_code == 0
+
+
+def test_deny_rule_naming_the_callers_repository_denies(tmp_path: Path) -> None:
+    skill = _called(tmp_path, source_repository_uri=_CALLER_URI)
+    rules = _source_rule("deny", "signer_repo: caller-org/app")
+    rules += f"  - allow:\n      signer: {_SHARED}\n      issuer: {ISSUER}\n"
+
+    result = _invoke("--policy", _write_policy(tmp_path, rules), skill)
+
+    assert result.exit_code == 3, result.output
+    assert "rule 1 denies" in _rows(result)[0]["error"]
+
+
+@pytest.mark.parametrize(
+    "rules",
+    [
+        _source_rule("allow", "signer_repo: Caller-Org/app"),
+        _source_rule("allow", "signer_ref: main"),
+        "  - deny:\n      signer_repo: caller-org/app\n",
+        "  - deny:\n      signer_ref: refs/heads/main\n",
+    ],
+    ids=["uppercase", "short-ref", "deny-repo-only", "deny-ref-only"],
+)
+def test_unusable_source_rule_exits_10(tmp_path: Path, rules: str) -> None:
+    result = _invoke("--policy", _write_policy(tmp_path, rules), _called(tmp_path))
+
+    assert result.exit_code == 10, result.output
+    assert result.stdout == ""

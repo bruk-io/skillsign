@@ -10,11 +10,13 @@ from skillsign.domain.errors import SkillSignError
 from skillsign.domain.identity import ExpectedSigner
 from skillsign.domain.skill_tree import RefusedEntry, SkillTree
 from skillsign.domain.verify import (
+    CertificateSource,
     Trust,
     VerificationResult,
     _difference_lines,
     _is_email_signer,
     certificate_issuer,
+    certificate_source,
     exit_code_for,
     judge,
     judge_owner,
@@ -22,8 +24,10 @@ from skillsign.domain.verify import (
 from skillsign.presentation.verify import as_trust_root
 from tests.adapters import as_meta, as_sidecar, verify_skill
 from tests.unit.material import (
+    BARE_SOURCE_CERT,
     CONTENT,
     CORRUPT_SIGNATURE_SIDECAR,
+    DEEP_PATH_SOURCE_CERT,
     DEFAULT_SIDECAR,
     EMAIL_SIGNER_SIDECAR,
     ISSUER,
@@ -35,12 +39,14 @@ from tests.unit.material import (
     NO_ISSUER_SIDECAR,
     OLD_ISSUER_CERT,
     OTHER_CA_CERT,
+    OTHER_HOST_SOURCE_CERT,
     OTHER_OWNER_SIDECAR,
     OWNER_IN_OTHER_CASE_SIDECAR,
     SHORT_ISSUER_CERT,
     SIGNER_EMAIL,
     SIGNER_URL,
     SKILL_ID,
+    SOURCE_CERT,
     FixedTrustedRoot,
     file_entry,
 )
@@ -194,6 +200,23 @@ def test_expected_signer_rejects_an_empty_issuer() -> None:
 
 def _certificate(pem: str) -> x509.Certificate:
     return x509.load_pem_x509_certificate(pem.encode())
+
+
+@pytest.mark.parametrize(
+    ("pem", "source"),
+    [
+        (SOURCE_CERT, CertificateSource("Caller-Org/app_one", "refs/tags/v1")),
+        (OTHER_HOST_SOURCE_CERT, CertificateSource(None, "refs/heads/main")),
+        (DEEP_PATH_SOURCE_CERT, CertificateSource(None, "refs/heads/main")),
+        (BARE_SOURCE_CERT, CertificateSource(None, None)),
+        (NO_ISSUER_CERT, CertificateSource(None, None)),
+    ],
+    ids=["not-the-san", "other-host", "deep-path", "undecodable", "absent"],
+)
+def test_certificate_source_reads_only_its_own_extensions(
+    pem: str, source: CertificateSource
+) -> None:
+    assert certificate_source(_certificate(pem)) == source
 
 
 def test_certificate_issuer_rejects_a_wrong_der_length() -> None:

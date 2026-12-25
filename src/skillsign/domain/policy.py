@@ -6,6 +6,7 @@ arrives as bytes and the current time as a value.
 """
 
 import re
+import unicodedata
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
@@ -29,6 +30,8 @@ MAX_POLICY_SIZE = 65_536  # 64KB
 _ACTIONS_ISSUER = "https://token.actions.githubusercontent.com"
 _SECONDS_PER_DAY = 86_400
 _DIGITS = re.compile(r"[0-9]+")
+_SIGNER_REPO = re.compile(r"[a-z0-9-]+/[a-z0-9._-]+")
+_REFUSED_IN_REF = frozenset(" *?[\\~^:")
 
 _RULE_SCHEMA = Map(
     {
@@ -36,6 +39,8 @@ _RULE_SCHEMA = Map(
         Optional("issuer"): Str(),
         Optional("signer_org"): Str(),
         Optional("skill_id"): Str(),
+        Optional("signer_repo"): Str(),
+        Optional("signer_ref"): Str(),
         Optional("max_age_days"): Str(),
     }
 )
@@ -73,6 +78,8 @@ class Rule:
     signer_org: str | None = None
     skill_id: str | None = None
     max_age_days: int | None = None
+    signer_repo: str | None = None
+    signer_ref: str | None = None
 
     def __post_init__(self) -> None:
         """Refuse a rule that pins too little, or a value that cannot be used.
@@ -109,6 +116,16 @@ class Rule:
             and validate_skill_id(self.skill_id) != self.skill_id
         ):
             raise PolicyError(f"skill_id has surrounding spaces: {self.skill_id!r}")
+        if self.signer_repo is not None and not _is_signer_repo(self.signer_repo):
+            raise PolicyError(
+                "signer_repo must be owner/name of a GitHub repository in "
+                f"lowercase, got {self.signer_repo!r}"
+            )
+        if self.signer_ref is not None and not _is_signer_ref(self.signer_ref):
+            raise PolicyError(
+                "signer_ref must be a full ref such as refs/heads/main, without "
+                f"wildcards, got {self.signer_ref!r}"
+            )
         if self.max_age_days is not None:
             if self.action is not Action.ALLOW:
                 raise PolicyError("max_age_days is only for an allow rule")
@@ -203,18 +220,26 @@ def decide(
     signed_at: datetime,
     now: datetime,
     check_age: bool,
+    source_repository: str | None,
+    source_ref: str | None,
 ) -> Decision:
     """Return what the policy says about a signature whose checks have passed.
 
     ``signer`` and ``issuer`` are those of the certificate, ``skill_id`` the
     signed one and ``signed_at`` the time that the signed entry timestamp
-    authenticates. It raises SkillSignError when the skill_id is malformed.
+    authenticates. ``source_repository`` (``owner/name``) and ``source_ref`` are
+    what the certificate records of the run that signed, or None where it
+    records nothing, which no rule that names the field matches. It raises
+    SkillSignError when the skill_id is malformed.
     """
     # The digest covers the trimmed skill_id, so padding in a sidecar is not signed
     skill_id = validate_skill_id(skill_id)
     age = (now - signed_at).total_seconds()
     for position, rule in enumerate(policy.rules, start=1):
-        if not _matches(rule, signer=signer, issuer=issuer, skill_id=skill_id):
+        if not (
+            _matches(rule, signer=signer, issuer=issuer, skill_id=skill_id)
+            and _matches_source(rule, repository=source_repository, ref=source_ref)
+        ):
             continue
         limit = rule.max_age_days
         if limit is not None and check_age and age > limit * _SECONDS_PER_DAY:
@@ -274,6 +299,8 @@ def _parse_rule(entry: Mapping[str, Mapping[str, str]]) -> Rule:
         issuer=fields.get("issuer"),
         signer_org=fields.get("signer_org"),
         skill_id=None if skill_id is None else validate_skill_id(skill_id),
+        signer_repo=fields.get("signer_repo"),
+        signer_ref=fields.get("signer_ref"),
         max_age_days=None if max_age_days is None else _parse_days(max_age_days),
     )
 
@@ -289,6 +316,42 @@ def _parse_days(text: str) -> int:
     if not _DIGITS.fullmatch(text) or len(text) > 9:
         raise PolicyError(f"max_age_days must be a positive integer, got {text!r}")
     return int(text)
+
+
+def _is_signer_repo(value: str) -> bool:
+    """Return True if a signer_repo value names one repository."""
+    return bool(_SIGNER_REPO.fullmatch(value)) and value.split("/")[1] not in (
+        ".",
+        "..",
+    )
+
+
+def _is_signer_ref(value: str) -> bool:
+    """Return True if a signer_ref value is a full ref with no pattern in it."""
+    return (
+        value.startswith("refs/")
+        and ".." not in value
+        and not any(
+            char in _REFUSED_IN_REF or unicodedata.category(char) == "Cc"
+            for char in value
+        )
+    )
+
+
+def _matches_source(rule: Rule, *, repository: str | None, ref: str | None) -> bool:
+    """Return True if the rule's signer_repo and signer_ref both match.
+
+    A rule that names one does not match a certificate without it, whether the
+    rule allows or denies.
+    """
+    if rule.signer_repo is not None and (
+        repository is None
+        # Outside ASCII, lower() can turn another letter into an ASCII one
+        or not repository.isascii()
+        or repository.lower() != rule.signer_repo
+    ):
+        return False
+    return rule.signer_ref is None or rule.signer_ref == ref
 
 
 def _matches(rule: Rule, *, signer: str, issuer: str, skill_id: str) -> bool:

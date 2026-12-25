@@ -33,6 +33,8 @@ SKILL_VERSION = "1.0.0"
 
 ISSUER_V2_OID = x509.ObjectIdentifier("1.3.6.1.4.1.57264.1.8")
 ISSUER_V1_OID = x509.ObjectIdentifier("1.3.6.1.4.1.57264.1.1")
+SOURCE_REPOSITORY_URI_OID = x509.ObjectIdentifier("1.3.6.1.4.1.57264.1.12")
+SOURCE_REPOSITORY_REF_OID = x509.ObjectIdentifier("1.3.6.1.4.1.57264.1.14")
 
 
 def now_timestamp(offset: timedelta = timedelta()) -> str:
@@ -112,11 +114,14 @@ def make_test_cert(
     issuer_oid: x509.ObjectIdentifier = ISSUER_V2_OID,
     not_before: datetime | None = None,
     not_after: datetime | None = None,
+    source_repository_uri: str | None = None,
+    source_ref: str | None = None,
 ) -> tuple[x509.Certificate, ec.EllipticCurvePrivateKey]:
     """Create a P-256 test certificate issued by the test CA.
 
     Returns (cert, private_key). Supports both URI and email SANs, optional
-    code signing EKU, an optional OIDC issuer extension and validity window.
+    code signing EKU, an optional OIDC issuer extension and validity window, and
+    the extensions for the source repository and ref.
     """
     if key is None:
         key = ec.generate_private_key(ec.SECP256R1())
@@ -160,6 +165,15 @@ def make_test_cert(
         builder = builder.add_extension(
             x509.UnrecognizedExtension(issuer_oid, value), critical=False
         )
+    for oid, text in (
+        (SOURCE_REPOSITORY_URI_OID, source_repository_uri),
+        (SOURCE_REPOSITORY_REF_OID, source_ref),
+    ):
+        if text is not None:
+            value = bytes([0x0C, len(text.encode())]) + text.encode()
+            builder = builder.add_extension(
+                x509.UnrecognizedExtension(oid, value), critical=False
+            )
     cert = builder.sign(TEST_CA_KEY, hashes.SHA256())
     return cert, key
 

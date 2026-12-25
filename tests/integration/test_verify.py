@@ -24,11 +24,15 @@ from skillsign.domain.digest import compute_skill_digest
 from skillsign.domain.errors import SkillSignError
 from skillsign.domain.identity import ExpectedSigner
 from skillsign.domain.verify import (
+    CertificateSource,
     Trust,
     VerificationResult,
     exit_code_for,
+    judge,
 )
-from skillsign.presentation.skills import read_skill_tree
+from skillsign.presentation.skills import find_sidecar, read_skill_tree
+from skillsign.presentation.skills import read_sidecar as read_skill_sidecar
+from skillsign.presentation.verify import as_trust_root
 from tests.adapters import log_entry_from_sidecar, read_sidecar, verify_skill
 from tests.conftest import (
     ISSUER,
@@ -558,3 +562,22 @@ def test_another_signer_gets_no_file_names(signed_skill: Path) -> None:
 
     assert result == VerificationResult.TAMPERED
     assert "added.md" not in meta["error"]
+
+
+def test_certificate_source_reaches_the_judgement(tmp_path: Path) -> None:
+    skill_path, _ = setup_files(
+        tmp_path,
+        source_repository_uri="https://github.com/caller-org/app",
+        source_ref="refs/heads/main",
+    )
+    sidecar = read_skill_sidecar(find_sidecar(skill_path).path)
+
+    judged = judge(
+        read_skill_tree(skill_path),
+        sidecar,
+        None,
+        as_trust_root(FakeTrustedRoot()),
+        Trust(_EXPECTED, None),
+    )
+
+    assert judged.source == CertificateSource("caller-org/app", "refs/heads/main")
