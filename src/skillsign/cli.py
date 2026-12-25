@@ -45,6 +45,12 @@ class _SkillSignGroup(click.Group):
                 standalone_mode=False,
                 **extra,
             )
+        # A group given no command: the message is its help text, over many lines
+        # and holding no input, so it is shown as it is. Click before 8.2 has no
+        # such exception.
+        except getattr(click.exceptions, "NoArgsIsHelpError", ()) as exc:
+            exc.show()
+            sys.exit(EXIT_CLI_ERROR)
         except click.UsageError as exc:
             message = _printable(exc.format_message())
             click.UsageError(message, ctx=exc.ctx).show()
@@ -77,13 +83,24 @@ class _FileCommand(click.Command):
     """
 
     def parse_args(self, ctx: click.Context, args: list[str]) -> list[str]:
-        """Refuse an argument before ``--`` that is read as an option and exists.
+        """Refuse an existing path that would be read as an option or separator.
+
+        The first ``--`` is the separator, so a path of that name would be
+        dropped unchecked. A second ``--`` is read as that path, so the two
+        together are accepted.
 
         Raises:
             click.UsageError: There is such an argument.
         """
-        for arg in args:
+        for index, arg in enumerate(args):
             if arg == "--":
+                if os.path.lexists(arg) and "--" not in args[index + 1 :]:
+                    raise click.UsageError(
+                        "'--' is a path here, so it would be taken for the "
+                        "separator and not checked. Write names as ./NAME, or "
+                        "quote the pattern",
+                        ctx=ctx,
+                    )
                 break
             if arg.startswith("-") and os.path.lexists(arg):
                 raise click.UsageError(

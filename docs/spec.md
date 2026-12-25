@@ -402,7 +402,7 @@ A path that cannot be followed, such as a link that leads nowhere, exits `10` an
 
 An argument that matches no file, and a directory that cannot be listed or that holds no such file, make the command exit `10`, even when other arguments match. Text output ends with the number of files checked.
 
-A file name can look like an option, and a wildcard expanded by the shell (or by the CLI's argument parser on Windows) can yield one. `sign`, `verify`, `inspect` and `unsign` therefore exit `10` when an argument before `--` starts with `-` and names an existing path, and `verify` exits `10` when `--signer` or `--signer-issuer` is given more than once. Put `--` before file names that come from a wildcard or a list, or write them as `./NAME`.
+A file name can look like an option, and a wildcard expanded by the shell (or by the CLI's argument parser on Windows) can yield one. `sign`, `verify`, `inspect` and `unsign` therefore exit `10` when an argument before `--` starts with `-` and names an existing path, and `verify` exits `10` when `--signer` or `--signer-issuer` is given more than once. The first `--` is the separator, so where a path called `--` exists, they also exit `10` unless a second `--` follows to name it: otherwise a wildcard such as `*` would drop it unchecked. Put `--` before file names that come from a wildcard or a list, or write them as `./NAME`. Beside a path called `--`, write `./NAME` or quote the pattern.
 
 Text output and error messages show unprintable characters, such as newlines in a file name or a sidecar field, as backslash escapes.
 

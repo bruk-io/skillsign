@@ -565,6 +565,61 @@ def test_verify_after_double_dash_takes_names_as_files(
     assert "--help: UNSIGNED" in result.output
 
 
+def _skills_beside_a_double_dash_directory(root: Path) -> None:
+    """Create a signed good/SKILL.md beside an unsigned --/SKILL.md."""
+    (root / "good").mkdir()
+    setup_files(root / "good")
+    (root / "--").mkdir()
+    (root / "--" / "SKILL.md").write_text("# unsigned\n")
+
+
+@pytest.mark.parametrize("args", [["--", "good"], ["--"]])
+def test_verify_path_called_double_dash_is_not_dropped(
+    runner: CliRunner,
+    tmp_path: Path,
+    trust_root: None,
+    monkeypatch: pytest.MonkeyPatch,
+    args: list[str],
+) -> None:
+    _skills_beside_a_double_dash_directory(tmp_path)
+    monkeypatch.chdir(tmp_path)
+
+    result = runner.invoke(cli, ["verify", *_EXPECT, *args])
+
+    assert result.exit_code == 10
+    assert "'--' is a path here" in result.output
+    assert "VERIFIED" not in result.output
+
+
+@pytest.mark.parametrize("args", [["--", "--", "good"], ["./--", "./good"], ["*"]])
+def test_verify_checks_a_path_called_double_dash_when_named(
+    runner: CliRunner,
+    tmp_path: Path,
+    trust_root: None,
+    monkeypatch: pytest.MonkeyPatch,
+    args: list[str],
+) -> None:
+    _skills_beside_a_double_dash_directory(tmp_path)
+    monkeypatch.chdir(tmp_path)
+
+    result = runner.invoke(cli, ["verify", *_EXPECT, *args])
+
+    assert result.exit_code == 2
+    assert "UNSIGNED" in result.output
+    assert result.output.endswith("2 files checked\n")
+
+
+@pytest.mark.parametrize("command", [[], ["auth"]])
+def test_bare_group_prints_its_help_over_several_lines(
+    runner: CliRunner, command: list[str]
+) -> None:
+    result = runner.invoke(cli, command)
+
+    assert result.exit_code == 10
+    assert "\\n" not in result.output
+    assert "\nCommands:\n" in result.output
+
+
 @pytest.mark.parametrize(
     ("option", "value"),
     [("--signer", SIGNER_URL), ("--signer-issuer", ISSUER)],
