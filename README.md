@@ -15,6 +15,8 @@ Sign skills with your GitHub or email sign-in, or a GitHub Actions workflow, wit
 
 You need Python 3.15+, [uv](https://docs.astral.sh/uv/) and git, on macOS or Linux. Installing from the clone is the only way today: a PyPI package (and with it `uvx`) and a Homebrew tap are planned.
 
+The published site, skillsign.ai, is out of date, and SkillSign is not on PyPI: do not install `skillsign` from there.
+
 ```bash
 git clone https://github.com/bruk-io/skillsign.git
 cd skillsign
@@ -309,9 +311,9 @@ skillsign/
 ## Documentation
 
 - [Specification](https://github.com/bruk-io/skillsign/blob/main/docs/spec.md) — v0.2 draft, the source of truth for all behavior
-- [Product site](https://skillsign.ai/latest/) — Overview, how it works, getting started
-- [Dev docs](https://skillsign.ai/latest/docs/) — Specification, roadmap and architecture
-- [Architecture](https://skillsign.ai/latest/architecture/) — Interactive C4 diagrams (LikeC4)
+- [Product site](https://github.com/bruk-io/skillsign/tree/main/site) — Source of the overview, how it works and getting started pages
+- [Dev docs](https://github.com/bruk-io/skillsign/tree/main/docs) — Specification, roadmap and architecture
+- [Architecture](https://github.com/bruk-io/skillsign/tree/main/architecture) — C4 model (LikeC4)
 - [Releases](https://github.com/bruk-io/skillsign/releases)
 
 ## License
