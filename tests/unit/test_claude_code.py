@@ -1,0 +1,331 @@
+"""Unit tests for the decisions of the Claude Code hook, on plain values."""
+
+import pytest
+
+from skillsign.domain.claude_code import (
+    FoundSkill,
+    FrontmatterName,
+    HookDecision,
+    SkillLoad,
+    SkillResult,
+    claimed_by_command,
+    decide_load,
+    frontmatter_name,
+    parse_event,
+    pick_skills,
+    search_places,
+)
+from skillsign.domain.errors import SkillSignError
+from skillsign.domain.verify import VerificationResult
+
+_CWD = "/home/user/src/_/hookcap.QSgPGs/project"
+
+# Copied from the events captured in tests/fixtures/claude_code/
+_SKILL_EVENT = (
+    '{"session_id":"00000000-0000-0000-0000-000000000000",'
+    f'"cwd":"{_CWD}","permission_mode":"default",'
+    '"hook_event_name":"PreToolUse","tool_name":"Skill",'
+    '"tool_input":{"skill":"ordinary-skill"},'
+    '"tool_use_id":"toolu_01CSC22hRY5hKwQXwcSX9uu5"}'
+)
+_EXPANSION_EVENT = (
+    '{"session_id":"00000000-0000-0000-0000-000000000000",'
+    f'"cwd":"{_CWD}","permission_mode":"default",'
+    '"hook_event_name":"UserPromptExpansion","expansion_type":"slash_command",'
+    '"command_name":"ordinary-skill","command_args":"",'
+    '"command_source":"projectSettings","prompt":"/ordinary-skill"}'
+)
+
+
+def test_skill_tool_event_gives_the_name_from_tool_input() -> None:
+    assert parse_event(_SKILL_EVENT) == SkillLoad("ordinary-skill", _CWD)
+
+
+def test_typed_command_event_gives_the_name_and_source() -> None:
+    assert parse_event(_EXPANSION_EVENT) == SkillLoad(
+        "ordinary-skill", _CWD, typed=True, command_source="projectSettings"
+    )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        _SKILL_EVENT.replace('"tool_name":"Skill"', '"tool_name":"Bash"'),
+        _EXPANSION_EVENT.replace("slash_command", "mcp_prompt"),
+    ],
+    ids=["another-tool", "mcp-prompt"],
+)
+def test_what_is_not_a_skill_load(text: str) -> None:
+    assert parse_event(text) is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "",
+        "not json",
+        "[]",
+        "null",
+        "[" * 100_000,
+        "{}",
+        _SKILL_EVENT.replace("PreToolUse", "PostToolUse"),
+        _SKILL_EVENT.replace('"tool_name":"Skill",', ""),
+        _SKILL_EVENT.replace('"skill":"ordinary-skill"', '"name":"x"'),
+        _SKILL_EVENT.replace('{"skill":"ordinary-skill"}', '"x"'),
+        _SKILL_EVENT.replace(f'"cwd":"{_CWD}",', ""),
+        _EXPANSION_EVENT.replace('"expansion_type":"slash_command",', ""),
+        _EXPANSION_EVENT.replace("slash_command", "something_new"),
+        _EXPANSION_EVENT.replace('"command_name":"ordinary-skill",', ""),
+        _EXPANSION_EVENT.replace('"command_source":"projectSettings",', ""),
+    ],
+)
+def test_event_that_cannot_be_decided_raises(text: str) -> None:
+    with pytest.raises(SkillSignError):
+        parse_event(text)
+
+
+@pytest.mark.parametrize("name", ["", "a/b", "/a", "a\\\\\\\\b", "..", "../x", "a..b"])
+def test_name_that_could_leave_a_skills_directory_is_refused(name: str) -> None:
+    with pytest.raises(SkillSignError, match="not a skill name"):
+        parse_event(_SKILL_EVENT.replace('"ordinary-skill"', f'"{name}"'))
+
+
+def test_places_cover_both_directories_their_parents_and_the_home() -> None:
+    places = search_places(
+        cwd="/a/b", project_dir="/c/d", home="/home/u", config_dir=None
+    )
+
+    assert places == (
+        "/a/b/.claude",
+        "/a/.claude",
+        "/.claude",
+        "/c/d/.claude",
+        "/c/.claude",
+        "/home/u/.claude",
+    )
+
+
+def test_config_directory_replaces_the_one_in_the_home() -> None:
+    places = search_places(
+        cwd="/a", project_dir=None, home="/home/u", config_dir="/config"
+    )
+
+    assert places == ("/a/.claude", "/.claude", "/config")
+
+
+@pytest.mark.parametrize(
+    "directories",
+    [
+        {"cwd": "a"},
+        {"project_dir": "a"},
+        {"home": "u", "config_dir": None},
+        {"config_dir": "config"},
+    ],
+)
+def test_relative_directory_cannot_be_searched(directories: dict) -> None:
+    arguments = {"cwd": "/a", "project_dir": "/a", "home": "/u", "config_dir": "/c"}
+
+    with pytest.raises(SkillSignError, match="not an absolute"):
+        search_places(**(arguments | directories))
+
+
+@pytest.mark.parametrize(
+    ("head", "name"),
+    [
+        (b"---\nname: front-name\n---\nBody\n", "front-name"),
+        (b"\xef\xbb\xbf---\r\nname: front-name\r\n---\r\n", "front-name"),
+        (b'---\nname: "front-name"  # why\n---\n', "front-name"),
+        (b"---\nname: 'front-name'\n---\n", "front-name"),
+        (b"---\nname : front-name # why\n---\n", "front-name"),
+        (
+            b"---\ndescription: >\n  text\n  name: x\nallowed-tools:\n- Read\n"
+            b"name: front-name\n---\n",
+            "front-name",
+        ),
+        (b"# No frontmatter\nname: x\n", None),
+        (b"---\ndescription: text\n---\n", None),
+        (b"---\nname:\n---\n", None),
+        (b"---\nname: null\n---\n", None),
+        (b"---\n---\n", None),
+        (b"", None),
+    ],
+)
+def test_frontmatter_name_that_can_be_read(head: bytes, name: str | None) -> None:
+    assert frontmatter_name(head) == FrontmatterName(name)
+
+
+@pytest.mark.parametrize(
+    "block",
+    [
+        b"name: |\n  front-name",
+        b"name: >-\n  front-name",
+        b"name:\n  front-name",
+        b"name: front\n  name",
+        b"name: &a front-name",
+        b"name: *a",
+        b"name: !!str front-name",
+        b"name: [front-name]",
+        b'name: "front\\x2dname"',
+        b'name: "front\nname"',
+        b"name: a\nname: b",
+        b'"name": front-name',
+        b"'name': front-name",
+        b"{name: front-name}",
+        b"? name\n: front-name",
+        b"<<: *base",
+        b"  name: front-name",
+        b"name: a: b",
+        b"name: front\xe2\x80\xa8name",
+        b"name: front\xffname",
+    ],
+)
+def test_frontmatter_name_that_cannot_be_read(block: bytes) -> None:
+    head = b"---\n" + block + b"\n---\n"
+
+    assert frontmatter_name(head) == FrontmatterName(readable=False)
+
+
+def test_frontmatter_that_does_not_end_is_unreadable() -> None:
+    assert not frontmatter_name(b"---\nname: front-name\n").readable
+
+
+def _skill(directory: str, name: str | None = None, *, root: str = "/p") -> FoundSkill:
+    path = f"{root}/.claude/skills/{directory}/SKILL.md"
+    return FoundSkill(directory, path, FrontmatterName(name))
+
+
+def test_skill_is_picked_by_directory_or_frontmatter_name_ignoring_case() -> None:
+    by_directory = _skill("Wanted")
+    by_name = _skill("dir-name", "WANTED")
+    other = _skill("other", "another")
+
+    assert pick_skills([by_directory, by_name, other], "wanted") == (
+        by_directory,
+        by_name,
+    )
+
+
+@pytest.mark.parametrize(
+    ("files", "name", "claimed"),
+    [
+        (["collide.md"], "collide", True),
+        (["Collide.MD"], "collide", True),
+        (["a/b.md"], "a:b", True),
+        (["a/b.md"], "b", False),
+        (["collide.md"], "other", False),
+        ([], "collide", False),
+    ],
+)
+def test_command_file_claims_its_name(
+    files: list[str], name: str, claimed: bool
+) -> None:
+    assert claimed_by_command(files, name) is claimed
+
+
+def _result(
+    skill: FoundSkill, result: VerificationResult = VerificationResult.VERIFIED
+) -> SkillResult:
+    return SkillResult(skill, result)
+
+
+def _decide(
+    name: str,
+    results: list[SkillResult] | None = None,
+    *,
+    allow: tuple[str, ...] = (),
+    searched: tuple[FoundSkill, ...] = (),
+    command_files: tuple[str, ...] = (),
+    source: str | None = None,
+) -> HookDecision:
+    load = SkillLoad(name, _CWD, typed=source is not None, command_source=source)
+    return decide_load(
+        load,
+        results or [],
+        allow=allow,
+        searched=searched,
+        command_files=command_files,
+    )
+
+
+def test_unknown_name_is_blocked() -> None:
+    decision = _decide("unknown")
+
+    assert not decision.allowed
+    assert "'unknown'" in decision.message
+
+
+@pytest.mark.parametrize("source", [None, "builtin", "bundled", "plugin"])
+def test_allowed_name_that_nothing_claims_goes_ahead(source: str | None) -> None:
+    assert _decide("dataviz", allow=("dataviz",), source=source).allowed
+
+
+def test_allow_is_for_the_exact_name() -> None:
+    assert not _decide("Dataviz", allow=("dataviz",)).allowed
+
+
+@pytest.mark.parametrize("source", ["projectSettings", "userSettings", "newer"])
+def test_allow_does_not_cover_a_typed_command_from_a_file(source: str) -> None:
+    assert not _decide("x", allow=("x",), source=source).allowed
+
+
+def test_allow_does_not_cover_a_name_a_command_file_claims() -> None:
+    assert not _decide("x", allow=("x",), command_files=("x.md",)).allowed
+
+
+def test_allow_is_off_while_a_searched_name_is_unreadable() -> None:
+    hidden = FoundSkill("y", "/p/y/SKILL.md", FrontmatterName(readable=False))
+
+    assert not _decide("x", allow=("x",), searched=(hidden,)).allowed
+
+
+def test_verified_directory_of_the_name_goes_ahead() -> None:
+    assert _decide("wanted", [_result(_skill("wanted"))]).allowed
+
+
+def test_verified_directory_goes_ahead_beside_a_command_file() -> None:
+    results = [_result(_skill("collide"))]
+
+    assert _decide("collide", results, command_files=("collide.md",)).allowed
+
+
+@pytest.mark.parametrize(
+    "result",
+    [r for r in VerificationResult if r is not VerificationResult.VERIFIED],
+)
+def test_one_failed_skill_among_several_blocks(result: VerificationResult) -> None:
+    results = [
+        _result(_skill("wanted")),
+        _result(_skill("wanted", root="/q"), result),
+    ]
+
+    decision = _decide("wanted", results, allow=("wanted",))
+
+    assert not decision.allowed
+    assert f"/q/.claude/skills/wanted/SKILL.md: {result.value}" in decision.message
+
+
+@pytest.mark.parametrize("allow", [(), ("front-name",)])
+def test_match_by_frontmatter_name_alone_is_blocked(allow: tuple[str, ...]) -> None:
+    # Observed: Skill(front-name) loaded sub/.claude/skills/front-name while this
+    # was the only skill of that name that a search from the project root finds
+    results = [_result(_skill("dir-name", "front-name"))]
+
+    decision = _decide("front-name", results, allow=allow)
+
+    assert not decision.allowed
+    assert "Directories that matched: dir-name" in decision.message
+
+
+@pytest.mark.parametrize("allow", [(), ("wanted",)])
+def test_directory_match_in_another_case_is_blocked(allow: tuple[str, ...]) -> None:
+    assert not _decide("wanted", [_result(_skill("Wanted"))], allow=allow).allowed
+
+
+def test_message_escapes_control_characters() -> None:
+    skill = FoundSkill("a\nb", "/p/a\x1b[2J/SKILL.md", FrontmatterName("x\ry"))
+
+    decision = _decide(
+        "x\ry", [SkillResult(skill, VerificationResult.TAMPERED, "bad\nline")]
+    )
+
+    assert decision.message.isprintable()
