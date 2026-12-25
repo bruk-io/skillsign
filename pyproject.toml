@@ -17,7 +17,7 @@ dependencies = [
 skillsign = "skillsign.app:cli"
 
 [build-system]
-requires = ["setuptools>=75.0"]
+requires = ["setuptools==84.2.1"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
@@ -68,6 +68,7 @@ dev = [
     "ruff>=0.9",
     "mypy>=1.14",
     "coverage>=7.6",
+    "ruamel.yaml==0.19.1",
 ]
 docs = [
     "mkdocs-material>=9.6",
@@ -77,10 +78,12 @@ arch = [
     "pypeeker @ git+https://github.com/brukhabtu/pypeeker@cd78c2cde2ca2a956e99ba24bf398b22bad6c940",
 ]
 
-# uv.lock does not lock build requirements, so the packages that build pypeeker
-# are held to exact versions here
 [tool.uv]
+# Exact versions of what builds from source, because uv.lock does not lock build
+# requirements. SkillSign itself is built by setuptools, and every locked package
+# ships a wheel for Python 3.15 except pypeeker, which the rest build.
 build-constraint-dependencies = [
+    "setuptools==84.2.1",
     "hatchling==1.33.0",
     "packaging==26.4",
     "pathspec==1.1.1",
