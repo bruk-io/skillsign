@@ -514,3 +514,11 @@ def test_the_links_that_lead_somewhere_pass(tmp_path: Path) -> None:
     (tmp_path / "docs" / "index.html").touch()
 
     assert broken_links(page, html_links(page.read_text()), build=tmp_path) == []
+
+
+def test_the_draft_advisory_is_not_part_of_the_built_site() -> None:
+    advisory = ROOT / "docs" / "advisory-v0.2.0.md"
+    excluded = (ROOT / "mkdocs.yml").read_text().partition("exclude_docs: |")[2]
+
+    assert "**Status: draft.**" in advisory.read_text()
+    assert f"  {advisory.name}\n" in excluded.partition("\n\n")[0] + "\n"
