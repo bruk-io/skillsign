@@ -31,8 +31,10 @@ When the file names come from a wildcard or a list, put `--` before them so none
 
 ## What It Does
 
-- **`sign`** — Authenticates via GitHub OIDC, gets a short-lived Fulcio certificate, signs your SKILL.md, records the signature in Rekor, and writes a detached `.skillsign` sidecar
-- **`verify`** — Recomputes the file digest, checks the signature, checks Rekor's signed timestamp, validates the certificate chain, and confirms the signer and issuer you expect
+The whole directory of a `SKILL.md` is signed, not only that file.
+
+- **`sign`** — Authenticates via GitHub OIDC, gets a short-lived Fulcio certificate, signs the whole directory of your SKILL.md, records the signature in Rekor, and writes a detached `.skillsign` sidecar
+- **`verify`** — Recomputes the digest of every file in the skill, names the ones that differ, checks the signature, checks Rekor's signed timestamp, validates the certificate chain, and confirms the signer and issuer you expect
 - **`auth login`** — Interactive GitHub authentication via Sigstore's OIDC flow
 - **`auth status`** — Shows current authentication state
 
@@ -84,9 +86,20 @@ CI signing is convenient for automation. Developer signing is stronger for trust
 
 ## What SkillSign Protects Against
 
-- **Tampered skills** — Changes to the signed `SKILL.md` are detected, except to line endings, trailing spaces and tabs, trailing blank lines and a leading byte order mark, which are normalised before signing
+- **Tampered skills** — The whole skill directory is signed: every file beside `SKILL.md` and below it, hidden ones included. Changing, adding or removing any of them, or changing whether one is executable, fails verification. Files are compared byte for byte
 - **Impersonation** — Signer identity is bound to a Fulcio certificate via GitHub OIDC; forgery fails verification
-- **Supply chain risk** — Only the `SKILL.md` file is signed. Scripts and other files beside it, and skills it loads, are not covered: they can be changed or replaced and `verify` still reports VERIFIED
+- **Supply chain risk** — Scripts and reference files are covered with the skill. Skills it loads from elsewhere are not: verify those too
+
+Keep a skill in a subdirectory of its repository, since `.git` is covered too, and set `* -text` in `.gitattributes` so line endings are not converted. The sidecar lists every file name and hash, so check the list `sign` shows before you publish it.
+
+To verify every skill in a tree, match the `SKILL.md` files:
+
+```bash
+uv run skillsign verify \
+  --signer you@example.com \
+  --signer-issuer https://github.com/login/oauth \
+  'skills/**/SKILL.md'
+```
 
 ## Roadmap
 
@@ -119,7 +132,7 @@ See [`docs/roadmap.md`](https://github.com/bruk-io/skillsign/blob/main/docs/road
 skillsign/
 ├── src/skillsign/      # Python package
 │   ├── cli.py          # Click CLI entry point
-│   ├── canonical.py    # Canonical form processing
+│   ├── skill_tree.py   # Walks a skill directory
 │   ├── digest.py       # SHA-256 digest computation
 │   ├── signing.py      # Sigstore signing engine
 │   ├── verify.py       # Verification engine

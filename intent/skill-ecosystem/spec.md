@@ -50,11 +50,11 @@ A `UserPromptExpansion` event for a slash command is judged the same way. An MCP
 
 Unreadable input, a missing or invalid policy, a relative `--policy` path, a digest that does not match, no expected signer, an unavailable trust root, a skills directory that cannot be listed or any internal error exits `2`.
 
-### R9: a skill the hook cannot locate is blocked unless it is allowed by name
+### R9: a skill the hook cannot locate by its directory name is blocked unless it is allowed by name
 
-A name with no skill directory in the places the design searches, including a plugin or built-in skill, exits `2` unless it was given to the hook with `--allow <name>`. `--allow` does not apply when a skill directory or a `.claude/commands` file in a searched place claims the name, or when a typed command's `command_source` is not that of a built-in or plugin command. When a name matches several skill directories, each one must verify.
+A skill matches a requested name by its directory name or its frontmatter `name`, ignoring case. When any skill in the places the design searches matches, the hook exits `0` only when one of the matches has a directory of exactly the requested name, in the same case, and every match is VERIFIED. When the only matches are by frontmatter `name`, or by a directory name in another case, it exits `2`, even if they all verify, because Claude Code may then load a nested skill that the hook never saw.
 
-A name that a command file in a searched place claims, ignoring case, is blocked, with or without `--allow`, unless a VERIFIED skill directory of exactly that name, in the same case, is found. When the skills found match by frontmatter `name` only, a searched skill with an unreadable `name` blocks too. Both checks come before anything that allows.
+A name that matches no skill, including a plugin or built-in skill, exits `2` unless it was given to the hook with `--allow <name>`. `--allow` does not apply when a skill directory or a `.claude/commands` file in a searched place claims the name, when a searched skill has an unreadable `name`, or when a typed command's `command_source` is not that of a built-in or plugin command (`builtin`, `bundled` or `plugin`).
 
 ### R10: the documented hook settings block when the hook itself fails, and say what they cannot stop
 
@@ -91,6 +91,7 @@ The owner can override any of these.
 5. `--allow` never covers a name that something on disk claims, or a typed command from a user or project source.
 6. A `deny` rule cannot name only `signer_repo` or `signer_ref` (`trust-policy.R6` is unchanged).
 7. The behaviour test that owner-standards adds is kept. The only recorded output this work changes is that of `--help`.
+8. The hook needs a verified directory of exactly the requested name. A signed skill called by a frontmatter `name` that differs from its directory is blocked, and is loaded by its directory name instead.
 
 ### Source repository and ref
 
@@ -100,7 +101,7 @@ The values come from Fulcio extensions `1.3.6.1.4.1.57264.1.12` (source reposito
 
 `src/skillsign/domain/claude_code.py` (new) holds the pure part: read an event into a skill name, list the directories to search, pick the skills whose name matches, and turn results into allow or block. `src/skillsign/infra/claude_code.py` (new) reads the environment and the home directory, lists the skills and command files in those directories, and reads each skill's frontmatter `name` within a size limit. `src/skillsign/presentation/cli.py` gains the `hook claude-code` command, which calls the same verification as `verify` with the same `Edges`, so whole-directory signatures and policy apply unchanged.
 
-The searched places are `.claude/skills` under the event's `cwd`, under `CLAUDE_PROJECT_DIR` and under each parent of both, and `skills` under `CLAUDE_CONFIG_DIR`, or under `~/.claude` when that is not set. Command files are looked for in the `commands` directory beside each. A skill matches a name by its directory name or its frontmatter `name`, ignoring case. A command file can claim the same name as a skill's frontmatter `name`, and which of the two Claude Code then loads is not known, so a verified match of that kind is not enough to let the name through (R9); the capture task records which one loads. A name containing a path separator or `..` is blocked, so a nested skill whose name has a path in it cannot be allowed. Not searched: nested `.claude/skills` below `cwd`, `--add-dir` directories, enterprise skills, skills synced from claude.ai and plugin skills. The `Skill` event's name is read from `tool_input.skill` and the typed command's from `command_name`; the task that builds this captures real events first and uses them as test fixtures, because the `Skill` tool's input is not documented.
+The searched places are `.claude/skills` under the event's `cwd`, under `CLAUDE_PROJECT_DIR` and under each parent of both, and `skills` under `CLAUDE_CONFIG_DIR`, or under `~/.claude` when that is not set. Command files are looked for in the `commands` directory beside each. A skill matches a name by its directory name or its frontmatter `name`, ignoring case, but only a directory of exactly the name lets it through (R9). The security review observed why, on Claude Code 2.1.358: with `.claude/skills/dir-name` holding `name: front-name`, and `sub/.claude/skills/front-name`, a `Skill` call for `front-name` after a read under `sub/` loaded the nested skill, with no `sub:` prefix. A typed command carries the directory name of the skill, so `/front-name` for that top-level skill arrives as `dir-name` and is judged by it. A command file needs no rule of its own when a skill matches, since the directory of exactly the name must be there and verify; it only stops `--allow` when none does. A name containing a path separator or `..` is blocked, so a nested skill whose name has a path in it cannot be allowed. Not searched: nested `.claude/skills` below `cwd`, `--add-dir` directories, enterprise skills, skills synced from claude.ai and plugin skills. The `Skill` event's name is read from `tool_input.skill` and the typed command's from `command_name`; the task that builds this captures real events first and uses them as test fixtures, because the `Skill` tool's input is not documented.
 
 ### Documents
 
@@ -133,7 +134,7 @@ The intent does not say which items survive. The proposal is the table in R1: bu
 ### C2: the hook does not see every way a skill is read
 - owner: Bruk Habtu
 
-Claude can read a `SKILL.md` or run a bundled script without the `Skill` tool, and a skill preloaded into a subagent raises no event. A file can also change between the check and the load. A skill's description is put into context without any call. A skill folder with `.claude-plugin/plugin.json` can load as a plugin with its own agents, hooks and MCP servers, with no event for it. A skill in a place the hook does not search can share a name with a signed one that it does search. The hook narrows the gap and cannot close it; only removing an unsigned skill directory does. The documents say so (R10, R12).
+Claude can read a `SKILL.md` or run a bundled script without the `Skill` tool, and a skill preloaded into a subagent raises no event. A file can also change between the check and the load. A skill's description is put into context without any call. A skill folder with `.claude-plugin/plugin.json` can load as a plugin with its own agents, hooks and MCP servers, with no event for it. A skill in a place the hook does not search can share a name with a signed one that it does search. The hook narrows the gap and cannot close it; only removing an unsigned skill directory does. Requiring a directory of exactly the name closes the case where a frontmatter `name` led to a nested skill. It relies on Claude Code giving a bare name to the directory of that name that the hook found: which file loads when a nested skill has the same directory name is not recorded, and the hook searches every parent, which may include places Claude Code does not load from. The documents say so (R10, R12).
 
 ### C3: a settings file can switch the hook off
 - owner: Bruk Habtu
@@ -148,7 +149,7 @@ The event fields, `command_source` values and `onFailure` belong to Claude Code 
 ### C5: blocking what cannot be located is noisy, and an allowed name is not verified
 - owner: Bruk Habtu
 
-Every plugin and built-in skill a person uses needs `--allow`. An allowed name is not verified, and for the `Skill` tool, whose event has no documented source, a skill from a place the hook does not search can use an allowed name. The proposal is to stay closed and add plugin lookup later if the list proves a burden.
+A signed skill whose frontmatter `name` differs from its directory is blocked when Claude calls it by that `name`. Every plugin and built-in skill a person uses needs `--allow`. An allowed name is not verified, and for the `Skill` tool, whose event has no documented source, a skill from a place the hook does not search can use an allowed name. The proposal is to stay closed and add plugin lookup later if the list proves a burden.
 
 ### C6: repository matching is opt-in
 - owner: Bruk Habtu
