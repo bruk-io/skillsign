@@ -1,0 +1,7 @@
+{
+  "name": "skillsign",
+  "private": true,
+  "devDependencies": {
+    "likec4": "1.62.0"
+  }
+}
