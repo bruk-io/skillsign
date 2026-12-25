@@ -108,6 +108,8 @@ def test_is_email_signer_false_for_url_with_at() -> None:
     "identity",
     [
         "https://github.com/test-user",
+        "https://github.com/octocat_corp",
+        "https://github.com/octo_corp/r/.github/workflows/s.yml@refs/heads/main",
         "https://github.com/o/r/.github/workflows/ci.yml@refs/heads/main",
         "https://github.com/o/r/.github/workflows/ci.yml@refs/tags/v1.2.0",
         "user@example.com",
