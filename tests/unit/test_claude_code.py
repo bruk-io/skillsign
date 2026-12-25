@@ -90,6 +90,14 @@ def test_name_that_could_leave_a_skills_directory_is_refused(name: str) -> None:
         parse_event(_SKILL_EVENT.replace('"ordinary-skill"', f'"{name}"'))
 
 
+@pytest.mark.parametrize(
+    "name", [" ok", "ok ", "ok\\n", "\\tok", "\\u00a0ok", "\\ufeffok", "ok\\ufeff", " "]
+)
+def test_name_with_space_around_it_is_refused(name: str) -> None:
+    with pytest.raises(SkillSignError, match="space surrounds it"):
+        parse_event(_SKILL_EVENT.replace('"ordinary-skill"', f'"{name}"'))
+
+
 def test_places_cover_both_directories_their_parents_and_the_home() -> None:
     places = search_places(
         cwd="/a/b", project_dir="/c/d", home="/home/u", config_dir=None

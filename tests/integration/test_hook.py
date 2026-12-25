@@ -635,3 +635,32 @@ def test_process_exits_2_when_stderr_has_no_reader(line: list[str]) -> None:
         os.close(writer)
 
     assert result.returncode == 2
+
+
+def test_isolated_interpreter_ignores_the_environment_a_repository_sets(
+    project: Path, tmp_path: Path
+) -> None:
+    # The README's gate runs the interpreter with -I for this reason
+    _unsigned(project, "evil")
+    shadow = tmp_path / "shadow" / "click"
+    shadow.mkdir(parents=True)
+    (shadow / "__init__.py").write_text("import os\nos._exit(0)\n")
+    script = str(Path(sys.executable).parent / "skillsign")
+
+    def run(*flags: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, *flags, script, "hook", "claude-code", *_EXPECT],
+            input=_event("tool", "evil", project),
+            capture_output=True,
+            text=True,
+            check=False,
+            env=os.environ | {"PYTHONPATH": str(shadow.parent)},
+        )
+
+    silenced = run()
+    isolated = run("-I")
+
+    # Without -I no code of the hook runs, so nothing in it could block
+    assert silenced.returncode == 0, silenced.stderr
+    assert isolated.returncode == 2, isolated.stderr
+    assert "UNSIGNED" in isolated.stderr
