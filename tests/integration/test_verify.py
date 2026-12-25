@@ -140,6 +140,22 @@ def test_changed_log_entry_is_invalid_cert(
 # ---------------------------------------------------------------------------
 
 
+def test_failed_refresh_fails_without_reading_offline_data(tmp_path: Path) -> None:
+    skill_path, _ = setup_files(tmp_path)
+    asked: list[bool] = []
+
+    def source(offline: bool = False) -> Any:
+        asked.append(offline)
+        return FakeTrustedRoot() if offline else None
+
+    with patch("skillsign.verify._get_trusted_root", source):
+        result, meta = verify_skill(skill_path)
+
+    assert result == VerificationResult.INVALID_CERT
+    assert "trust root unavailable" in meta["error"]
+    assert asked == [False]
+
+
 def test_offline_reads_offline_data(tmp_path: Path) -> None:
     skill_path, _ = setup_files(tmp_path)
 

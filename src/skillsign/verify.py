@@ -5,8 +5,8 @@ timestamp (SET) from Rekor over that signature, a Fulcio certificate chain that
 is valid at the time the SET authenticates, issued to the signer the sidecar
 names. No time that the sidecar merely asserts is trusted.
 
-The trust root comes from the Sigstore TUF repository, falling back to the
-cached data when it cannot be refreshed.
+The trust root comes from the Sigstore TUF repository. Verification fails when
+it cannot be refreshed; cached data is read only when offline is requested.
 
 Strict mode also fetches the log entry from Rekor and requires it to be the
 entry for this signature.
@@ -427,8 +427,6 @@ def verify_skill(
 
     # Steps 4-11: Verification (strict mode does one Rekor query in step 10).
     trusted_root = _get_trusted_root(offline=offline)
-    if trusted_root is None and not offline:
-        trusted_root = _get_trusted_root(offline=True)
 
     return _verify_parsed_inputs(
         canonical_bytes, sidecar, None, trusted_root, strict=strict
