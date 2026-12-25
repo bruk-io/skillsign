@@ -55,5 +55,6 @@ markdown_extensions:
 nav:
   - Home: index.md
   - Specification: spec.md
+  - Registry draft: registry-spec.md
   - Roadmap: roadmap.md
   - Architecture: architecture.md
