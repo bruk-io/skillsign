@@ -31,6 +31,7 @@ from skillsign.domain.verify import (
     judge_rekor_entry,
     rekor_unavailable,
     sidecar_details,
+    warn_offline,
 )
 from skillsign.infra import files, rekor
 from skillsign.presentation.edges import Edges
@@ -82,6 +83,7 @@ def verify_skill(
     edges: Edges,
     trust: Trust,
     offline: bool = False,
+    offline_age_skip: bool = False,
     strict: bool = False,
 ) -> Outcome:
     """Verify a skill directory against the sidecar of its SKILL.md.
@@ -98,15 +100,44 @@ def verify_skill(
 
     The trust is whom the caller trusts to have signed the skill. A policy with
     an age limit makes the run strict.
-    With offline=True the cached trust root is used without refreshing it.
-    The strict parameter enables live Rekor verification (step 10).
+    With offline=True nothing is fetched: the cached trust root is used without
+    being checked, and the outcome warns of it. offline_age_skip leaves the age
+    limits of a policy unchecked. The strict parameter enables live Rekor
+    verification (step 10).
 
-    Raises:
-        SkillSignError: The flags conflict or a file cannot be read.
+    It raises SkillSignError when the flags conflict or a file cannot be read.
     """
     strict, check_age = effective_mode(
-        trust.policy, strict=strict, offline=offline, offline_age_skip=False
+        trust.policy,
+        strict=strict,
+        offline=offline,
+        offline_age_skip=offline_age_skip,
     )
+    outcome = _verify(
+        skill_file,
+        edges=edges,
+        trust=trust,
+        offline=offline,
+        strict=strict,
+        check_age=check_age,
+    )
+    return warn_offline(outcome) if offline else outcome
+
+
+def _verify(
+    skill_file: Path,
+    *,
+    edges: Edges,
+    trust: Trust,
+    offline: bool,
+    strict: bool,
+    check_age: bool,
+) -> Outcome:
+    """Run the steps of ``verify_skill`` in the mode it settled on.
+
+    Raises:
+        SkillSignError: A file cannot be read.
+    """
     now = edges.now()
 
     # Step 1: Locate sidecar

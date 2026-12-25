@@ -307,6 +307,17 @@ def _verify_signed_timestamp(
     return entry
 
 
+def _warned(details: Details, warning: str) -> Details:
+    """Return the details with one more warning."""
+    return replace(details, warnings=(*(details.warnings or ()), warning))
+
+
+def warn_offline(outcome: Outcome) -> Outcome:
+    """Return the outcome of an offline run, saying what it did not check."""
+    warning = "offline: the cached trust data was not checked"
+    return replace(outcome, details=_warned(outcome.details, warning))
+
+
 def judge_rekor_entry(different: Sequence[str], details: Details) -> Outcome | None:
     """Require Rekor's entry to match the one rebuilt (spec step 10).
 
@@ -528,7 +539,7 @@ def judge_owner(
         warning = (
             f"{id_mismatch.details.error} (allowed by require_signer_id_match: false)"
         )
-        details = replace(details, warnings=(*(details.warnings or ()), warning))
+        details = _warned(details, warning)
 
     return Outcome(VerificationResult.VERIFIED, details)
 
@@ -558,6 +569,9 @@ def judge_policy(
         now=now,
         check_age=check_age,
     )
+    if decision.age_skipped:
+        warning = f"the max_age_days of policy rule {decision.rule} was not checked"
+        details = _warned(details, warning)
     if decision.allowed:
         return Outcome(VerificationResult.VERIFIED, details)
     reason = (

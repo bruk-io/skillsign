@@ -213,12 +213,25 @@ def _error(ctx: click.Context, message: str) -> None:
     default=False,
     help="Suppress all stdout output.",
 )
+@click.option("--offline", is_flag=True, help="Verify without any network request.")
 @click.pass_context
-def cli(ctx: click.Context, output_format: str, quiet: bool) -> None:
+def cli(ctx: click.Context, output_format: str, quiet: bool, offline: bool) -> None:
     """Cryptographic signing and verification for Claude Code SKILL.md files."""
     ctx.ensure_object(dict)
     ctx.obj["format"] = output_format
     ctx.obj["quiet"] = quiet
+    ctx.obj["offline"] = offline
+
+
+def _refuse_offline(ctx: click.Context) -> None:
+    """Exit 10 if --offline was given to a command that needs the network."""
+    if ctx.obj["offline"]:
+        _error(
+            ctx,
+            f"Error: --offline cannot be used with {ctx.info_name}, which needs "
+            "the network",
+        )
+        sys.exit(EXIT_CLI_ERROR)
 
 
 @cli.group()
@@ -230,6 +243,7 @@ def auth() -> None:
 @click.pass_context
 def login(ctx: click.Context) -> None:
     """Authenticate with GitHub via OIDC."""
+    _refuse_offline(ctx)
     try:
         with translated():
             token = _edges(ctx).identity_token()
@@ -306,6 +320,9 @@ def sign(ctx: click.Context, file: str, *, force: bool = False) -> None:
     """Sign a SKILL.md file, writing a detached sidecar."""
     from skillsign.presentation.sign import sign_skill
     from skillsign.presentation.skills import find_sidecar, write_sidecar
+
+    # Signing publishes to the public log, which cannot be undone
+    _refuse_offline(ctx)
 
     def show_files(entries: Sequence[FileEntry]) -> None:
         if not _is_quiet(ctx):
@@ -405,6 +422,8 @@ def _stated_trust(
     policy_digest: str | None,
     *,
     strict: bool,
+    offline: bool,
+    offline_age_skip: bool,
 ) -> Trust:
     """Return the trust that the options of ``verify`` state.
 
@@ -424,7 +443,9 @@ def _stated_trust(
         policy = signer_org_policy(signer_org)
     elif policy_file is not None:
         policy = _read_policy(policy_file, policy_digest)
-    effective_mode(policy, strict=strict, offline=False, offline_age_skip=False)
+    effective_mode(
+        policy, strict=strict, offline=offline, offline_age_skip=offline_age_skip
+    )
     return Trust(expected, policy)
 
 
@@ -463,6 +484,12 @@ def _stated_trust(
     help="Trust the GitHub Actions workflows of this organisation.",
 )
 @click.option("--strict", is_flag=True, help="Live Rekor query to confirm log entry.")
+@click.option("--offline", is_flag=True, help="Verify without any network request.")
+@click.option(
+    "--offline-age-skip",
+    is_flag=True,
+    help="With --offline, leave max_age_days unchecked.",
+)
 @click.pass_context
 def verify(
     ctx: click.Context,
@@ -474,6 +501,8 @@ def verify(
     policy_digest: str | None,
     signer_org: str | None,
     strict: bool = False,
+    offline: bool = False,
+    offline_age_skip: bool = False,
 ) -> None:
     """Verify one or more SKILL.md files against their sidecars.
 
@@ -490,6 +519,7 @@ def verify(
     from skillsign.presentation.skills import expand_paths
     from skillsign.presentation.verify import verify_skill
 
+    offline = offline or ctx.obj["offline"]
     try:
         trust = _stated_trust(
             signer,
@@ -498,6 +528,8 @@ def verify(
             policy_file,
             policy_digest,
             strict=strict,
+            offline=offline,
+            offline_age_skip=offline_age_skip,
         )
         expanded = expand_paths(files)
     except SkillSignError as e:
@@ -515,6 +547,8 @@ def verify(
                 skill_path,
                 edges=_edges(ctx),
                 trust=trust,
+                offline=offline,
+                offline_age_skip=offline_age_skip,
                 strict=strict,
             )
         # Whatever stops one file, the others are still checked
