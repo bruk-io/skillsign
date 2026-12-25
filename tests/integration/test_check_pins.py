@@ -148,11 +148,64 @@ def test_other_line_break_fails(tmp_path: Path, separator: str) -> None:
     assert result.stdout.startswith(".github/workflows/ci.yml:4: ")
 
 
-def test_alias_as_a_key_fails(tmp_path: Path) -> None:
-    result = workflow(tmp_path, "      - *u : actions/checkout@v4")
+@pytest.mark.parametrize(
+    "step",
+    [
+        # "a:" then a quote is one plain scalar, so the string opens after it.
+        """      - {with: {ref: a:"b, path: "# }}\n          # "}, uses: a/b@v4}""",
+        """      - {with: {ref: a:'b, path: '# }}\n          # '}, uses: a/b@v4}""",
+        """      - {name: x, :"y\n    # ", uses: a/b@v4}""",
+        # An anchor or a tag that a flow collection or a quote ends early.
+        """      - n: &a{?"\n          # ", uses: a/b@v4}""",
+        """      - n: &a["\n          # "]""",
+        """      - n: !t{"\n          # ": 1}""",
+        # "?" before a quote is a key indicator to some readers.
+        """      - {?"}\n          # ": 1, uses: a/b@v4}""",
+    ],
+)
+def test_form_that_readers_disagree_about_fails(tmp_path: Path, step: str) -> None:
+    result = workflow(tmp_path, step)
 
     assert result.returncode == 1
     assert result.stdout.startswith(".github/workflows/ci.yml:4: ")
+
+
+@pytest.mark.parametrize(
+    "step",
+    [
+        """      - with: {"a":"b", c: [d]}""",
+        "      - with: {url: http://example.com:80/x, n: a:b}",
+        "      - with: &with-1.x {a: !!str b}",
+    ],
+)
+def test_readable_flow_and_anchor_forms_pass(tmp_path: Path, step: str) -> None:
+    result = workflow(tmp_path, step)
+
+    assert (result.returncode, result.stdout, result.stderr) == (0, "", "")
+
+
+@pytest.mark.parametrize(
+    "step",
+    [
+        "      - *u : actions/checkout@v4",
+        "      - name: &u.x uses\n        *u.x : actions/checkout@v4",
+        "      - with: [*u.x : actions/checkout@v4]",
+    ],
+)
+def test_alias_as_a_key_fails(tmp_path: Path, step: str) -> None:
+    result = workflow(tmp_path, step)
+
+    assert result.returncode == 1
+    assert "ci.yml:" in result.stdout
+
+
+def test_byte_order_mark_does_not_hide_the_first_line(tmp_path: Path) -> None:
+    write(tmp_path, "flows/a.yml", '\ufeff{name: "a\n# ", uses: a/b@v1}\n')
+
+    result = run(tmp_path, "flows")
+
+    assert result.returncode == 1
+    assert result.stdout.startswith("flows/a.yml:1: ")
 
 
 def test_every_failure_is_reported_in_yaml_files_too(tmp_path: Path) -> None:

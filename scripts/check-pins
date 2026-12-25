@@ -22,6 +22,8 @@ Checks that every uses entry in the *.yml and *.yaml files of workflow-dir
 (default .github/workflows) is pinned. Local ./ references are resolved from the
 current directory. Prints file:line for each failure and exits 1. A quoted string
 or flow collection must close on the line it opens, except in a block scalar.
+Forms that YAML readers disagree about also fail: "?" in a flow collection, a
+quote straight after a ":" there, and anchors or tags with punctuation in them.
 
   -h, --help        print this help
   -v, --verbose     say more about what is happening
@@ -77,7 +79,7 @@ function hides_uses() {
     # A double-quoted key with an escape in it could spell anything.
     local escaped='"[^"]*\\[^"]*"[[:space:]]*:'
     # An alias used as a key could stand for "uses".
-    local alias='(^|[{,?-])[[:space:]]*[*][A-Za-z0-9_-]+[[:space:]]*:'
+    local alias='(^|[[{,?-])[[:space:]]*[*][^[:space:]]+[[:space:]]*:'
 
     if [[ $text =~ $comment ]]; then
         text="${BASH_REMATCH[1]}"
@@ -94,16 +96,21 @@ function hides_uses() {
 
 # DESC: Reads one line that is not inside a block scalar. The other checks judge
 #       each line alone, so nothing may carry over from one line to the next.
+#       YAML readers disagree about some forms, and those are not guessed at.
 # ARGS: $1: the line
-# OUTS: $left_open: set when a quoted string or flow collection does not close
+# OUTS: $unreadable: set when the line holds such a form
+#       $left_open: set when a quoted string or flow collection does not close
 #       $header: when the line opens a block scalar, the column that its content
 #       must be indented past, and otherwise -1
 function scan_line() {
     local text="$1" quote='' depth=0 start=true i=0 c next
     local prefix_pattern='^ *(-[[:space:]]+)*'
     local indicators='^[-+0-9]*([[:space:]]+#.*)?[[:space:]]*$'
-    local prefix dash
+    local prefix dash closed='' after_node token
+    # An anchor or a tag holding anything else may end early for some reader.
+    local property='^[&!][A-Za-z0-9_.!&/-]*$'
     left_open=''
+    unreadable=''
     header=-1
 
     [[ $text =~ $prefix_pattern ]]
@@ -115,6 +122,11 @@ function scan_line() {
     while ((i < ${#text})); do
         c="${text:i:1}"
         next="${text:i+1:1}"
+        # Set when a quoted string or flow collection ended just before this.
+        after_node="$closed"
+        if [[ $c != [[:space:]] ]]; then
+            closed=''
+        fi
         if [[ -n $quote ]]; then
             if [[ $quote == '"' && $c == \\ ]]; then
                 i=$((i + 1))
@@ -122,6 +134,7 @@ function scan_line() {
                 i=$((i + 1))
             elif [[ $c == "$quote" ]]; then
                 quote=''
+                closed=true
             fi
         elif [[ $c == [[:space:]] ]]; then
             :
@@ -136,9 +149,15 @@ function scan_line() {
             depth=$((depth + 1))
         elif [[ -n $start && ($c == '&' || $c == '!') ]]; then
             # An anchor or a tag: the node itself is still to come.
+            token="$c"
             while [[ -n ${text:i+1:1} && ${text:i+1:1} != [[:space:]] ]]; do
                 i=$((i + 1))
+                token+="${text:i:1}"
             done
+            if [[ ! $token =~ $property ]]; then
+                unreadable=true
+                break
+            fi
         elif [[ -n $start && ($c == '|' || $c == '>') && $depth -eq 0 &&
             ${text:i+1} =~ $indicators ]]; then
             if ((i == ${#prefix})) && [[ $prefix == *-* ]]; then
@@ -151,16 +170,32 @@ function scan_line() {
                 header=${#prefix}
             fi
             break
+        elif [[ $depth -gt 0 && $c == '?' ]]; then
+            # A key indicator to some readers, part of a plain scalar to others.
+            unreadable=true
+            break
         elif [[ -n $start && ($c == '-' || $c == '?') &&
             (-z $next || $next == [[:space:]]) ]]; then
             :
-        elif [[ $c == ':' && ($depth -gt 0 || -z $next || $next == [[:space:]]) ]]; then
+        elif [[ $c == ':' && (-z $next || $next == [[:space:]]) ]]; then
             start=true
+        elif [[ $depth -gt 0 && $c == ':' ]]; then
+            # In a flow collection "a:b" is one plain scalar, but '"a":b' is a
+            # key and its value.
+            if [[ -n $after_node || $next == [][,{}] ]]; then
+                start=true
+            elif [[ $next == [\"\'\&!] ]]; then
+                unreadable=true
+                break
+            else
+                start=''
+            fi
         elif [[ $depth -gt 0 && $c == ',' ]]; then
             start=true
         elif [[ $depth -gt 0 && ($c == '}' || $c == ']') ]]; then
             depth=$((depth - 1))
             start=''
+            closed=true
         else
             start=''
         fi
@@ -209,7 +244,9 @@ function check_reference() {
 function check_file() {
     local file="$1" line value number=0
     # A block scalar: the column its header needs, then the indent of its content.
-    local opened=-1 content=-1 indent spaces in_block left_open header
+    local opened=-1 content=-1 indent spaces in_block left_open unreadable header
+    # Read bytes, so that [[:space:]] is only the blanks that YAML knows.
+    local LC_ALL=C bom=$'\xef\xbb\xbf'
     local comment_line='^[[:space:]]*#'
     # uses: value, with the value bare or quoted, then at most a comment.
     local plain="^[[:space:]]*(-[[:space:]]+)?uses:[[:space:]]+(\"[^\"]*\"|'[^']*'|[^[:space:]\"'#]+)([[:space:]]+#.*)?[[:space:]]*$"
@@ -223,6 +260,9 @@ function check_file() {
     while IFS= read -r line || [[ -n $line ]]; do
         number=$((number + 1))
         line="${line%$'\r'}"
+        if ((number == 1)); then
+            line="${line#"$bom"}"
+        fi
         spaces="${line%%[! ]*}"
         indent=${#spaces}
         in_block=''
@@ -246,10 +286,17 @@ function check_file() {
             fail "$file" "$number" 'cannot read a line break other than LF or CRLF'
             continue
         fi
+        if [[ $line == *"$bom"* ]]; then
+            fail "$file" "$number" 'cannot read a byte order mark past the start of the file'
+            continue
+        fi
         if [[ -z $in_block ]]; then
             scan_line "$line"
             opened=$header
-            if [[ -n $left_open ]]; then
+            if [[ -n $unreadable ]]; then
+                fail "$file" "$number" 'cannot read this YAML; quote the text or write it in block style'
+                continue
+            elif [[ -n $left_open ]]; then
                 fail "$file" "$number" 'cannot read a quoted string or flow collection left open at the end of the line'
                 continue
             fi
