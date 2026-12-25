@@ -40,8 +40,8 @@ from tests.conftest import (
     SIGNER_URL,
     SKILL_ID,
     SKILL_VERSION,
-    FakeTrustedRoot,
     make_signed_sidecar,
+    make_trust_root,
     sign_set,
     write_sidecar_yaml,
 )
@@ -214,7 +214,7 @@ def test_failed_refresh_fails_without_reading_offline_data(tmp_path: Path) -> No
 
     def source(offline: bool) -> Any:
         asked.append(offline)
-        return FakeTrustedRoot() if offline else None
+        return make_trust_root() if offline else None
 
     with trust_config(source):
         result, meta = verify_skill(skill_path, trust=Trust(_EXPECTED, None))
@@ -228,7 +228,7 @@ def test_offline_reads_offline_data(tmp_path: Path) -> None:
     skill_path, _ = setup_files(tmp_path)
 
     def source(offline: bool) -> Any:
-        return FakeTrustedRoot() if offline else None
+        return make_trust_root() if offline else None
 
     with trust_config(source):
         result, meta = verify_skill(
@@ -576,7 +576,7 @@ def test_certificate_source_reaches_the_judgement(tmp_path: Path) -> None:
         read_skill_tree(skill_path),
         sidecar,
         None,
-        as_trust_root(FakeTrustedRoot()),
+        as_trust_root(make_trust_root()),
         Trust(_EXPECTED, None),
     )
 

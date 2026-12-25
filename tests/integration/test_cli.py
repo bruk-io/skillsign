@@ -14,6 +14,7 @@ from unittest.mock import patch
 
 import pytest
 from click.testing import CliRunner, Result
+from sigstore.models import TrustedRoot
 from sigstore.oidc import Issuer
 
 from skillsign.app import cli
@@ -26,9 +27,9 @@ from tests.conftest import (
     ISSUER,
     SIGNER_EMAIL,
     SIGNER_URL,
-    FakeTrustedRoot,
     file_entry,
     make_signed_sidecar,
+    make_trust_root,
     write_sidecar_yaml,
 )
 from tests.integration.conftest import make_skill, setup_files, sign_to_disk
@@ -1480,9 +1481,9 @@ def _never(*_: object, **__: object) -> None:
     raise AssertionError("an edge that reaches the network was called")
 
 
-def _offline_only(*, offline: bool) -> FakeTrustedRoot:
+def _offline_only(*, offline: bool) -> TrustedRoot:
     assert offline, "an offline run asked for refreshed trust data"
-    return FakeTrustedRoot()
+    return make_trust_root()
 
 
 def _cached_edges(**changes: Any) -> Edges:
