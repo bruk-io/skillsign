@@ -172,7 +172,7 @@ def _verify_cert_chain(
     trusted_root: Any,
     signed_at: datetime.datetime,
 ) -> tuple[VerificationResult, dict[str, Any]] | None:
-    """Verify the leaf certificate chains to the Sigstore Fulcio root (step 7).
+    """Verify the leaf certificate chains to the Sigstore Fulcio root (step 8).
 
     Validates the certificate, and its chain to the Fulcio CA certificates of
     the trust root, at signed_at. The caller must pass a time that the signed
@@ -258,7 +258,7 @@ def _verify_signed_timestamp(
     trusted_root: Any,
     meta: dict[str, Any],
 ) -> LogEntry | tuple[VerificationResult, dict[str, Any]]:
-    """Authenticate the sidecar's log entry with its SET (step 9).
+    """Authenticate the sidecar's log entry with its SET (step 7).
 
     Returns the authenticated log entry, or an INVALID_CERT failure tuple.
     """
@@ -404,20 +404,20 @@ def _verify_parsed_inputs(
             {**meta, "error": f"Signature verification error: {e}"},
         )
 
-    # Step 9: Authenticate the signing time before anything relies on it.
+    # Step 7: Authenticate the signing time before anything relies on it.
     entry = _verify_signed_timestamp(sidecar, trusted_root, meta)
     if not isinstance(entry, LogEntry):
         return entry
     signed_at = datetime.datetime.fromtimestamp(entry.integrated_time, tz=datetime.UTC)
 
-    # Step 7: Verify certificate chain at that time.
+    # Step 8: Verify certificate chain at that time.
     chain_result = _verify_cert_chain(
         cert, meta, sidecar, trusted_root=trusted_root, signed_at=signed_at
     )
     if chain_result is not None:
         return chain_result
 
-    # Step 8: Verify SAN, issuer and EKU
+    # Step 9: Verify SAN, issuer and EKU
     san_result = _verify_san_and_eku(cert, sidecar["signer"], expected_signer, meta)
     if san_result is not None:
         return san_result
@@ -535,7 +535,7 @@ def _verify_san_and_eku(
     expected_signer: ExpectedSigner,
     meta: dict[str, Any],
 ) -> tuple[VerificationResult, dict[str, Any]] | None:
-    """Verify the certificate SAN, issuer and EKU per Section 8.2 step 8.
+    """Verify the certificate SAN, issuer and EKU per Section 8.2 step 9.
 
     Extracts the SAN from the certificate, trying URI first, then email.
     It must equal both the expected identity and the sidecar's signer, and the
@@ -558,7 +558,7 @@ def _verify_san_and_eku(
     except x509.ExtensionNotFound:
         pass
 
-    # Case-sensitive exact match per spec Section 8.2 step 8
+    # Case-sensitive exact match per spec Section 8.2 step 9
     issuer = certificate_issuer(cert)
     error: str | None = None
     if cert_san != expected_signer.identity:
