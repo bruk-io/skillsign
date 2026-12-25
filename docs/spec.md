@@ -570,6 +570,8 @@ require_signer_id_match: true
 
 **YAML parsing restrictions**: The policy file MUST be parsed with the same YAML restrictions as the sidecar file (Section 6.1): no duplicate keys, no anchors/aliases, no tags, no multi-document streams, and a maximum file size of 64KB. A file that is not exactly in this format makes `verify` exit `10` before any file is checked, and so does a file that is missing or unreadable.
 
+**Every key and value is on one line.** YAML joins the lines of a quoted or plain value, so a line that reads as a rule, a `deny` rule among them, could be part of the value above it. A policy with a key or value that does not end on the line it starts on, block scalars (`|`, `>`) included, MUST be rejected with exit code `10`.
+
 **No hidden characters.** A YAML parser ends a line, and so a comment, at a bare carriage return, U+0085, U+2028 and U+2029, while git and many editors do not, so what reads as a comment could be a live rule. Before the YAML is parsed, the file MUST be rejected with exit code `10` if it holds any control, format, line separator or paragraph separator character (Unicode categories `Cc`, `Cf`, `Zl`, `Zp`). The exceptions are line feed, a carriage return directly before a line feed, tab, and one byte order mark at the start of the file. The message names the character and the line, counted by line feeds. This also refuses such a character inside a comment, including the zero width joiner of a joined emoji.
 
 **`version` is required** and is `1`. A policy file with an unknown or missing `version` MUST be rejected. A v0.2 CLI MUST NOT attempt to evaluate a policy with `version: 2` or higher.

@@ -600,3 +600,28 @@ def test_parse_refuses_other_hidden_characters(character: str) -> None:
 )
 def test_parse_accepts_what_editors_write(text: str) -> None:
     assert _parse(text) == _parse(_VALID)
+
+
+@pytest.mark.parametrize(
+    "issuer",
+    [
+        '"https://x\n  - deny:\n      skill_id: github.com/a/b\n      end"',
+        "'https://x\n  - deny:\n      skill_id: github.com/a/b\n      end'",
+        "https://x\n        - deny\n",
+        "|\n        https://x\n",
+        ">-\n        https://x\n",
+    ],
+    ids=["double", "single", "plain", "literal", "folded"],
+)
+def test_value_over_several_lines_is_refused(issuer: str) -> None:
+    text = _VALID + f"  - deny:\n      signer_org: evil\n      issuer: {issuer}\n"
+
+    with pytest.raises(SkillSignError, match="starts on line 9 does not end on it"):
+        parse_policy(text.encode())
+
+
+@pytest.mark.parametrize("end", ["\n", "\r\n"])
+def test_quoted_and_commented_single_line_values_are_read(end: str) -> None:
+    text = "\ufeffversion: \"1\"  # one\ndefault: 'deny'\n\n" + _RULE + "\n\n# end\n"
+
+    assert parse_policy(text.replace("\n", end).encode()).rules
