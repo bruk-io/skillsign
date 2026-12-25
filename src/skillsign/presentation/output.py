@@ -20,6 +20,7 @@ class VerifyRow:
     skill_id: str | None = None
     skill_version: str | None = None
     error: str | None = None
+    warnings: tuple[str, ...] = ()
 
 
 def error_lines(details: Details) -> list[str]:
@@ -37,22 +38,23 @@ def error_lines(details: Details) -> list[str]:
 def format_verification_output(file: str, result_value: str, details: Details) -> str:
     """Format a single file's verification result for display."""
     file = escape_path(file)
+    warnings = [f"  Warning: {escape_path(text)}" for text in details.warnings or ()]
     if result_value == "VERIFIED":
-        return (
-            f"{file}: VERIFIED\n"
-            f"  Signer: {escape_path(str(details.signer))}\n"
-            f"  Issuer: {escape_path(str(details.issuer))}\n"
+        lines = [
+            f"{file}: VERIFIED",
+            f"  Signer: {escape_path(str(details.signer))}",
+            f"  Issuer: {escape_path(str(details.issuer))}",
             f"  Skill:  {escape_path(str(details.skill_id))} "
-            f"v{escape_path(str(details.skill_version))}"
-        )
-    if result_value == "UNSIGNED":
-        return f"{file}: UNSIGNED (no sidecar found)"
-    return "\n".join(
-        [
+            f"v{escape_path(str(details.skill_version))}",
+        ]
+    elif result_value == "UNSIGNED":
+        lines = [f"{file}: UNSIGNED (no sidecar found)"]
+    else:
+        lines = [
             f"{file}: {result_value}",
             *(f"  {line}" for line in error_lines(details)),
         ]
-    )
+    return "\n".join([*lines, *warnings])
 
 
 def format_files_to_sign(entries: Sequence[FileEntry]) -> str:
