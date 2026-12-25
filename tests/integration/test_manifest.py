@@ -1,9 +1,11 @@
-"""Unit tests for manifest reader (Section 7.3)."""
+"""The manifest reader (Section 7.3), on real files."""
 
 import pytest
 
 from skillsign.domain.errors import SkillSignError
 from tests.adapters import read_manifest
+
+pytestmark = pytest.mark.integration
 
 # --- Happy path ---
 

@@ -12,7 +12,7 @@ import contextlib
 import datetime
 import json
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 from urllib.parse import urlparse
@@ -536,7 +536,9 @@ def _require_written_certificates(pem: str, field_name: str) -> list[x509.Certif
     return certs
 
 
-def parse_sidecar(raw: bytes, sidecar_name: str) -> Sidecar:
+def parse_sidecar(
+    raw: bytes, sidecar_name: str, *, parser: Callable[..., Any] = load
+) -> Sidecar:
     """Parse and validate the bytes of a .skillsign sidecar file per Section 6.2.
 
     Parse with YAML 1.2 semantics and Section 6.1 restrictions:
@@ -544,7 +546,8 @@ def parse_sidecar(raw: bytes, sidecar_name: str) -> Sidecar:
     Validate all required fields, and require the bytes to be exactly what the
     writer makes of them. The size limit is checked where the file is read.
 
-    Returns every field, parsed and validated.
+    Returns every field, parsed and validated. parser is strictyaml's load, or
+    what stands in for it where a test watches whether YAML was parsed.
 
     It raises SidecarTooLargeError when it lists more files than a skill may
     have.
@@ -566,7 +569,7 @@ def parse_sidecar(raw: bytes, sidecar_name: str) -> Sidecar:
     # anchors, aliases, tags, and multi-document streams). It can fail with
     # other errors than its own, such as on a raw U+FFFE.
     try:
-        parsed = load(text, _SIDECAR_SCHEMA)
+        parsed = parser(text, _SIDECAR_SCHEMA)
     except Exception as e:
         raise MalformedSidecarError(f"invalid sidecar YAML: {e}") from e
 
