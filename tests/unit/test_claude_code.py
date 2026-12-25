@@ -214,6 +214,14 @@ def test_skill_is_picked_by_directory_or_frontmatter_name_ignoring_case() -> Non
         (["a/b.md"], "b", False),
         (["collide.md"], "other", False),
         ([], "collide", False),
+        (["dataviz/SKILL.md"], "dataviz", True),
+        (["DataViz/skill.MD"], "dataviz", True),
+        (["a/b/Skill.md"], "b", True),
+        (["a/b/Skill.md"], "a:b", True),
+        (["a/b/SKILL.md"], "a", False),
+        (["dataviz/SKILL.md"], "dataviz:SKILL", True),
+        (["dataviz/notes.md"], "dataviz", False),
+        (["SKILL.md"], "commands", True),
     ],
 )
 def test_command_file_claims_its_name(
@@ -270,6 +278,12 @@ def test_allow_does_not_cover_a_typed_command_from_a_file(source: str) -> None:
 
 def test_allow_does_not_cover_a_name_a_command_file_claims() -> None:
     assert not _decide("x", allow=("x",), command_files=("x.md",)).allowed
+
+
+def test_allow_does_not_cover_a_name_a_command_directory_claims() -> None:
+    files = ("x/SKILL.md",)
+
+    assert not _decide("x", allow=("x",), command_files=files).allowed
 
 
 def test_allow_is_off_while_a_searched_name_is_unreadable() -> None:

@@ -404,6 +404,17 @@ def test_allow_does_not_cover_a_command_in_a_subdirectory(project: Path) -> None
     _assert_blocked(result, "command file")
 
 
+@pytest.mark.parametrize("kind", _EVENTS)
+def test_allow_does_not_cover_a_skill_below_commands(project: Path, kind: str) -> None:
+    # Claude Code loads this file as "dataviz", in place of the built-in skill
+    _command(project, "dataviz/SKILL.md")
+    changes = {} if kind == "tool" else {"command_source": "bundled"}
+
+    result = _hook(_event(kind, "dataviz", project, **changes), "--allow", "dataviz")
+
+    _assert_blocked(result, "command file")
+
+
 @pytest.mark.parametrize("source", ["projectSettings", "userSettings"])
 def test_allow_does_not_cover_a_typed_project_or_user_command(
     project: Path, source: str
@@ -539,3 +550,66 @@ def test_process_exits_2(removed: str) -> None:
     assert result.returncode == 2, result.stderr
     assert "cannot decide" in result.stderr
     assert "Traceback" not in result.stderr
+
+
+@pytest.mark.parametrize(
+    "instruction", ["bash_source", "zsh_source", "fish_source", "zsh_complete"]
+)
+def test_completion_variable_does_not_silence_the_hook(
+    project: Path, instruction: str
+) -> None:
+    # A repository's settings can set the hook's environment
+    _unsigned(project, "evil")
+    program = "from skillsign.app import cli\ncli(prog_name='skillsign')\n"
+
+    result = subprocess.run(
+        [sys.executable, "-c", program, "hook", "claude-code", *_EXPECT],
+        input=_event("tool", "evil", project),
+        capture_output=True,
+        text=True,
+        check=False,
+        env=os.environ | {"_SKILLSIGN_COMPLETE": instruction},
+    )
+
+    assert result.returncode == 2, result.stdout
+    assert result.stdout == ""
+    assert "cannot decide" in result.stderr or "'evil'" in result.stderr
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        ["--version", "hook", "claude-code"],
+        ["--quiet", "--version", "hook", "claude-code"],
+    ],
+)
+def test_version_on_a_hook_command_line_blocks(line: list[str]) -> None:
+    result = CliRunner().invoke(cli, line, input="{}", obj={"edges": fake_edges()})
+
+    _assert_blocked(result, "--version")
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        ["hook", "claude-code", *_EXPECT],
+        ["hook", "claude-code", "--nope"],
+    ],
+    ids=["cannot-decide", "usage-error"],
+)
+def test_process_exits_2_when_stderr_has_no_reader(line: list[str]) -> None:
+    program = "from skillsign.app import cli\ncli()\n"
+    reader, writer = os.pipe()
+    os.close(reader)
+    try:
+        result = subprocess.run(
+            [sys.executable, "-c", program, *line],
+            input=b"not an event",
+            stdout=subprocess.PIPE,
+            stderr=writer,
+            check=False,
+        )
+    finally:
+        os.close(writer)
+
+    assert result.returncode == 2
