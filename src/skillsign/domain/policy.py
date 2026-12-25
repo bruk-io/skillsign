@@ -24,6 +24,7 @@ from skillsign.domain.identity import (
     is_github_owner,
     is_signer_identity,
 )
+from skillsign.domain.text import find_hidden_character
 
 MAX_POLICY_SIZE = 65_536  # 64KB
 
@@ -167,9 +168,12 @@ def parse_policy(data: bytes) -> Policy:
         text = data.decode("utf-8")
     except UnicodeDecodeError as e:
         raise PolicyError(f"the file is not UTF-8: {e}") from e
+    # Before parsing: a line that reads as a comment could hold a live rule
+    if hidden := find_hidden_character(text):
+        raise PolicyError(hidden)
     # strictyaml refuses duplicate keys, anchors, aliases, tags, several
-    # documents and unknown fields. Deep nesting and control characters escape
-    # it as other exceptions.
+    # documents and unknown fields. Deep nesting and some characters escape it as
+    # other exceptions.
     try:
         document: Mapping[str, Any] = load(text, _POLICY_SCHEMA).data
     except Exception as e:
