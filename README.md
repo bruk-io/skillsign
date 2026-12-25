@@ -29,12 +29,39 @@ uv run skillsign verify \
 
 When the file names come from a wildcard or a list, put `--` before them so none is read as an option.
 
+## Trust Policies and Offline Use
+
+Instead of one signer, you can trust the GitHub Actions workflows of an organisation, or write a policy file that names who may sign what (see Section 10 of the specification):
+
+```bash
+# Any workflow in any repository of the organisation
+uv run skillsign verify --signer-org my-company ./SKILL.md
+
+# A policy file, pinned by its digest if you like (--policy-digest sha256:<hex>)
+uv run skillsign verify --policy .skillsign-policy.yaml ./SKILL.md
+
+# No network request: the local Sigstore cache is trusted without being checked
+uv run skillsign verify --offline --signer-org my-company ./SKILL.md
+```
+
+```yaml
+# .skillsign-policy.yaml
+version: 1
+default: deny
+rules:
+  - allow:
+      signer: you@example.com
+      issuer: https://github.com/login/oauth
+```
+
+An organisation is wider than a signer: any of its repositories and workflows counts, and so does anyone who can call a public reusable workflow of it that signs what it is given. Whoever can write your Sigstore cache can forge any signer offline. Read the specification's security considerations before relying on either.
+
 ## What It Does
 
 The whole directory of a `SKILL.md` is signed, not only that file.
 
 - **`sign`** — Authenticates via GitHub OIDC, gets a short-lived Fulcio certificate, signs the whole directory of your SKILL.md, records the signature in Rekor, and writes a detached `.skillsign` sidecar
-- **`verify`** — Recomputes the digest of every file in the skill, names the ones that differ, checks the signature, checks Rekor's signed timestamp, validates the certificate chain, and confirms the signer and issuer you expect
+- **`verify`** — Recomputes the digest of every file in the skill, names the ones that differ, checks the signature, checks Rekor's signed timestamp, validates the certificate chain, and confirms the signer and issuer you expect, or applies your trust policy
 - **`auth login`** — Interactive GitHub authentication via Sigstore's OIDC flow
 - **`auth status`** — Shows current authentication state
 
