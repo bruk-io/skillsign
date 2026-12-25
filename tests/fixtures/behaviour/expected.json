@@ -1857,7 +1857,7 @@
   "json": {
    "exit": 1,
    "stderr": "",
-   "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"INVALID_CERT\",\n    \"exit_code\": 1,\n    \"signer\": \"https://github.com/test-org/repo\",\n    \"issuer\": null,\n    \"skill_id\": \"github.com/test-org/my-skill\",\n    \"skill_version\": \"1.0.0\",\n    \"error\": \"Signed entry timestamp does not verify: keyring: invalid signature\",\n    \"warnings\": []\n  }\n]\n"
+   "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"INVALID_CERT\",\n    \"exit_code\": 1,\n    \"signer\": \"https://github.com/test-org/repo\",\n    \"issuer\": null,\n    \"skill_id\": \"github.com/test-org/my-skill\",\n    \"skill_version\": \"1.0.0\",\n    \"error\": \"Signed entry timestamp does not verify: invalid signature\",\n    \"warnings\": []\n  }\n]\n"
   },
   "quiet": {
    "exit": 1,
@@ -1867,7 +1867,7 @@
   "text": {
    "exit": 1,
    "stderr": "",
-   "stdout": "SKILL.md: INVALID_CERT\n  Signed entry timestamp does not verify: keyring: invalid signature\n1 file checked\n"
+   "stdout": "SKILL.md: INVALID_CERT\n  Signed entry timestamp does not verify: invalid signature\n1 file checked\n"
   }
  },
  "verify-bad-signature": {
@@ -2146,7 +2146,7 @@
   "json": {
    "exit": 1,
    "stderr": "",
-   "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"INVALID_CERT\",\n    \"exit_code\": 1,\n    \"signer\": \"https://github.com/test-org/repo\",\n    \"issuer\": null,\n    \"skill_id\": \"github.com/test-org/my-skill\",\n    \"skill_version\": \"1.0.0\",\n    \"error\": \"Cannot retrieve Fulcio certs from TUF root: no certificate authorities\",\n    \"warnings\": []\n  }\n]\n"
+   "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"INVALID_CERT\",\n    \"exit_code\": 1,\n    \"signer\": \"https://github.com/test-org/repo\",\n    \"issuer\": null,\n    \"skill_id\": \"github.com/test-org/my-skill\",\n    \"skill_version\": \"1.0.0\",\n    \"error\": \"Cannot retrieve Fulcio certs from TUF root: No Fulcio certificate authority in the trust root was valid at 2026-01-01T12:00:00+00:00\",\n    \"warnings\": []\n  }\n]\n"
   },
   "quiet": {
    "exit": 1,
@@ -2156,7 +2156,7 @@
   "text": {
    "exit": 1,
    "stderr": "",
-   "stdout": "SKILL.md: INVALID_CERT\n  Cannot retrieve Fulcio certs from TUF root: no certificate authorities\n1 file checked\n"
+   "stdout": "SKILL.md: INVALID_CERT\n  Cannot retrieve Fulcio certs from TUF root: No Fulcio certificate authority in the trust root was valid at 2026-01-01T12:00:00+00:00\n1 file checked\n"
   }
  },
  "verify-no-issuer": {

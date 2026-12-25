@@ -9,8 +9,11 @@ entry for this signature.
 
 import logging
 from dataclasses import replace
+from datetime import datetime
 from pathlib import Path
 from typing import Any
+
+from cryptography import x509
 
 from skillsign.domain.errors import (
     SidecarNotRegularError,
@@ -53,11 +56,17 @@ def as_trust_root(root: Any) -> TrustRoot | None:
     if root is None:
         return None
 
-    def check_set(log_id: str, payload: bytes, signature: bytes) -> None:
+    def fulcio_certs(signed_at: datetime) -> list[x509.Certificate]:
         with translated():
-            sigstore_trust.verify_set(root, log_id, payload, signature)
+            return sigstore_trust.fulcio_certs(root, signed_at)
 
-    return TrustRoot(fulcio_certs=lambda: root.get_fulcio_certs(), check_set=check_set)
+    def check_set(
+        log_id: str, payload: bytes, signature: bytes, signed_at: datetime
+    ) -> None:
+        with translated():
+            sigstore_trust.verify_set(root, log_id, payload, signature, signed_at)
+
+    return TrustRoot(fulcio_certs=fulcio_certs, check_set=check_set)
 
 
 def _check_rekor(entry: LogEntry, details: Details, edges: Edges) -> Outcome | None:

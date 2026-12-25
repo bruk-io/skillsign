@@ -146,12 +146,14 @@ class Trust:
 class TrustRoot:
     """What verification takes from the trust root.
 
-    ``check_set(log_id, payload, signature)`` raises SkillSignError unless a
-    Rekor key of the root verifies the signed entry timestamp.
+    ``fulcio_certs(signed_at)`` gives the certificates of the authorities valid
+    at that time. ``check_set(log_id, payload, signature, signed_at)`` raises
+    SkillSignError unless the Rekor key that the log ID names was valid then and
+    verifies the signed entry timestamp.
     """
 
-    fulcio_certs: Callable[[], Sequence[x509.Certificate]]
-    check_set: Callable[[str, bytes, bytes], None]
+    fulcio_certs: Callable[[datetime.datetime], Sequence[x509.Certificate]]
+    check_set: Callable[[str, bytes, bytes, datetime.datetime], None]
 
 
 @dataclass(frozen=True)
@@ -250,7 +252,7 @@ def _verify_cert_chain(
         return failure, warnings
 
     try:
-        fulcio_certs = root.fulcio_certs()
+        fulcio_certs = root.fulcio_certs(signed_at)
     except Exception as e:
         failure = Outcome(
             VerificationResult.INVALID_CERT,
@@ -305,6 +307,11 @@ def _is_timestamp_in_window(
     return not_before <= ts <= not_after
 
 
+def _moment(entry: LogEntry) -> datetime.datetime:
+    """Return the integrated time of a log entry."""
+    return datetime.datetime.fromtimestamp(entry.integrated_time, tz=datetime.UTC)
+
+
 def _verify_signed_timestamp(
     sidecar: Sidecar,
     root: TrustRoot | None,
@@ -325,6 +332,7 @@ def _verify_signed_timestamp(
             entry.log_id,
             set_payload(entry),
             base64.b64decode(sidecar.rekor_set),
+            _moment(entry),
         )
     except (SkillSignError, ValueError) as e:
         return Outcome(VerificationResult.INVALID_CERT, replace(details, error=str(e)))
@@ -450,7 +458,7 @@ def _authenticate(
     if not isinstance(entry, LogEntry):
         return entry, []
     assert root is not None  # a log entry is only authenticated against one
-    signed_at = datetime.datetime.fromtimestamp(entry.integrated_time, tz=datetime.UTC)
+    signed_at = _moment(entry)
 
     # Step 8: Verify certificate chain at that time.
     chain_result, warnings = _verify_cert_chain(
