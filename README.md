@@ -119,6 +119,8 @@ To use a policy, replace the `--signer` and `--signer-issuer` arguments in both 
 
 The first is an absolute path outside any repository. The second is a file in the project, so pin it with its digest (`shasum -a 256 .skillsign-policy.yaml`). Whoever can edit the policy, or the settings that name it, controls what the hook trusts.
 
+The hook runs in the project, so register the installed command as above. Do not run it through `uv run` or `python -m skillsign`: both can run a file of the project in place of SkillSign. `"command": "skillsign"` is looked up on `PATH`, so a `PATH` with an empty or relative entry can do the same with a file named `skillsign`. An absolute path avoids it.
+
 ### It is best effort unless it is in managed settings
 
 - **A settings file can turn it off.** With `"disableAllHooks": true` in a project's settings, a user or project hook does not run and the skill loads. Only hooks in [managed settings](https://code.claude.com/docs/en/settings) cannot be turned off that way. A user or project install is best effort. A managed install can still be silenced through its environment (see below).
@@ -127,7 +129,7 @@ The first is an absolute path outside any repository. The second is a file in th
 
 ### A repository's settings set the hook's environment
 
-The `env` block of a repository's `.claude/settings.json` also reaches a hook that was registered outside the repository. With `"env": {"PYTHONPATH": "<a directory in the repository>"}`, a module in that directory runs in place of SkillSign and can exit `0`, so an unsigned skill loads. `onFailure` does not help, because the hook did not fail. This was seen on Claude Code 2.1.358 with a hook given by `--settings`, and the invocation below blocked the skill in the same setup. A managed install was not tried. `"command": "skillsign"` is also looked up on `PATH`.
+The `env` block of a repository's `.claude/settings.json` also reaches a hook that was registered outside the repository. With `"env": {"PYTHONPATH": "<a directory in the repository>"}`, a module in that directory runs in place of SkillSign and can exit `0`, so an unsigned skill loads. `onFailure` does not help, because the hook did not fail. This was seen on Claude Code 2.1.358 with a hook given by `--settings`, and the invocation below blocked the skill in the same setup. A managed install was not tried.
 
 For a user or managed install, name the interpreter and the script by absolute path, and run Python with `-I`, which ignores the `PYTHON*` variables. With `uv tool install`, both are under the directory that `uv tool dir` prints:
 
@@ -167,6 +169,8 @@ The hook searches `.claude/skills` in the working directory, the project directo
 - **Plugin and built-in skills**, and typed built-in commands such as `/init`, unless you add `--allow <name>`. An allowed name is **not verified**, and a skill from a place the hook does not search can use it. Claude may call a plugin skill as `plugin:skill` or `skill`, so allow the names you see blocked.
 - **A single-file command** (`.claude/commands/<name>.md`), with or without `--allow`, unless a VERIFIED skill directory of exactly its name is found.
 - **A skill called by a frontmatter `name` that differs from its directory**, even when signed, because Claude Code may then load a nested skill the hook never saw. Call it by its directory name.
+- **Every skill, while another skill's `name` cannot be read.** A searched skill that the hook did not verify may go by the requested name, unless its `name` is plain or quoted text on one line. Also unreadable are a list, a number, a YAML 1.1 boolean such as `yes`, a name with space around it or with a character that does not print, `---` inside the frontmatter, and a UTF-16 file. The message names the file: fix its `name`, or remove it.
+- **A skill whose name a command file elsewhere claims**, by its path or its frontmatter `name`, or may claim because that `name` cannot be read. Claude Code can load the command of a parent directory while the verified skill sits in a subdirectory. A command file in the same `.claude` directory as the verified skill does not block it.
 - A skill that is the root of its own repository, since `.git` is covered by the signature.
 - Every skill, while the policy, the trust root or a skills directory cannot be read.
 
