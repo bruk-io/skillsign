@@ -40,6 +40,7 @@ kind: plan
 - .python-version (new)
 - .node-version (new)
 - scripts/check-pins (new)
+- scripts/check_pins.py (new)
 - scripts/smoke-wheel (new)
 - tests/unit/test_e2e_cache_guard.py (new)
 - tests/integration/test_check_pins.py (new)
@@ -107,8 +108,10 @@ Every workflow starts from `permissions: contents: read`, and every `actions/che
 ### Step 6: check that actions stay pinned
 - delivers: R10
 
-- `scripts/check-pins` (bash, made from the plugin's `templates/scripts/example` with the `repo-architecture:writing-the-entrypoint` skill, which also supplies `scripts/lib.sh`): takes a workflow directory, `.github/workflows` by default, and reads every `uses:` line in its `*.yml` and `*.yaml` files. A local `./` reference is followed, from the current directory: a folder's `action.yml` or `action.yaml`, or the workflow file it names, is checked the same way, and a missing one fails. A `docker://` reference needs `@sha256:` and 64 hex characters at its end, and anything else must end in `@` and exactly 40 hex characters. Quotes and trailing comments are handled. A line outside a comment that has a `uses` key in any other form, such as a flow mapping, a quoted key or a value on the next line, fails. It prints `file:line` for each failure and exits 1. A directory with no workflow files is a failure. No network.
-- `tests/integration/test_check_pins.py`: run it on temporary directories holding a tagged action, a branch, a short SHA, a pinned action, a quoted one, a ref with more than 40 characters after `@`, a local action that uses a tagged one, a missing local action, a flow mapping and a quoted key.
+- `pyproject.toml` and `uv.lock`: add a YAML parser, `ruamel.yaml`, to the `dev` group at an exact version.
+- `scripts/check-pins` (bash, made from the plugin's `templates/scripts/example` with the `repo-architecture:writing-the-entrypoint` skill, which also supplies `scripts/lib.sh`): takes a workflow directory, `.github/workflows` by default, and runs `scripts/check_pins.py` on it with `uv run --locked`. No network once the locked dependencies are installed.
+- `scripts/check_pins.py`: reads each `*.yml` and `*.yaml` file with the parser, never by scanning lines, and checks every `uses` key it finds. Each must be written as `uses: value` on one line, bare or quoted with at most a trailing comment, and that value must be the one the parser read, so a value continued on the next line fails. A local `./` reference is followed, from the current directory: a folder's `action.yml` or `action.yaml`, or the workflow file it names, is checked the same way, and a missing one fails. A `docker://` reference needs `@sha256:` and 64 hex characters at its end, and anything else must end in `@` and exactly 40 hex characters. It fails closed on a file it cannot parse, anything but one document holding a mapping or a list, an alias, a collection used as a key, a multi-line quoted string or flow collection, and a line break other than LF or CRLF. It prints `file:line` for each failure and exits 1. A directory with no workflow files is a failure.
+- `tests/integration/test_check_pins.py`: run it on temporary directories holding a tagged action, a branch, a short SHA, a pinned action, a quoted one, a ref with more than 40 characters after `@`, a local action that uses a tagged one, a missing local action, a flow mapping, a quoted key, a value continued on the next line and a file that does not parse.
 
 ### Step 7: make one command run every check, and have CI use it
 - delivers: R9, R11
