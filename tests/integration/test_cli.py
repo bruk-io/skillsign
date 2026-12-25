@@ -382,11 +382,26 @@ def test_verify_without_expected_signer_or_issuer_exits_10(
     assert "VERIFIED" not in result.output
 
 
+@pytest.mark.parametrize(
+    "identity",
+    [
+        "test-org",
+        "github.com/o/r/.github/workflows/ci.yml@refs/heads/v1.2",
+        "git@github.com:my-org/repo",
+        "mailto:a@example.com",
+        "http:/github.com/a@b.c",
+        "a@.",
+        "a@b..c",
+        "https://github.com//",
+        "https://github.com/?tab=repositories",
+        "https://github.com/#readme",
+    ],
+)
 def test_verify_unusable_signer_exits_10(
-    runner: CliRunner, tmp_path: Path, trust_root: None
+    runner: CliRunner, tmp_path: Path, trust_root: None, identity: str
 ) -> None:
     skill_path, _ = setup_files(tmp_path)
-    options = ["--signer", "test-org", "--signer-issuer", ISSUER]
+    options = ["--signer", identity, "--signer-issuer", ISSUER]
     result = runner.invoke(cli, ["verify", *options, str(skill_path)])
     assert result.exit_code == 10
     assert "VERIFIED" not in result.output
@@ -437,11 +452,26 @@ def test_verify_checks_the_named_file_not_a_pattern(
     named.mkdir()
     decoy.mkdir()
     (named / "SKILL.md").write_text("# unsigned\n")
-    setup_files(decoy)
+    (decoy / "notes.txt").write_text("not a skill\n")
 
     result = runner.invoke(cli, ["verify", *_EXPECT, str(named / "SKILL.md")])
 
     assert result.exit_code == 2
+    assert "VERIFIED" not in result.output
+
+
+def test_verify_file_named_like_a_pattern_exits_10(
+    runner: CliRunner, tmp_path: Path, trust_root: None
+) -> None:
+    skill_path, sidecar_path = setup_files(tmp_path)
+    skill_path.rename(tmp_path / "*.md")
+    sidecar_path.rename(tmp_path / "*.md.skillsign")
+    (tmp_path / "unsigned.md").write_text("# unsigned\n")
+
+    result = runner.invoke(cli, ["verify", *_EXPECT, str(tmp_path / "*.md")])
+
+    assert result.exit_code == 10
+    assert "[*]" in result.output
     assert "VERIFIED" not in result.output
 
 

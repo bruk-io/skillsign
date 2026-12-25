@@ -15,6 +15,7 @@ entry for this signature.
 import base64
 import datetime
 import logging
+import re
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
@@ -58,6 +59,15 @@ _PEM_CERT_BEGIN = "-----BEGIN CERTIFICATE-----"
 _PEM_CERT_END = "-----END CERTIFICATE-----"
 
 _GITHUB_PREFIX = "https://github.com/"
+_GITHUB_OWNER = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*")
+
+# A local part of dot-separated atoms, without the "/" that would let a URL
+# pass, then a domain of two or more labels that ends in a top-level domain
+_ATOM = r"[A-Za-z0-9!#$%&'*+=?^_`{|}~-]+"
+_LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?"
+_EMAIL = re.compile(
+    rf"{_ATOM}(?:\.{_ATOM})*@(?:{_LABEL}\.)+(?:[A-Za-z]{{2,}}|[Xx][Nn]--[A-Za-z0-9-]+)"
+)
 
 # Fulcio certificate extensions that carry the OIDC issuer. The first is a DER
 # UTF8String; the older second one holds the bare string.
@@ -94,25 +104,21 @@ class ExpectedSigner:
 
 
 def _is_github_identity(identity: str) -> bool:
-    """Return True for a GitHub URL as it can appear in a certificate SAN."""
-    return (
-        identity.startswith(_GITHUB_PREFIX)
-        and len(identity) > len(_GITHUB_PREFIX)
-        and not any(c.isspace() for c in identity)
+    """Return True for a GitHub URL with a path, and no query or fragment."""
+    path = identity.removeprefix(_GITHUB_PREFIX)
+    if path == identity or not (identity.isascii() and identity.isprintable()):
+        return False
+    if any(c in " ?#" for c in path):
+        return False
+    owner, *rest = path.split("/")
+    return bool(_GITHUB_OWNER.fullmatch(owner)) and all(
+        segment not in ("", ".", "..") for segment in rest
     )
 
 
 def _is_email_identity(identity: str) -> bool:
-    """Return True for a single email address."""
-    local, separator, domain = identity.partition("@")
-    return bool(
-        separator
-        and local
-        and "." in domain
-        and "@" not in domain
-        and "://" not in identity
-        and not any(c.isspace() for c in identity)
-    )
+    """Return True for a single address with a plausible local part and domain."""
+    return bool(_EMAIL.fullmatch(identity))
 
 
 def _split_pem_certs(pem_chain: str) -> list[str]:
