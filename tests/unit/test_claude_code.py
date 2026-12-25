@@ -289,6 +289,7 @@ def _decide(
     searched: tuple[FoundSkill, ...] = (),
     command_files: tuple[str, ...] = (),
     commands: tuple[FoundCommand, ...] = (),
+    workflows: tuple[str, ...] = (),
     source: str | None = None,
 ) -> HookDecision:
     load = SkillLoad(name, _CWD, typed=source is not None, command_source=source)
@@ -298,6 +299,7 @@ def _decide(
         allow=allow,
         searched=searched,
         commands=commands + tuple(_found_command(path) for path in command_files),
+        workflows=workflows,
     )
 
 
@@ -342,10 +344,34 @@ def test_verified_directory_of_the_name_goes_ahead() -> None:
     assert _decide("wanted", [_result(_skill("wanted"))]).allowed
 
 
-def test_verified_directory_goes_ahead_beside_a_command_file() -> None:
+def test_command_file_beside_a_verified_directory_blocks() -> None:
+    # This was allowed, on the premise that Claude Code prefers a skill to a
+    # command of its own place. It does not for a skill with
+    # disable-model-invocation, or with paths that nothing has matched
     results = [_result(_skill("collide"))]
 
-    assert _decide("collide", results, command_files=("collide.md",)).allowed
+    decision = _decide("collide", results, command_files=("collide.md",))
+
+    assert not decision.allowed
+    assert "command file" in decision.message
+
+
+def test_command_file_of_another_name_does_not_block() -> None:
+    results = [_result(_skill("wanted"))]
+
+    assert _decide("wanted", results, command_files=("other.md",)).allowed
+
+
+@pytest.mark.parametrize("found", [True, False], ids=["skill found", "allowed name"])
+def test_workflow_script_blocks_whatever_is_asked_for(found: bool) -> None:
+    # Its name is stated in JavaScript, which is not read
+    results = [_result(_skill("wanted"))] if found else []
+    workflows = ("/p/.claude/workflows/other.js",)
+
+    decision = _decide("wanted", results, allow=("wanted",), workflows=workflows)
+
+    assert not decision.allowed
+    assert workflows[0] in decision.message
 
 
 @pytest.mark.parametrize(
