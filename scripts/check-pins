@@ -20,7 +20,8 @@ usage: check-pins [-h] [-v] [--no-colour] [--cron] [workflow-dir]
 
 Checks that every uses entry in the *.yml and *.yaml files of workflow-dir
 (default .github/workflows) is pinned. Local ./ references are resolved from the
-current directory. Prints file:line for each failure and exits 1.
+current directory. Prints file:line for each failure and exits 1. A quoted string
+or flow collection must close on the line it opens, except in a block scalar.
 
   -h, --help        print this help
   -v, --verbose     say more about what is happening
@@ -75,6 +76,8 @@ function hides_uses() {
     local explicit_uses="[?][[:space:]]*[\"']?uses"
     # A double-quoted key with an escape in it could spell anything.
     local escaped='"[^"]*\\[^"]*"[[:space:]]*:'
+    # An alias used as a key could stand for "uses".
+    local alias='(^|[{,?-])[[:space:]]*[*][A-Za-z0-9_-]+[[:space:]]*:'
 
     if [[ $text =~ $comment ]]; then
         text="${BASH_REMATCH[1]}"
@@ -82,11 +85,91 @@ function hides_uses() {
 
     shopt -s nocasematch
     if [[ $text =~ $key || $text =~ $quoted || $text =~ $explicit ||
-        $text =~ $explicit_uses || $text =~ $escaped ]]; then
+        $text =~ $explicit_uses || $text =~ $escaped || $text =~ $alias ]]; then
         found=0
     fi
     shopt -u nocasematch
     return "$found"
+}
+
+# DESC: Reads one line that is not inside a block scalar. The other checks judge
+#       each line alone, so nothing may carry over from one line to the next.
+# ARGS: $1: the line
+# OUTS: $left_open: set when a quoted string or flow collection does not close
+#       $header: when the line opens a block scalar, the column that its content
+#       must be indented past, and otherwise -1
+function scan_line() {
+    local text="$1" quote='' depth=0 start=true i=0 c next
+    local prefix_pattern='^ *(-[[:space:]]+)*'
+    local indicators='^[-+0-9]*([[:space:]]+#.*)?[[:space:]]*$'
+    local prefix dash
+    left_open=''
+    header=-1
+
+    [[ $text =~ $prefix_pattern ]]
+    prefix="${BASH_REMATCH[0]}"
+    if [[ $text =~ ^---[[:space:]] ]]; then
+        i=3
+    fi
+
+    while ((i < ${#text})); do
+        c="${text:i:1}"
+        next="${text:i+1:1}"
+        if [[ -n $quote ]]; then
+            if [[ $quote == '"' && $c == \\ ]]; then
+                i=$((i + 1))
+            elif [[ $quote == "'" && $c == "'" && $next == "'" ]]; then
+                i=$((i + 1))
+            elif [[ $c == "$quote" ]]; then
+                quote=''
+            fi
+        elif [[ $c == [[:space:]] ]]; then
+            :
+        elif [[ $c == '#' ]] && ((i == 0)); then
+            break
+        elif [[ $c == '#' && ${text:i-1:1} == [[:space:]] ]]; then
+            break
+        elif [[ -n $start && ($c == '"' || $c == "'") ]]; then
+            quote="$c"
+            start=''
+        elif [[ -n $start && ($c == '{' || $c == '[') ]]; then
+            depth=$((depth + 1))
+        elif [[ -n $start && ($c == '&' || $c == '!') ]]; then
+            # An anchor or a tag: the node itself is still to come.
+            while [[ -n ${text:i+1:1} && ${text:i+1:1} != [[:space:]] ]]; do
+                i=$((i + 1))
+            done
+        elif [[ -n $start && ($c == '|' || $c == '>') && $depth -eq 0 &&
+            ${text:i+1} =~ $indicators ]]; then
+            if ((i == ${#prefix})) && [[ $prefix == *-* ]]; then
+                # "- |": the content is indented past the last dash.
+                dash="${prefix%-*}"
+                header=${#dash}
+            elif ((i == ${#prefix})); then
+                header=$i
+            else
+                header=${#prefix}
+            fi
+            break
+        elif [[ -n $start && ($c == '-' || $c == '?') &&
+            (-z $next || $next == [[:space:]]) ]]; then
+            :
+        elif [[ $c == ':' && ($depth -gt 0 || -z $next || $next == [[:space:]]) ]]; then
+            start=true
+        elif [[ $depth -gt 0 && $c == ',' ]]; then
+            start=true
+        elif [[ $depth -gt 0 && ($c == '}' || $c == ']') ]]; then
+            depth=$((depth - 1))
+            start=''
+        else
+            start=''
+        fi
+        i=$((i + 1))
+    done
+
+    if [[ -n $quote || $depth -gt 0 ]]; then
+        left_open=true
+    fi
 }
 
 # DESC: Checks the value of one uses entry, following a local reference.
@@ -125,6 +208,8 @@ function check_reference() {
 # shellcheck disable=SC2094,SC2310
 function check_file() {
     local file="$1" line value number=0
+    # A block scalar: the column its header needs, then the indent of its content.
+    local opened=-1 content=-1 indent spaces in_block left_open header
     local comment_line='^[[:space:]]*#'
     # uses: value, with the value bare or quoted, then at most a comment.
     local plain="^[[:space:]]*(-[[:space:]]+)?uses:[[:space:]]+(\"[^\"]*\"|'[^']*'|[^[:space:]\"'#]+)([[:space:]]+#.*)?[[:space:]]*$"
@@ -138,9 +223,39 @@ function check_file() {
     while IFS= read -r line || [[ -n $line ]]; do
         number=$((number + 1))
         line="${line%$'\r'}"
-        if [[ $line == *$'\r'* ]]; then
-            fail "$file" "$number" 'cannot read a line break that is a lone carriage return'
-        elif [[ $line =~ $comment_line ]]; then
+        spaces="${line%%[! ]*}"
+        indent=${#spaces}
+        in_block=''
+        if [[ $line =~ ^[[:space:]]*$ ]]; then
+            in_block=true
+        else
+            if ((opened >= 0 && indent > opened)); then
+                content=$indent
+            fi
+            opened=-1
+            if ((content >= 0 && indent >= content)); then
+                in_block=true
+            else
+                content=-1
+            fi
+        fi
+
+        # U+0085, U+2028 and U+2029 end a line for some YAML readers.
+        if [[ $line == *$'\r'* || $line == *$'\xc2\x85'* ||
+            $line == *$'\xe2\x80\xa8'* || $line == *$'\xe2\x80\xa9'* ]]; then
+            fail "$file" "$number" 'cannot read a line break other than LF or CRLF'
+            continue
+        fi
+        if [[ -z $in_block ]]; then
+            scan_line "$line"
+            opened=$header
+            if [[ -n $left_open ]]; then
+                fail "$file" "$number" 'cannot read a quoted string or flow collection left open at the end of the line'
+                continue
+            fi
+        fi
+
+        if [[ $line =~ $comment_line ]]; then
             continue
         elif [[ $line =~ $plain ]]; then
             value="${BASH_REMATCH[2]}"

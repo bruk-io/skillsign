@@ -45,6 +45,13 @@ def workflow(root: Path, step: str) -> subprocess.CompletedProcess[str]:
         "      # - uses: actions/checkout@v4",
         "      - run: make # uses: nothing",
         "      - run: echo statuses: write",
+        "      - name: Bruk's build [1",
+        "      - name: 'it''s # {'",
+        """      - name: "a \\" # [" # "unclosed""",
+        "      - with: {branches: [main, 'a}b'], n: \"]\"}",
+        '      - run: |\n          echo "a\n\n          x: {',
+        "      - run: >- # folded\n          echo 'a",
+        '      - |\n        "a',
     ],
 )
 def test_pinned_or_irrelevant_line_passes(tmp_path: Path, step: str) -> None:
@@ -93,6 +100,56 @@ def test_unpinned_reference_fails(tmp_path: Path, step: str) -> None:
 )
 def test_uses_in_another_form_fails(tmp_path: Path, step: str) -> None:
     result = workflow(tmp_path, step)
+
+    assert result.returncode == 1
+    assert result.stdout.startswith(".github/workflows/ci.yml:4: ")
+
+
+@pytest.mark.parametrize(
+    "step",
+    [
+        """      - {name: "a\n    # b", uses: actions/checkout@v4}""",
+        """      - {name: "a\n    b # c", uses: actions/checkout@v4}""",
+        "      - {name: 'a\\n    # b', uses: actions/checkout@v4}",
+        '''      - name: "a\n    b"''',
+        '''      - name: !!str &n "a\n    b"''',
+        "      - {name: a, ?\n          uses\n        : actions/checkout@v4}",
+        "      - with: [a,\n          b]",
+    ],
+)
+def test_string_or_collection_left_open_fails(tmp_path: Path, step: str) -> None:
+    result = workflow(tmp_path, step)
+
+    assert result.returncode == 1
+    assert result.stdout.startswith(".github/workflows/ci.yml:4: ")
+
+
+@pytest.mark.parametrize(
+    "step",
+    [
+        """      - run: |\n          echo\n        name: "a""",
+        """      - run: |\n        name: "a""",
+        """      - name: a |\n          b\n      - name: "a""",
+        """      - |\n       x\n      - name: "a""",
+    ],
+)
+def test_open_string_after_a_block_scalar_fails(tmp_path: Path, step: str) -> None:
+    result = workflow(tmp_path, step)
+
+    assert result.returncode == 1
+    assert "left open" in result.stdout
+
+
+@pytest.mark.parametrize("separator", ["\x85", "\u2028", "\u2029"])
+def test_other_line_break_fails(tmp_path: Path, separator: str) -> None:
+    result = workflow(tmp_path, f"      # a{separator}      - uses: a/b@v1")
+
+    assert result.returncode == 1
+    assert result.stdout.startswith(".github/workflows/ci.yml:4: ")
+
+
+def test_alias_as_a_key_fails(tmp_path: Path) -> None:
+    result = workflow(tmp_path, "      - *u : actions/checkout@v4")
 
     assert result.returncode == 1
     assert result.stdout.startswith(".github/workflows/ci.yml:4: ")
