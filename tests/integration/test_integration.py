@@ -5,6 +5,7 @@ external dependencies (Sigstore SDK). They cover the CLI-level
 sign and verify flows end-to-end.
 """
 
+import base64
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -22,6 +23,13 @@ from skillsign.canonical import canonicalize
 from skillsign.cli import cli
 from skillsign.digest import compute_digest
 from skillsign.sidecar import read_sidecar
+from tests.conftest import (
+    TEST_CA_CERT,
+    TEST_CA_KEY,
+    TEST_LOG_ID,
+    FakeTrustedRoot,
+    sign_set,
+)
 
 # ---------------------------------------------------------------------------
 # Shared fixtures
@@ -52,7 +60,7 @@ def _make_cert_and_key(
     cert = (
         x509.CertificateBuilder()
         .subject_name(subject)
-        .issuer_name(subject)
+        .issuer_name(TEST_CA_CERT.subject)
         .public_key(key.public_key())
         .serial_number(x509.random_serial_number())
         .not_valid_before(datetime.now(UTC) - timedelta(hours=1))
@@ -65,7 +73,14 @@ def _make_cert_and_key(
             x509.ExtendedKeyUsage([ExtendedKeyUsageOID.CODE_SIGNING]),
             critical=False,
         )
-        .sign(key, hashes.SHA256())
+        .add_extension(
+            x509.UnrecognizedExtension(
+                x509.ObjectIdentifier("1.3.6.1.4.1.57264.1.1"),
+                b"https://github.com/login/oauth",
+            ),
+            critical=False,
+        )
+        .sign(TEST_CA_KEY, hashes.SHA256())
     )
     return cert, key
 
@@ -82,12 +97,22 @@ def _make_mock_bundle(
     # Real signature over the digest
     bundle.signature = key.sign(digest_bytes, ECDSA(Prehashed(SHA256())))
 
-    # Mock log entry
+    # Log entry with a SET from the test Rekor key over what will be signed
+    integrated_time = int(datetime.now(UTC).timestamp())
+    entry = {
+        "certificate": cert.public_bytes(serialization.Encoding.PEM).decode(),
+        "digest": f"sha256:{digest_bytes.hex()}",
+        "signature": base64.b64encode(bundle.signature).decode(),
+        "rekor_timestamp": datetime.fromtimestamp(integrated_time, UTC).isoformat(),
+        "rekor_log_id": TEST_LOG_ID,
+        "rekor_log_index": 12345,
+    }
     log_entry = MagicMock()
     inner = MagicMock()
-    inner.log_id.key_id = b"\xaa" * 32
-    inner.integrated_time = int(datetime.now(UTC).timestamp())
-    inner.inclusion_promise.signed_entry_timestamp = b"mock-set-data"
+    inner.log_id.key_id = bytes.fromhex(TEST_LOG_ID)
+    inner.log_index = 12345
+    inner.integrated_time = integrated_time
+    inner.inclusion_promise.signed_entry_timestamp = base64.b64decode(sign_set(entry))
     log_entry._inner = inner
     bundle.log_entry = log_entry
 
@@ -193,8 +218,8 @@ def test_sign_then_verify_returns_verified(tmp_path: Path) -> None:
         sign_result = runner.invoke(cli, ["sign", str(skill_file)])
     assert sign_result.exit_code == 0, sign_result.output
 
-    # Verify (with cert chain validation skipped — no real Fulcio CA)
-    with patch("skillsign.verify._verify_cert_chain", return_value=None):
+    # Verify against the test trust root
+    with patch("skillsign.verify._get_trusted_root", return_value=FakeTrustedRoot()):
         verify_result = runner.invoke(cli, ["verify", str(skill_file)])
 
     assert verify_result.exit_code == 0, verify_result.output
@@ -222,7 +247,7 @@ def test_sign_then_tamper_returns_tampered(tmp_path: Path) -> None:
     skill_file.write_text("# TAMPERED CONTENT\n\nThis is not the original.\n")
 
     # Verify
-    with patch("skillsign.verify._verify_cert_chain", return_value=None):
+    with patch("skillsign.verify._get_trusted_root", return_value=FakeTrustedRoot()):
         verify_result = runner.invoke(cli, ["verify", str(skill_file)])
 
     assert verify_result.exit_code == 1, verify_result.output
@@ -263,8 +288,8 @@ def test_sign_then_verify_email_san(tmp_path: Path) -> None:
     assert sign_result.exit_code == 0, sign_result.output
     assert _SIGNER_EMAIL in sign_result.output
 
-    # Verify (with cert chain validation skipped — no real Fulcio CA)
-    with patch("skillsign.verify._verify_cert_chain", return_value=None):
+    # Verify against the test trust root
+    with patch("skillsign.verify._get_trusted_root", return_value=FakeTrustedRoot()):
         verify_result = runner.invoke(cli, ["verify", str(skill_file)])
 
     assert verify_result.exit_code == 0, verify_result.output

@@ -4,6 +4,7 @@ Consolidates duplicated helpers: certificate creation, mock bundle
 construction, and skill directory setup.
 """
 
+import base64
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -15,6 +16,84 @@ from cryptography.hazmat.primitives.asymmetric.ec import ECDSA
 from cryptography.hazmat.primitives.asymmetric.utils import Prehashed
 from cryptography.hazmat.primitives.hashes import SHA256
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
+from sigstore._internal.trust import Keyring, KeyringPurpose, RekorKeyring
+from sigstore_models.common import v1 as common_v1
+
+from skillsign.canonical import canonicalize
+from skillsign.digest import compute_digest
+from skillsign.log_entry import log_entry_from_sidecar, set_payload
+
+SIGNER_URL = "https://github.com/test-org/repo"
+SIGNER_EMAIL = "testuser@gmail.com"
+ISSUER = "https://github.com/login/oauth"
+SKILL_ID = "github.com/test-org/my-skill"
+SKILL_VERSION = "1.0.0"
+
+ISSUER_V2_OID = x509.ObjectIdentifier("1.3.6.1.4.1.57264.1.8")
+ISSUER_V1_OID = x509.ObjectIdentifier("1.3.6.1.4.1.57264.1.1")
+
+
+def now_timestamp(offset: timedelta = timedelta()) -> str:
+    """Return the current UTC time, shifted, in the sidecar's format."""
+    return (datetime.now(UTC) + offset).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+# ---------------------------------------------------------------------------
+# Test trust root: a certificate authority and a Rekor key
+# ---------------------------------------------------------------------------
+
+
+def make_ca() -> tuple[x509.Certificate, ec.EllipticCurvePrivateKey]:
+    """Create a self-signed CA that stands in for Fulcio."""
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Test Fulcio CA")])
+    cert = (
+        x509.CertificateBuilder()
+        .subject_name(name)
+        .issuer_name(name)
+        .public_key(key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(datetime.now(UTC) - timedelta(days=3650))
+        .not_valid_after(datetime.now(UTC) + timedelta(days=3650))
+        .add_extension(x509.BasicConstraints(ca=True, path_length=None), critical=True)
+        .sign(key, hashes.SHA256())
+    )
+    return cert, key
+
+
+TEST_CA_CERT, TEST_CA_KEY = make_ca()
+TEST_REKOR_KEY = ec.generate_private_key(ec.SECP256R1())
+_REKOR_DER = TEST_REKOR_KEY.public_key().public_bytes(
+    serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo
+)
+_digest = hashes.Hash(hashes.SHA256())
+_digest.update(_REKOR_DER)
+TEST_LOG_ID = _digest.finalize().hex()
+
+
+class FakeTrustedRoot:
+    """A trust root holding the test CA and the test Rekor key."""
+
+    def __init__(self, ca_cert: x509.Certificate = TEST_CA_CERT) -> None:
+        self.ca_cert = ca_cert
+
+    def get_fulcio_certs(self) -> list[x509.Certificate]:
+        return [self.ca_cert]
+
+    def rekor_keyring(self, purpose: KeyringPurpose) -> RekorKeyring:
+        public_key = common_v1.PublicKey(
+            raw_bytes=base64.b64encode(_REKOR_DER),
+            key_details=common_v1.PublicKeyDetails.PKIX_ECDSA_P256_SHA_256,
+        )
+        return RekorKeyring(Keyring([public_key]))
+
+
+def sign_set(sidecar: dict) -> str:
+    """Sign the sidecar's log entry with the test Rekor key, as Rekor would."""
+    payload = set_payload(log_entry_from_sidecar(sidecar))
+    signature = TEST_REKOR_KEY.sign(payload, ECDSA(SHA256()))
+    return base64.b64encode(signature).decode()
+
 
 # ---------------------------------------------------------------------------
 # Certificate creation
@@ -27,11 +106,15 @@ def make_test_cert(
     *,
     include_code_signing_eku: bool = True,
     key: ec.EllipticCurvePrivateKey | None = None,
+    issuer: str | None = ISSUER,
+    issuer_oid: x509.ObjectIdentifier = ISSUER_V2_OID,
+    not_before: datetime | None = None,
+    not_after: datetime | None = None,
 ) -> tuple[x509.Certificate, ec.EllipticCurvePrivateKey]:
-    """Create a self-signed P-256 test certificate.
+    """Create a P-256 test certificate issued by the test CA.
 
-    Returns (cert, private_key). Supports both URI and email SANs,
-    optional code signing EKU, and an optional pre-existing key.
+    Returns (cert, private_key). Supports both URI and email SANs, optional
+    code signing EKU, an optional OIDC issuer extension and validity window.
     """
     if key is None:
         key = ec.generate_private_key(ec.SECP256R1())
@@ -46,11 +129,17 @@ def make_test_cert(
     builder = (
         x509.CertificateBuilder()
         .subject_name(subject)
-        .issuer_name(subject)
+        .issuer_name(TEST_CA_CERT.subject)
         .public_key(key.public_key())
         .serial_number(x509.random_serial_number())
-        .not_valid_before(datetime.now(UTC) - timedelta(hours=1))
-        .not_valid_after(datetime.now(UTC) + timedelta(hours=1))
+        .not_valid_before(not_before or datetime.now(UTC) - timedelta(hours=1))
+        .not_valid_after(not_after or datetime.now(UTC) + timedelta(hours=1))
+        .add_extension(
+            x509.AuthorityKeyIdentifier.from_issuer_public_key(
+                TEST_CA_KEY.public_key()
+            ),
+            critical=False,
+        )
     )
     if san_names:
         builder = builder.add_extension(
@@ -62,8 +151,56 @@ def make_test_cert(
             x509.ExtendedKeyUsage([ExtendedKeyUsageOID.CODE_SIGNING]),
             critical=False,
         )
-    cert = builder.sign(key, hashes.SHA256())
+    if issuer is not None:
+        value = issuer.encode()
+        if issuer_oid == ISSUER_V2_OID:
+            value = bytes([0x0C, len(value)]) + value
+        builder = builder.add_extension(
+            x509.UnrecognizedExtension(issuer_oid, value), critical=False
+        )
+    cert = builder.sign(TEST_CA_KEY, hashes.SHA256())
     return cert, key
+
+
+def make_signed_sidecar(
+    skill_content: bytes,
+    *,
+    skill_id: str = SKILL_ID,
+    skill_version: str = SKILL_VERSION,
+    signer: str = SIGNER_URL,
+    override_signer_in_sidecar: str | None = None,
+    corrupt_signature: bool = False,
+    rekor_timestamp: str | None = None,
+    **cert_kwargs: object,
+) -> tuple[dict, ec.EllipticCurvePrivateKey, x509.Certificate]:
+    """Build a sidecar dict whose SET the test Rekor key signed. No I/O."""
+    is_email = "://" not in signer
+    cert, key = make_test_cert(
+        san_uri=None if is_email else signer,
+        san_email=signer if is_email else None,
+        **cert_kwargs,
+    )
+    digest_bytes = compute_digest(canonicalize(skill_content), skill_id, skill_version)
+    if corrupt_signature:
+        sig_bytes = b"\x00" * 64
+    else:
+        sig_bytes = key.sign(digest_bytes, ECDSA(Prehashed(SHA256())))
+
+    sidecar = {
+        "version": 1,
+        "skill_id": skill_id,
+        "skill_version": skill_version,
+        "signer": override_signer_in_sidecar or signer,
+        "timestamp": "2026-01-01T00:00:00Z",
+        "digest": f"sha256:{digest_bytes.hex()}",
+        "rekor_log_id": TEST_LOG_ID,
+        "rekor_log_index": 12345,
+        "rekor_timestamp": rekor_timestamp or now_timestamp(),
+        "certificate": cert.public_bytes(serialization.Encoding.PEM).decode(),
+        "signature": base64.b64encode(sig_bytes).decode(),
+    }
+    sidecar["rekor_set"] = sign_set(sidecar)
+    return sidecar, key, cert
 
 
 # ---------------------------------------------------------------------------

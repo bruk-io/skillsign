@@ -1,5 +1,6 @@
 """Integration tests for the SkillSign CLI — mocked OIDC and file I/O."""
 
+import json
 import os
 import tempfile
 from pathlib import Path
@@ -50,15 +51,14 @@ def test_inspect_no_sidecar_exits_2(runner: CliRunner, tmp_skill_file: str) -> N
 
 def test_inspect_valid_sidecar_exits_0(runner: CliRunner) -> None:
     """inspect command displays metadata from a valid sidecar and exits 0."""
-    from tests.conftest import write_sidecar_yaml
-    from tests.integration.conftest import make_sidecar
+    from tests.conftest import make_signed_sidecar, write_sidecar_yaml
 
     with tempfile.TemporaryDirectory() as tmpdir:
         skill_path = Path(tmpdir) / "SKILL.md"
         skill_content = b"# My Skill\n\nDoes stuff.\n"
         skill_path.write_bytes(skill_content)
 
-        sidecar, _ = make_sidecar(skill_content)
+        sidecar, _, _ = make_signed_sidecar(skill_content)
         sidecar_path = Path(str(skill_path) + ".skillsign")
         write_sidecar_yaml(sidecar, sidecar_path)
 
@@ -324,8 +324,6 @@ def test_verify_glob_json_output_is_array(runner: CliRunner, tmp_path: Path) -> 
     result = runner.invoke(cli, ["--format", "json", "verify", pattern])
 
     assert result.exit_code == 2
-    import json
-
     data = json.loads(result.output)
     assert isinstance(data, list)
     assert len(data) == 2
