@@ -50,7 +50,7 @@ This specification defines a signing and verification standard for SKILL.md file
 | **Artifact** | A skill: a directory that holds a `SKILL.md`, with every file under it, intended for distribution and consumption by Claude Code |
 | **Signer** | A person or CI workflow, named by a GitHub or email identity, that asserts authorship or endorsement of an artifact |
 | **Signature** | A cryptographic assertion that a specific signer produced or endorsed a specific artifact at a specific time |
-| **Certificate** | A short-lived X.509 certificate issued by Fulcio (Sigstore's CA) binding a signing key to a GitHub identity |
+| **Certificate** | A short-lived X.509 certificate issued by Fulcio (Sigstore's CA) binding a signing key to the signer's identity |
 | **Transparency Log** | An append-only, publicly auditable log (Rekor) recording all signatures |
 | **Manifest** | The list of a skill's covered files, each with its path, content hash and executable bit, used as signing input. It is not `skillsign.yaml`, the skill manifest of Section 7.3 |
 | **Sidecar** | The `SKILL.md.skillsign` file that holds a skill's signature and file list |
@@ -63,8 +63,8 @@ SkillSign uses **keyless signing via Sigstore**. Signers never manage long-lived
 
 ### 4.1 Flow
 
-1. The signer authenticates with GitHub via OIDC
-2. Sigstore's Fulcio CA issues a short-lived certificate (valid ~10 minutes) binding an ephemeral keypair to the signer's verified GitHub identity
+1. The signer authenticates via OIDC: a person signs in through Sigstore's Dex, with GitHub, Google or Microsoft for example, and a GitHub Actions job presents its own token
+2. Sigstore's Fulcio CA issues a short-lived certificate (valid ~10 minutes) binding an ephemeral keypair to the identity that was verified (Section 4.2)
 3. The signer uses the ephemeral key to sign the digest of the skill's manifest, `skill_id` and `skill_version` (Section 5)
 4. The signature and certificate are recorded in Rekor (Sigstore's transparency log)
 5. The ephemeral private key is discarded
@@ -285,7 +285,7 @@ examples:
 
 ### 7.1 Prerequisites
 
-- A GitHub account
+- An identity to sign with: an account that Sigstore's Dex can sign in (GitHub, Google or Microsoft, for example), or a GitHub Actions job with the `id-token: write` permission
 - The `skillsign` CLI (see Section 9)
 - A `skillsign.yaml` manifest in the same directory as the SKILL.md file (see Section 7.3)
 
