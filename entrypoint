@@ -1,0 +1,205 @@
+#!/usr/bin/env bash
+# The same five commands in every repository: setup, run, test, check and doctor. Only the block of cmd_ functions differs between repositories; the rest
+# is the plugin's template and is kept as it is. The helpers are in scripts/lib.sh.
+
+if [[ ${DEBUG-} =~ ^(1|yes|true)$ ]]; then
+    set -o xtrace
+fi
+set -Eeuo pipefail
+
+# shellcheck source=scripts/lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/scripts/lib.sh"
+
+function script_usage() {
+    cat << 'USAGE'
+usage: entrypoint setup | run | test [unit|integration|e2e] | check | doctor
+
+  setup           make this machine ready to work in the repository, fixing what a
+                  script can and listing what is left to do by hand
+  run [args]      start the app in the foreground
+  test [layer]    run every test, or one layer. The end-to-end tests are
+                  skipped, the signing ones among them, unless you export
+                  SKILLSIGN_E2E yourself: they sign against real Sigstore
+  check           run the lint, type and architecture checks
+  doctor          report what this machine is missing, and whether the app's
+                  settings load, without changing anything
+
+options, before the command:
+  -h, --help       print this help
+  -v, --verbose    say more about what is happening
+      --no-colour  print without colour
+USAGE
+}
+
+# ---- commands: the part each repository writes ----
+
+function cmd_run() {
+    script_exit 'there is no app to run: SkillSign is a command line tool, so try: uv run skillsign --help' 1
+}
+
+# No argument runs every layer. unit, integration or e2e runs one. Whether the
+# tests that sign run is the caller's choice, never this script's.
+function cmd_test() {
+    export UV_LOCKED=1
+    case "${1:-all}" in
+        all) exec uv run pytest tests/ ;;
+        unit | integration | e2e) exec uv run pytest "tests/$1" ;;
+        *) script_exit "unknown layer: $1" 64 ;;
+    esac
+}
+
+# Every check there is, which is all CI runs. tests/e2e/ is left out, because it
+# signs against real Sigstore.
+function cmd_check() {
+    export UV_LOCKED=1
+
+    # Every shell script. The Python in scripts/ is for ruff and the tests.
+    local path scripts=(entrypoint)
+    for path in scripts/*; do
+        [[ $path == *.py ]] || scripts+=("$path")
+    done
+    shellcheck "${scripts[@]}"
+
+    uv run ruff check .
+    uv run ruff format --check .
+    uv run mypy src/
+    scripts/check-architecture
+    uv run pytest tests/ --ignore=tests/e2e
+    make build
+    smoke_built_wheel
+    scripts/check-pins
+}
+
+# A subshell, so that its trap removes the wheel however it ends.
+function smoke_built_wheel() (
+    wheel_dir="$(mktemp -d)"
+    trap 'rm -rf "$wheel_dir"' EXIT
+    uv build --wheel --out-dir "$wheel_dir"
+    scripts/smoke-wheel "$wheel_dir"/*.whl
+)
+
+# The steps doctor reports and setup fixes, in order. Each is a description, a
+# check, a fix or '', what to do by hand or '', then any checks it needs first.
+# There is no app, so there are no app settings to check.
+function checks() {
+    local node_version
+    node_version="$(< .node-version)"
+
+    step 'uv installed' uv_installed '' \
+        'Install uv: https://docs.astral.sh/uv/getting-started/installation/'
+    step "Node ${node_version%%.*} installed" node_installed '' \
+        "Install Node $node_version, for example with mise"
+    recommend "Node is $node_version, as in CI" node_pinned \
+        "CI uses the version in .node-version: $node_version" node_installed
+    step 'ShellCheck installed' shellcheck_installed install_shellcheck \
+        'Install ShellCheck: https://github.com/koalaman/shellcheck#installing'
+    step 'Python dependencies installed' python_synced sync_python '' uv_installed
+    step 'Node packages installed' node_packages_installed install_node_packages '' \
+        node_installed
+}
+
+function uv_installed() {
+    command -v uv > /dev/null 2>&1
+}
+
+# Succeeds when the installed Node has the major version of .node-version.
+function node_installed() {
+    local installed pinned
+    installed="$(node --version 2> /dev/null)" || return 1
+    pinned="$(< .node-version)"
+    [[ ${installed%%.*} == "v${pinned%%.*}" ]]
+}
+
+function node_pinned() {
+    local installed pinned
+    installed="$(node --version 2> /dev/null)" || return 1
+    pinned="$(< .node-version)"
+    [[ $installed == "v$pinned" ]]
+}
+
+function shellcheck_installed() {
+    command -v shellcheck > /dev/null 2>&1
+}
+function install_shellcheck() {
+    command -v brew > /dev/null 2>&1 && brew install shellcheck
+}
+
+# --inexact, so that what check installs on top is not reported as a problem.
+function python_synced() {
+    uv sync --locked --group docs --inexact --check > /dev/null 2>&1
+}
+function sync_python() {
+    uv sync --locked --group docs
+}
+
+function node_packages_installed() {
+    npm ls --depth=0 > /dev/null 2>&1
+}
+function install_node_packages() {
+    npm ci --ignore-scripts
+}
+
+# Reports every problem and asks for nothing.
+function cmd_doctor() {
+    step_mode=check
+    step_problems=0
+    checks
+    [[ $step_problems -eq 0 ]] || exit 1
+}
+
+# Fixes what a script can, in order, and says what is left to do by hand.
+function cmd_setup() {
+    step_mode=fix
+    step_problems=0
+    checks
+    if [[ $step_problems -ne 0 ]]; then
+        script_exit 'Not everything could be set up. Do what the FAIL lines say, then run: ./entrypoint doctor' 1
+    fi
+    pretty_print 'Set up. Open a new terminal, then run: ./entrypoint doctor'
+}
+
+# ---- end of commands ----
+
+function main() {
+    trap 'script_trap_err "$?" "$LINENO" "$BASH_COMMAND"' ERR
+    trap script_trap_exit EXIT
+
+    script_init "$@"
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            -h | --help)
+                script_usage
+                exit 0
+                ;;
+            -v | --verbose) verbose=true ;;
+            --no-colour | --no-color) no_colour=true ;;
+            -?*)
+                script_usage >&2
+                script_exit "unknown option: $1" 64
+                ;;
+            *) break ;;
+        esac
+        shift
+    done
+    colour_init
+
+    # Every command runs from the repository root. The arguments are command and
+    # layer names, never paths, so moving does not break them.
+    cd "$script_dir"
+
+    local command="${1-}"
+    [[ $# -gt 0 ]] && shift
+    case "$command" in
+        run) cmd_run "$@" ;;
+        test) cmd_test "$@" ;;
+        check) cmd_check "$@" ;;
+        doctor) cmd_doctor "$@" ;;
+        setup) cmd_setup "$@" ;;
+        *)
+            script_usage >&2
+            exit 64
+            ;;
+    esac
+}
+
+main "$@"

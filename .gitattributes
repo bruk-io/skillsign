@@ -1,0 +1,4 @@
+# A shell script with CRLF line endings fails in confusing ways.
+*.sh        text eol=lf
+entrypoint  text eol=lf
+scripts/*   text eol=lf

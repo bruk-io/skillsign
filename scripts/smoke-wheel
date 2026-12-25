@@ -12,7 +12,10 @@ if [[ ! -f "$wheel" ]]; then
     echo "ERROR: '$wheel' is not a file." >&2
     exit 1
 fi
-wheel="$(cd "$(dirname "$wheel")" && pwd)/$(basename "$wheel")"
+wheel_dir="$(dirname "$wheel")"
+wheel_name="$(basename "$wheel")"
+wheel_dir="$(cd "$wheel_dir" && pwd)"
+wheel="$wheel_dir/$wheel_name"
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 tmp="$(mktemp -d)"
@@ -25,4 +28,4 @@ uv pip install --python "$tmp/venv/bin/python" --no-deps "$wheel"
 
 cd "$tmp"
 "$tmp/venv/bin/python" -I -c "import skillsign.app, skillsign.presentation.verify"
-echo "smoke-wheel: $(basename "$wheel") imports."
+echo "smoke-wheel: $wheel_name imports."

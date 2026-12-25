@@ -40,6 +40,7 @@ def runner() -> CliRunner:
 # --- Sign test (requires its own OIDC auth) ---
 
 
+@pytest.mark.signing
 def test_sign_creates_sidecar(runner: CliRunner, tmp_path: Path) -> None:
     """sign command exits 0 and creates a .skillsign sidecar file."""
     skill_path = tmp_path / "SKILL.md"

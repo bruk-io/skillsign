@@ -45,6 +45,7 @@ markers = [
     "unit: Fast, isolated tests with no I/O",
     "integration: Tests multiple components with mocked external dependencies",
     "e2e: End-to-end tests requiring real Sigstore infrastructure",
+    "signing: End-to-end tests that sign, so they need an OIDC token",
 ]
 
 [tool.mypy]

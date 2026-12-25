@@ -3,11 +3,13 @@
 Provides a session-scoped ``signed_artifacts`` fixture that performs ONE
 real Sigstore signing, then caches the artifacts to disk for 24 hours.
 Subsequent test runs within 24h reuse the cache — no browser prompt needed.
+With SKILLSIGN_E2E_CACHE_ONLY set, a missing cache fails instead of signing.
 """
 
 import json
 import os
 import time
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -110,20 +112,33 @@ def _save_cache(artifacts: SignedArtifacts) -> None:
     )
 
 
-@pytest.fixture(scope="session")
-def signed_artifacts(
-    tmp_path_factory: pytest.TempPathFactory,
+def cached_or_signed(
+    cached: SignedArtifacts | None,
+    cache_only: bool,
+    sign: Callable[[], SignedArtifacts],
 ) -> SignedArtifacts:
-    """Sign a SKILL.md once, cached to disk for 24 hours.
+    """Return the cached artifacts, or sign when that is allowed.
 
-    First run: signs with real Sigstore (browser prompt), caches result.
-    Subsequent runs within 24h: loads from cache, no auth needed.
+    Without a cache and with signing forbidden, the test fails before anything
+    signs.
+
+    Args:
+        cached: The artifacts from the cache, or None without a usable cache.
+        cache_only: Whether signing is forbidden.
+        sign: Signs new artifacts.
+
+    Returns:
+        The cached artifacts, or those that sign returns.
     """
-    cached = _load_cached()
     if cached is not None:
         return cached
+    if cache_only:
+        pytest.fail("SKILLSIGN_E2E_CACHE_ONLY is set and there is no usable cache")
+    return sign()
 
-    base = tmp_path_factory.mktemp("signed")
+
+def _sign_artifacts(base: Path) -> SignedArtifacts:
+    """Sign a SKILL.md in base with real Sigstore and cache the result."""
     skill_file = base / "SKILL.md"
     skill_file.write_text(SKILL_CONTENT)
     manifest = base / "skillsign.yaml"
@@ -145,6 +160,22 @@ def signed_artifacts(
 
     _save_cache(artifacts)
     return artifacts
+
+
+@pytest.fixture(scope="session")
+def signed_artifacts(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> SignedArtifacts:
+    """Sign a SKILL.md once, cached to disk for 24 hours.
+
+    First run: signs with real Sigstore (browser prompt), caches result.
+    Subsequent runs within 24h: loads from cache, no auth needed.
+    """
+    return cached_or_signed(
+        _load_cached(),
+        bool(os.getenv("SKILLSIGN_E2E_CACHE_ONLY")),
+        lambda: _sign_artifacts(tmp_path_factory.mktemp("signed")),
+    )
 
 
 def setup_signed_copy(signed: SignedArtifacts, dest: Path) -> Path:

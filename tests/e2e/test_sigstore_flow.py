@@ -32,6 +32,7 @@ _ANY_SIGNER = ExpectedSigner(
 # --- Sign + verify round trip (uses session fixture, no extra auth) ---
 
 
+@pytest.mark.signing
 def test_sign_and_verify_round_trip(
     signed_artifacts: SignedArtifacts, tmp_path: Path
 ) -> None:
