@@ -358,3 +358,63 @@ def test_format_text_is_default(runner: CliRunner) -> None:
         except json.JSONDecodeError:
             is_json = False
         assert not is_json
+
+
+@pytest.mark.parametrize("arg", [".", "**/SKILL.md"], ids=["directory", "pattern"])
+@pytest.mark.parametrize(
+    ("content", "expected", "code"),
+    [
+        ("loop", "a/SKILL.md: TAMPERED", 1),
+        ("locked", "a/SKILL.md: ERROR — cannot read", 10),
+        ("not-utf8", "a/SKILL.md: TAMPERED", 1),
+    ],
+)
+def test_unreadable_content_in_a_skill_leaves_the_others_checked(
+    runner: CliRunner,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    arg: str,
+    content: str,
+    expected: str,
+    code: int,
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    for name in ("a", "b"):
+        sidecar, _, _ = make_signed_sidecar(b"# Skill\n")
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "SKILL.md").write_bytes(b"# Skill\n")
+        write_sidecar_yaml(sidecar, tmp_path / name / "SKILL.md.skillsign")
+    added = tmp_path / "a" / "added"
+    match content:
+        case "loop":
+            added.symlink_to("added")
+        case "locked":
+            added.mkdir(mode=0)
+        case "not-utf8":
+            added.write_bytes(b"\xff\xfe\x00")
+
+    try:
+        result = runner.invoke(
+            cli, ["verify", *_EXPECT, arg], obj={"edges": fake_edges()}
+        )
+    finally:
+        if content == "locked":
+            added.chmod(0o700)
+
+    assert result.exit_code == code, result.output
+    assert expected in result.output
+    assert "b/SKILL.md: VERIFIED" in result.output
+
+
+def test_unreadable_content_in_an_unsigned_skill_still_stops_the_run(
+    runner: CliRunner, tmp_path: Path
+) -> None:
+    (tmp_path / "SKILL.md").write_bytes(b"# Skill\n")
+    (tmp_path / "loop").symlink_to("loop")
+
+    result = runner.invoke(
+        cli, ["verify", *_EXPECT, str(tmp_path)], obj={"edges": fake_edges()}
+    )
+
+    assert result.exit_code == 10
+    assert "cannot search" in result.output

@@ -38,7 +38,21 @@ def expand_paths(args: Sequence[str], **limits: int) -> list[str]:
     It raises SkillSignError when an argument yields no file, or has two readings.
     """
     with translated():
-        return files.expand_paths(args, select=select_skill_files, **limits)
+        return files.expand_paths(
+            args, select=select_skill_files, covers=_is_walked, **limits
+        )
+
+
+def _is_walked(path: str) -> bool:
+    """Return True if verifying this file searches its whole directory or fails.
+
+    A signed SKILL.md is verified by reading every file below it. An unsigned one
+    is not read at all, so it would not report what is unreadable there.
+    """
+    skill_file = Path(path)
+    return skill_file.name.casefold() == "skill.md" and sidecar_exists(
+        find_sidecar(skill_file)
+    )
 
 
 def find_sidecar(skill_file: Path) -> SidecarLocation:
