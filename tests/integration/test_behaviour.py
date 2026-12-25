@@ -371,6 +371,8 @@ _CASES: dict[str, Case] = {
     "help-verify": Case(["verify", "--help"]),
     "help-inspect": Case(["inspect", "--help"]),
     "help-unsign": Case(["unsign", "--help"]),
+    "help-hook": Case(["hook", "--help"]),
+    "help-hook-claude-code": Case(["hook", "claude-code", "--help"]),
     # usage errors
     "no-command": Case([]),
     "auth-no-command": Case(["auth"]),

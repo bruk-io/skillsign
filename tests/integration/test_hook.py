@@ -1,0 +1,541 @@
+"""Integration tests for ``skillsign hook claude-code``.
+
+Real files and the captured events, a fake ``Edges`` and the test trust root.
+"""
+
+import hashlib
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+from click.testing import CliRunner, Result
+
+from skillsign.app import cli
+from skillsign.presentation.edges import Edges
+from tests.conftest import ISSUER, SIGNER_URL
+from tests.integration.conftest import setup_files
+from tests.integration.fake_edges import fake_edges
+
+_FIXTURES = Path(__file__).parents[1] / "fixtures" / "claude_code"
+_EXPECT = ["--signer", SIGNER_URL, "--signer-issuer", ISSUER]
+_EVENTS = ["tool", "typed"]
+
+
+@pytest.fixture(autouse=True)
+def environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Give each test a home of its own and no directory from this session."""
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("CLAUDE_PROJECT_DIR", raising=False)
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+
+
+@pytest.fixture
+def project(tmp_path: Path) -> Path:
+    directory = tmp_path / "project"
+    directory.mkdir()
+    return directory
+
+
+def _event(kind: str, name: str, cwd: Path, **changes: Any) -> str:
+    """Return a captured event, about another name in another directory."""
+    fixture = "skill_event.json" if kind == "tool" else "expansion_event.json"
+    event = json.loads((_FIXTURES / fixture).read_text(encoding="utf-8"))
+    event["cwd"] = str(cwd)
+    if kind == "tool":
+        event["tool_input"] = {"skill": name}
+    else:
+        event["command_name"] = name
+    return json.dumps(event | changes)
+
+
+def _unsigned(root: Path, directory: str, name: str | None = None) -> Path:
+    """Create an unsigned skill below ``root``. Returns its SKILL.md."""
+    skill = root / ".claude" / "skills" / directory
+    skill.mkdir(parents=True)
+    head = "" if name is None else f"---\nname: {name}\n---\n"
+    (skill / "SKILL.md").write_text(head + "# Skill\n")
+    return skill / "SKILL.md"
+
+
+def _signed(root: Path, directory: str, name: str | None = None, **kwargs: Any) -> Path:
+    """Create a signed skill below ``root``, which is a project or a config dir."""
+    base = root if root.name == "config" else root / ".claude"
+    skill = base / "skills" / directory
+    skill.mkdir(parents=True)
+    head = "" if name is None else f"---\nname: {name}\n---\n"
+    return setup_files(skill, (head + "# Skill\n").encode(), **kwargs)[0]
+
+
+def _command(root: Path, path: str) -> None:
+    command = root / ".claude" / "commands" / path
+    command.parent.mkdir(parents=True, exist_ok=True)
+    command.write_text("Do it.\n")
+
+
+def _hook(
+    event: str | bytes,
+    *args: str,
+    trust: list[str] = _EXPECT,
+    before: tuple[str, ...] = (),
+    edges: Edges | None = None,
+) -> Result:
+    return CliRunner().invoke(
+        cli,
+        [*before, "hook", "claude-code", *trust, *args],
+        input=event,
+        obj={"edges": edges or fake_edges()},
+    )
+
+
+def _assert_blocked(result: Result, *messages: str) -> None:
+    assert result.exit_code == 2, result.output
+    assert result.stdout == ""
+    assert "Traceback" not in result.stderr
+    for message in messages:
+        assert message in result.stderr
+
+
+def _assert_allowed(result: Result) -> None:
+    assert result.exit_code == 0, result.output
+    assert result.output == ""
+
+
+# ---------------------------------------------------------------------------
+# A skill that is found is judged by verification
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("kind", _EVENTS)
+def test_signed_skill_is_allowed(project: Path, kind: str) -> None:
+    _signed(project, "wanted")
+
+    _assert_allowed(_hook(_event(kind, "wanted", project)))
+
+
+@pytest.mark.parametrize("before", [(), ("--quiet",)])
+@pytest.mark.parametrize("kind", _EVENTS)
+@pytest.mark.parametrize(
+    ("damage", "result_name"),
+    [
+        ("unsigned", "UNSIGNED"),
+        ("changed", "TAMPERED"),
+        ("signer", "IDENTITY_MISMATCH"),
+    ],
+)
+def test_skill_that_does_not_verify_is_blocked(
+    project: Path, damage: str, result_name: str, kind: str, before: tuple[str, ...]
+) -> None:
+    trust = _EXPECT
+    if damage == "unsigned":
+        _unsigned(project, "wanted")
+    else:
+        skill = _signed(project, "wanted")
+        if damage == "changed":
+            skill.write_text("# Changed\n")
+        else:
+            trust = [
+                "--signer",
+                "https://github.com/other/repo",
+                "--signer-issuer",
+                ISSUER,
+            ]
+
+    result = _hook(_event(kind, "wanted", project), trust=trust, before=before)
+
+    _assert_blocked(result, "'wanted'", result_name)
+
+
+def test_typed_mcp_prompt_is_let_through(project: Path) -> None:
+    event = _event("typed", "mcp__a__b", project, expansion_type="mcp_prompt")
+
+    _assert_allowed(_hook(event))
+
+
+def test_another_tool_is_let_through(project: Path) -> None:
+    _assert_allowed(_hook(_event("tool", "x", project, tool_name="Bash")))
+
+
+@pytest.mark.parametrize("right", [True, False])
+def test_policy_and_its_digest(project: Path, tmp_path: Path, right: bool) -> None:
+    _signed(project, "wanted")
+    policy = tmp_path / "policy.yaml"
+    policy.write_text(
+        "version: 1\ndefault: deny\nrules:\n"
+        f"  - allow:\n      signer: {SIGNER_URL}\n      issuer: {ISSUER}\n"
+    )
+    digest = hashlib.sha256(policy.read_bytes() if right else b"").hexdigest()
+    trust = ["--policy", str(policy), "--policy-digest", f"sha256:{digest}"]
+
+    result = _hook(_event("tool", "wanted", project), trust=trust)
+
+    if right:
+        _assert_allowed(result)
+    else:
+        _assert_blocked(result, "digest mismatch")
+
+
+def test_policy_that_denies_blocks(project: Path, tmp_path: Path) -> None:
+    _signed(project, "wanted")
+    policy = tmp_path / "policy.yaml"
+    policy.write_text(
+        f"version: 1\ndefault: deny\nrules:\n  - deny:\n      signer: {SIGNER_URL}\n"
+    )
+
+    result = _hook(_event("tool", "wanted", project), trust=["--policy", str(policy)])
+
+    _assert_blocked(result, "POLICY_FAIL")
+
+
+def test_policy_with_an_age_limit_queries_rekor(project: Path, tmp_path: Path) -> None:
+    _signed(project, "wanted")
+    policy = tmp_path / "policy.yaml"
+    policy.write_text(
+        "version: 1\ndefault: deny\nrules:\n"
+        f"  - allow:\n      signer: {SIGNER_URL}\n      issuer: {ISSUER}\n"
+        "      max_age_days: 1\n"
+    )
+    asked: list[int] = []
+
+    def entry(log_index: int) -> None:
+        asked.append(log_index)
+        raise RuntimeError("Rekor is down")
+
+    result = _hook(
+        _event("tool", "wanted", project),
+        trust=["--policy", str(policy)],
+        edges=fake_edges(rekor_entry=entry),
+    )
+
+    _assert_blocked(result, "INVALID_CERT")
+    assert asked == [12345]
+
+
+# ---------------------------------------------------------------------------
+# Whatever cannot be decided blocks
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "event",
+    ["", "not json", "{}", b"\xff\xfe", "[" * 100_000],
+    ids=["empty", "text", "no-fields", "not-utf8", "deep"],
+)
+def test_unreadable_input_blocks(event: str | bytes) -> None:
+    _assert_blocked(_hook(event), "cannot decide")
+
+
+def test_name_that_leaves_the_skills_directory_blocks(project: Path) -> None:
+    result = _hook(_event("tool", "../x", project), "--allow", "../x")
+
+    _assert_blocked(result, "cannot decide")
+
+
+@pytest.mark.parametrize(
+    "trust",
+    [
+        [],
+        ["--signer", SIGNER_URL],
+        ["--policy", "/nowhere/policy.yaml"],
+        ["--policy", "policy.yaml"],
+        [*_EXPECT, "--policy-digest", "sha256:" + "0" * 64],
+    ],
+    ids=["no-signer", "no-issuer", "missing-policy", "relative-policy", "digest-only"],
+)
+def test_unusable_trust_blocks(
+    project: Path, monkeypatch: pytest.MonkeyPatch, trust: list[str]
+) -> None:
+    _signed(project, "wanted")
+    (project / "policy.yaml").write_text(
+        "version: 1\ndefault: deny\nrules:\n"
+        f"  - allow:\n      signer: {SIGNER_URL}\n      issuer: {ISSUER}\n"
+    )
+    monkeypatch.chdir(project)
+
+    _assert_blocked(
+        _hook(_event("tool", "wanted", project), trust=trust), "cannot decide"
+    )
+
+
+def test_invalid_policy_blocks(project: Path, tmp_path: Path) -> None:
+    policy = tmp_path / "policy.yaml"
+    policy.write_text("version: 1\ndefault: allow\n")
+
+    result = _hook(_event("tool", "x", project), trust=["--policy", str(policy)])
+
+    _assert_blocked(result, "Invalid policy")
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        ["hook", "claude-code", "--sginer", "x"],
+        ["hook", "claude-code", "extra"],
+        ["hook", "claude-code", "--signer"],
+        ["hook", "claude-code", "--signer", "a", "--signer", "b"],
+        ["hook", "claud-code"],
+        ["hook"],
+        ["--quite", "hook", "claude-code"],
+        ["--format", "yaml", "hook", "claude-code"],
+        ["hok", "claude-code"],
+    ],
+)
+def test_mistyped_command_line_blocks(line: list[str]) -> None:
+    result = CliRunner().invoke(cli, line, input="{}", obj={"edges": fake_edges()})
+
+    assert result.exit_code == 2, result.output
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        ["verify", "--nope", "hook"],
+        ["sign"],
+        ["--quite", "verify", "x"],
+        ["nope"],
+    ],
+)
+def test_usage_errors_of_other_commands_still_exit_10(line: list[str]) -> None:
+    result = CliRunner().invoke(cli, line, obj={"edges": fake_edges()})
+
+    assert result.exit_code == 10, result.output
+
+
+def test_unavailable_trust_root_blocks(project: Path) -> None:
+    _signed(project, "wanted")
+    edges = fake_edges(trust_root=lambda *, offline: None)
+
+    _assert_blocked(
+        _hook(_event("tool", "wanted", project), edges=edges), "trust root unavailable"
+    )
+
+
+@pytest.mark.parametrize(
+    "error", [RuntimeError("boom"), KeyboardInterrupt(), SystemExit(0), MemoryError()]
+)
+def test_failure_inside_verification_blocks(
+    project: Path, error: BaseException
+) -> None:
+    _signed(project, "wanted")
+
+    def now() -> None:
+        raise error
+
+    result = _hook(_event("tool", "wanted", project), edges=fake_edges(now=now))
+
+    _assert_blocked(result, "cannot decide")
+
+
+@pytest.mark.parametrize("error", [RuntimeError("boom"), KeyboardInterrupt()])
+def test_failure_before_the_command_blocks(
+    monkeypatch: pytest.MonkeyPatch, error: BaseException
+) -> None:
+    def edges() -> Edges:
+        raise error
+
+    monkeypatch.setattr(cli, "edges", edges)
+
+    result = CliRunner().invoke(cli, ["hook", "claude-code", *_EXPECT], input="{}")
+
+    _assert_blocked(result, "cannot decide")
+
+
+_UNPRIVILEGED = pytest.mark.skipif(
+    os.geteuid() == 0, reason="root can list any directory"
+)
+
+
+@_UNPRIVILEGED
+@pytest.mark.parametrize("closed", ["skills", "skills/wanted", "commands"])
+def test_directory_that_cannot_be_listed_blocks(project: Path, closed: str) -> None:
+    _signed(project, "wanted")
+    _command(project, "other.md")
+    directory = project / ".claude" / closed
+    directory.chmod(0)
+    try:
+        result = _hook(_event("tool", "wanted", project))
+    finally:
+        directory.chmod(0o755)
+
+    _assert_blocked(result, "cannot decide")
+
+
+def test_skill_file_that_is_a_pipe_blocks_without_waiting(project: Path) -> None:
+    skill = project / ".claude" / "skills" / "other"
+    skill.mkdir(parents=True)
+    os.mkfifo(skill / "SKILL.md")
+
+    result = _hook(_event("tool", "x", project), "--allow", "x")
+
+    _assert_blocked(result, "not a regular file")
+
+
+# ---------------------------------------------------------------------------
+# A name that no verified directory has
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("kind", _EVENTS)
+def test_unknown_name_is_blocked_unless_allowed(project: Path, kind: str) -> None:
+    changes = {} if kind == "tool" else {"command_source": "bundled"}
+    event = _event(kind, "dataviz", project, **changes)
+
+    _assert_blocked(_hook(event), "'dataviz'")
+    _assert_allowed(_hook(event, "--allow", "other", "--allow", "dataviz"))
+
+
+@pytest.mark.parametrize("path", ["mine.md", "Mine.MD"])
+def test_allow_does_not_cover_a_command_file(project: Path, path: str) -> None:
+    _command(project, path)
+
+    result = _hook(_event("tool", "mine", project), "--allow", "mine")
+
+    _assert_blocked(result, "command file")
+
+
+def test_allow_does_not_cover_a_command_in_a_subdirectory(project: Path) -> None:
+    _command(project, "git/commit.md")
+
+    result = _hook(_event("tool", "git:commit", project), "--allow", "git:commit")
+
+    _assert_blocked(result, "command file")
+
+
+@pytest.mark.parametrize("source", ["projectSettings", "userSettings"])
+def test_allow_does_not_cover_a_typed_project_or_user_command(
+    project: Path, source: str
+) -> None:
+    event = _event("typed", "mine", project, command_source=source)
+
+    _assert_blocked(_hook(event, "--allow", "mine"), source)
+
+
+def test_allow_is_off_while_a_name_is_unreadable(project: Path) -> None:
+    _unsigned(project, "other", name="|\n  mine")
+
+    result = _hook(_event("tool", "mine", project), "--allow", "mine")
+
+    _assert_blocked(result, "unreadable")
+
+
+@pytest.mark.parametrize("allow", [(), ("--allow", "front-name")])
+def test_frontmatter_name_cannot_vouch_for_a_nested_skill(
+    project: Path, allow: tuple[str, ...]
+) -> None:
+    # What the security review observed: this call loads the nested skill
+    _signed(project, "dir-name", name="front-name")
+    _unsigned(project / "sub", "front-name")
+
+    result = _hook(_event("tool", "front-name", project), *allow)
+
+    _assert_blocked(result, "Directories that matched: dir-name")
+    _assert_allowed(_hook(_event("tool", "dir-name", project)))
+
+
+@pytest.mark.parametrize("kind", _EVENTS)
+def test_failing_frontmatter_match_beside_a_verified_directory_blocks(
+    project: Path, kind: str
+) -> None:
+    _signed(project, "wanted")
+    _unsigned(project, "other", name="wanted")
+
+    _assert_blocked(_hook(_event(kind, "wanted", project)), "UNSIGNED")
+
+
+def test_verified_directory_beside_a_command_file_is_allowed(project: Path) -> None:
+    _signed(project, "collide")
+    _command(project, "collide.md")
+
+    _assert_allowed(_hook(_event("tool", "collide", project)))
+
+
+def test_directory_in_another_case_is_blocked(project: Path) -> None:
+    _signed(project, "Wanted")
+
+    result = _hook(_event("tool", "wanted", project), "--allow", "wanted")
+
+    _assert_blocked(result, "Directories that matched: Wanted")
+
+
+def test_two_skills_of_one_name_must_both_verify(project: Path) -> None:
+    _signed(project, "wanted")
+    below = project / "below"
+    skill = _signed(below, "wanted")
+    event = _event("tool", "wanted", below)
+
+    _assert_allowed(_hook(event))
+    skill.write_text("# Changed\n")
+    _assert_blocked(_hook(event), "TAMPERED", "VERIFIED")
+
+
+@pytest.mark.parametrize("where", ["config", "home", "project"])
+def test_skill_outside_the_working_directory_is_verified(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, where: str
+) -> None:
+    cwd = tmp_path / "elsewhere"
+    cwd.mkdir()
+    root = tmp_path / where
+    skill = _signed(root, "wanted")
+    if where == "config":
+        monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(root))
+    elif where == "project":
+        monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(root))
+    event = _event("tool", "wanted", cwd)
+
+    _assert_allowed(_hook(event))
+    skill.write_text("# Changed\n")
+    _assert_blocked(_hook(event, "--allow", "wanted"), "TAMPERED")
+
+
+def test_skill_in_a_parent_of_the_working_directory_is_verified(
+    project: Path,
+) -> None:
+    _unsigned(project, "wanted")
+    below = project / "a" / "b"
+    below.mkdir(parents=True)
+
+    _assert_blocked(_hook(_event("tool", "wanted", below)), "UNSIGNED")
+
+
+def test_linked_skill_directory_is_searched(project: Path, tmp_path: Path) -> None:
+    _unsigned(tmp_path / "kept", "wanted")
+    skills = project / ".claude" / "skills"
+    skills.mkdir(parents=True)
+    (skills / "wanted").symlink_to(tmp_path / "kept" / ".claude" / "skills" / "wanted")
+
+    result = _hook(_event("tool", "wanted", project), "--allow", "wanted")
+
+    _assert_blocked(result, "UNSIGNED")
+
+
+def test_message_escapes_control_characters(project: Path) -> None:
+    result = _hook(_event("tool", "a\x1b[2J", project))
+
+    _assert_blocked(result)
+    assert "\x1b" not in result.stderr
+
+
+# ---------------------------------------------------------------------------
+# The process exits as Claude Code reads it
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("removed", ["", "del os.O_NOFOLLOW, os.O_NONBLOCK"])
+def test_process_exits_2(removed: str) -> None:
+    program = f"import os\n{removed}\nfrom skillsign.app import cli\ncli()\n"
+    arguments = ["hook", "claude-code", *_EXPECT]
+
+    result = subprocess.run(
+        [sys.executable, "-c", program, *arguments],
+        input="not an event",
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 2, result.stderr
+    assert "cannot decide" in result.stderr
+    assert "Traceback" not in result.stderr
