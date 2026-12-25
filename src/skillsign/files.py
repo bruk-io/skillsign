@@ -20,7 +20,7 @@ _MAX_REPEATS = 10_000
 type _Follow = Callable[[str, str], bool]
 
 
-def expand_paths(args: Sequence[str]) -> list[str]:
+def expand_paths(args: Sequence[str], *, max_repeats: int = _MAX_REPEATS) -> list[str]:
     """Return the files that the arguments name, in order and without repeats.
 
     An existing path is taken as named, even with ``*?[`` in it. A directory
@@ -29,19 +29,23 @@ def expand_paths(args: Sequence[str]) -> list[str]:
     case. Names are compared without regard to case throughout. Searching a
     directory that cannot be listed raises too.
 
+    A leading directory of a pattern that is there as typed is searched as that
+    directory. If its name, read as a pattern, matches another directory beside
+    it as well, the argument has two readings and raises.
+
     Raises:
-        SkillSignError: An argument yields no file.
+        SkillSignError: An argument yields no file or has two readings.
     """
     files: dict[str, None] = {}
     for arg in args:
-        found = _expand(arg)
+        found = _expand(arg, max_repeats)
         if not found:
             raise SkillSignError(f"no files matched {arg!r}", exit_code=EXIT_CLI_ERROR)
         files.update(dict.fromkeys(found))
     return list(files)
 
 
-def _expand(arg: str) -> list[str]:
+def _expand(arg: str, max_repeats: int) -> list[str]:
     """Return the sorted files for one argument."""
     if os.path.isdir(arg):
         return sorted(_skill_files(arg))
@@ -51,7 +55,7 @@ def _expand(arg: str) -> list[str]:
     if _GLOB_CHARS.isdisjoint(arg):
         return []
     found: set[str] = set()
-    for match in _matches(arg):
+    for match in _matches(arg, max_repeats):
         if os.path.isdir(match):
             found.update(_skill_files(match))
         else:
@@ -84,6 +88,47 @@ def _require_no_broken_path(arg: str) -> None:
             )
 
 
+def _count_literal_parts(parts: Sequence[str]) -> int:
+    """Count the leading parts of a pattern that name directories as typed.
+
+    ``**`` is never counted: it stands for any number of directories, also when
+    one is called that. A name that has two readings ends the command in
+    ``_require_one_reading``.
+    """
+    for count, part in enumerate(parts):
+        if part == "**" or not os.path.isdir(os.path.join(*parts[: count + 1])):
+            return count
+        if not _GLOB_CHARS.isdisjoint(part):
+            _require_one_reading(parts[:count], part)
+    return len(parts)
+
+
+def _require_one_reading(above: Sequence[str], part: str) -> None:
+    """Refuse an existing directory name that also matches another directory.
+
+    Raises:
+        SkillSignError: There is such a directory, or ``above`` cannot be listed.
+    """
+    parent = os.path.join(*above) if above else os.curdir
+    try:
+        names = sorted(os.listdir(parent))
+    except OSError as e:
+        _refuse(e)
+    for name in names:
+        other = os.path.join(parent, name)
+        if (
+            name != part
+            and PurePath(name).full_match(part, case_sensitive=False)
+            and os.path.isdir(other)
+        ):
+            raise SkillSignError(
+                f"cannot tell what {part!r} means: a directory has that name, and "
+                f"as a pattern it also matches {other!r}. Write [[] for a "
+                "literal [, [*] for * and [?] for ?",
+                exit_code=EXIT_CLI_ERROR,
+            )
+
+
 def _skill_files(directory: str) -> Iterator[str]:
     """Yield the ``*.md`` files in a directory and every ``SKILL.md`` below it."""
     for parent, _, names in _walk(directory, _each_directory_once(directory)):
@@ -93,11 +138,12 @@ def _skill_files(directory: str) -> Iterator[str]:
                 yield os.path.join(parent, name)
 
 
-def _matches(pattern: str) -> Iterator[str]:
+def _matches(pattern: str, max_repeats: int) -> Iterator[str]:
     """Yield the paths that match a glob pattern, ignoring case.
 
-    The leading parts without ``*?[`` say where to search and are used as typed.
-    ``**`` also matches hidden and symlinked directories.
+    The leading parts that have no ``*?[``, or name directories as typed, say
+    where to search and are used as typed. ``**`` also matches hidden and symlinked
+    directories.
 
     Whether a path matches depends on its spelling, so every path to a
     directory is searched, not only the first one found.
@@ -106,9 +152,11 @@ def _matches(pattern: str) -> Iterator[str]:
         SkillSignError: Links lead back to the same directories too many times.
     """
     parts = PurePath(pattern).parts
-    first = next(
-        (i for i, part in enumerate(parts) if not _GLOB_CHARS.isdisjoint(part)), None
+    literal = _count_literal_parts(parts)
+    wildcards = (
+        i for i in range(literal, len(parts)) if not _GLOB_CHARS.isdisjoint(parts[i])
     )
+    first = next(wildcards, None)
     if first is None:
         return
     base = os.path.join(*parts[:first]) if first else os.curdir
@@ -126,7 +174,7 @@ def _matches(pattern: str) -> Iterator[str]:
         real = os.path.realpath(parent)
         repeats += real in searched
         searched.add(real)
-        if repeats > _MAX_REPEATS:
+        if repeats > max_repeats:
             raise SkillSignError(
                 f"cannot search {pattern!r}: too many links lead to the same "
                 "directories",
