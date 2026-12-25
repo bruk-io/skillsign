@@ -307,7 +307,7 @@ skill_version: 1.2.0
 
 `skill_version` is an opaque string — any versioning convention is acceptable (see Section 6.5). Authors must update `skill_version` before each re-signing to distinguish releases.
 
-**YAML parsing restrictions**: The `skillsign.yaml` manifest MUST be parsed with the same YAML restrictions as the sidecar file (Section 6.1): no duplicate keys, no anchors/aliases, no tags, no multi-document streams, and a maximum file size of 64KB. Violations MUST cause signing to fail with exit code `10`.
+**YAML parsing restrictions**: The `skillsign.yaml` manifest MUST be parsed with the same YAML restrictions as the sidecar file (Section 6.1): no duplicate keys, no anchors/aliases, no tags, no multi-document streams, and a maximum file size of 64KB. Violations MUST cause signing to fail with exit code `10`. The manifest MUST also be rejected, before it is parsed, for any character that Section 10.1 refuses in a policy file.
 
 `skillsign.yaml` is an ordinary file of the skill, so it is covered: changing it after signing makes verification fail. `skill_id` and `skill_version` are also signed as fields of their own (Section 5.2), and the sidecar is the record of what they were.
 
@@ -511,6 +511,8 @@ require_signer_id_match: true
 ```
 
 **YAML parsing restrictions**: The policy file MUST be parsed with the same YAML restrictions as the sidecar file (Section 6.1): no duplicate keys, no anchors/aliases, no tags, no multi-document streams, and a maximum file size of 64KB. A file that is not exactly in this format makes `verify` exit `10` before any file is checked, and so does a file that is missing or unreadable.
+
+**No hidden characters.** A YAML parser ends a line, and so a comment, at a bare carriage return, U+0085, U+2028 and U+2029, while git and many editors do not, so what reads as a comment could be a live rule. Before the YAML is parsed, the file MUST be rejected with exit code `10` if it holds any control, format, line separator or paragraph separator character (Unicode categories `Cc`, `Cf`, `Zl`, `Zp`). The exceptions are line feed, a carriage return directly before a line feed, tab, and one byte order mark at the start of the file. The message names the character and the line, counted by line feeds. This also refuses such a character inside a comment, including the zero width joiner of a joined emoji.
 
 **`version` is required** and is `1`. A policy file with an unknown or missing `version` MUST be rejected. A v0.1 CLI MUST NOT attempt to evaluate a policy with `version: 2` or higher.
 
