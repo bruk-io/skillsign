@@ -402,7 +402,7 @@ def test_verify_wrong_signer_exits_1(
     assert "IDENTITY_MISMATCH" in result.output
 
 
-def test_verify_text_output_shows_issuer(
+def test_verify_text_output_shows_issuer_and_count(
     runner: CliRunner, tmp_path: Path, trust_root: None
 ) -> None:
     skill_path, _ = setup_files(tmp_path)
@@ -410,6 +410,7 @@ def test_verify_text_output_shows_issuer(
     assert result.exit_code == 0, result.output
     assert f"Signer: {SIGNER_URL}" in result.output
     assert f"Issuer: {ISSUER}" in result.output
+    assert result.output.endswith("1 file checked\n")
 
 
 def test_verify_json_output_has_issuer(
@@ -421,3 +422,49 @@ def test_verify_json_output_has_issuer(
     )
     assert result.exit_code == 0, result.output
     assert json.loads(result.output)[0]["issuer"] == ISSUER
+
+
+# ---------------------------------------------------------------------------
+# Verify: every file named is checked
+# ---------------------------------------------------------------------------
+
+
+def test_verify_checks_the_named_file_not_a_pattern(
+    runner: CliRunner, tmp_path: Path, trust_root: None
+) -> None:
+    named = tmp_path / "deploy[1]"
+    decoy = tmp_path / "deploy1"
+    named.mkdir()
+    decoy.mkdir()
+    (named / "SKILL.md").write_text("# unsigned\n")
+    setup_files(decoy)
+
+    result = runner.invoke(cli, ["verify", *_EXPECT, str(named / "SKILL.md")])
+
+    assert result.exit_code == 2
+    assert "VERIFIED" not in result.output
+
+
+def test_verify_unmatched_argument_exits_10_beside_a_match(
+    runner: CliRunner, tmp_path: Path, trust_root: None
+) -> None:
+    skill_path, _ = setup_files(tmp_path)
+    missing = str(tmp_path / "nothing" / "*.md")
+    result = runner.invoke(cli, ["verify", *_EXPECT, str(skill_path), missing])
+    assert result.exit_code == 10
+    assert "VERIFIED" not in result.output
+
+
+def test_verify_directory_reports_an_unsigned_nested_skill(
+    runner: CliRunner, tmp_path: Path, trust_root: None
+) -> None:
+    setup_files(tmp_path)
+    nested = tmp_path / ".claude" / "skills" / "x"
+    nested.mkdir(parents=True)
+    (nested / "SKILL.MD").write_text("# unsigned\n")
+
+    result = runner.invoke(cli, ["verify", *_EXPECT, str(tmp_path)])
+
+    assert result.exit_code == 2
+    assert "UNSIGNED" in result.output
+    assert result.output.endswith("2 files checked\n")
