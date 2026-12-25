@@ -44,10 +44,12 @@ def test_timestamp_in_window_after_range() -> None:
 def test_format_verification_output_verified() -> None:
     meta = {
         "signer": "https://github.com/org/repo",
+        "issuer": "https://github.com/login/oauth",
         "skill_id": "github.com/org/skill",
         "skill_version": "1.0.0",
     }
     output = _format_verification_output("SKILL.md", "VERIFIED", meta)
+    assert "Issuer: https://github.com/login/oauth" in output
     assert "VERIFIED" in output
     assert "Signer:" in output
     assert "Skill:" in output

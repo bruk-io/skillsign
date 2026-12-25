@@ -6,21 +6,29 @@ from typing import Any
 import pytest
 
 from skillsign.canonical import canonicalize
+from skillsign.errors import SkillSignError
 from skillsign.verify import (
+    ExpectedSigner,
     VerificationResult,
     _is_email_signer,
     _verify_parsed_inputs,
+    certificate_issuer,
     exit_code_for,
 )
 from tests.conftest import (
+    ISSUER,
+    ISSUER_V1_OID,
+    SIGNER_EMAIL,
     SIGNER_URL,
     SKILL_ID,
     FakeTrustedRoot,
     make_ca,
     make_signed_sidecar,
+    make_test_cert,
     now_timestamp,
 )
 
+_EXPECTED = ExpectedSigner(SIGNER_URL, ISSUER)
 _CONTENT = b"# My Skill\n\nDoes stuff.\n"
 _ROOT = FakeTrustedRoot()
 
@@ -30,8 +38,11 @@ def _verify(
     *,
     content: bytes = _CONTENT,
     trusted_root: Any = _ROOT,
+    expected: ExpectedSigner = _EXPECTED,
 ) -> tuple[VerificationResult, dict[str, Any]]:
-    return _verify_parsed_inputs(canonicalize(content), sidecar, None, trusted_root)
+    return _verify_parsed_inputs(
+        canonicalize(content), sidecar, None, trusted_root, expected
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -89,16 +100,140 @@ def test_is_email_signer_false_for_url_with_at() -> None:
 
 
 # ---------------------------------------------------------------------------
+# ExpectedSigner and certificate_issuer
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "identity",
+    [
+        "https://github.com/test-user",
+        "https://github.com/octocat_corp",
+        "https://github.com/octo_corp/r/.github/workflows/s.yml@refs/heads/main",
+        "https://github.com/o/r/.github/workflows/ci.yml@refs/heads/main",
+        "https://github.com/o/r/.github/workflows/ci.yml@refs/tags/v1.2.0",
+        "user@example.com",
+        "first.last+tag@mail.example.co.uk",
+        "1234+user@users.noreply.github.com",
+    ],
+)
+def test_expected_signer_accepts_github_url_and_email(identity: str) -> None:
+    assert ExpectedSigner(identity, ISSUER).identity == identity
+
+
+@pytest.mark.parametrize(
+    "identity",
+    [
+        "",
+        "test-org",
+        "github.com/test-org",
+        "http://github.com/test-org",
+        "https://github.com/",
+        "https://gitlab.com/test-org",
+        "https://github.com.evil.com/test-org",
+        "user@localhost",
+        "a@b@example.com",
+        "*@example.com x",
+        "github.com/o/r/.github/workflows/ci.yml@refs/heads/v1.2",
+        "o/ci.yml@v1.beta",
+        "git@github.com:my-org/repo",
+        "mailto:a@example.com",
+        "http:/github.com/a@b.cd",
+        "http:/github.com/a@b.c",
+        "a@.",
+        "a@b..c",
+        "a@example..com",
+        "a@.example.com",
+        "a@example.com.",
+        "a@-example.com",
+        "a@1.2",
+        ".a@example.com",
+        "a..b@example.com",
+        "https://github.com//",
+        "https://github.com/?tab=repositories",
+        "https://github.com/#readme",
+        "https://github.com/o/r?ref=main",
+        "https://github.com/o/r#readme",
+        "https://github.com//o/r",
+        "https://github.com/o//r",
+        "https://github.com/o/",
+        "https://github.com/o/../r",
+    ],
+)
+def test_expected_signer_rejects_other_identities(identity: str) -> None:
+    with pytest.raises(SkillSignError) as exc_info:
+        ExpectedSigner(identity, ISSUER)
+    assert exc_info.value.exit_code == 10
+
+
+def test_expected_signer_rejects_an_empty_issuer() -> None:
+    with pytest.raises(SkillSignError) as exc_info:
+        ExpectedSigner(SIGNER_URL, "")
+    assert exc_info.value.exit_code == 10
+
+
+def test_certificate_issuer_rejects_a_wrong_der_length() -> None:
+    # The helper writes a one-byte length, which is wrong from 128 bytes up
+    cert, _ = make_test_cert(issuer="https://issuer.example/" + "a" * 200)
+    assert certificate_issuer(cert) is None
+
+
+def test_certificate_issuer_reads_short_der_extension() -> None:
+    cert, _ = make_test_cert()
+    assert certificate_issuer(cert) == ISSUER
+
+
+def test_certificate_issuer_falls_back_to_the_older_extension() -> None:
+    cert, _ = make_test_cert(issuer_oid=ISSUER_V1_OID)
+    assert certificate_issuer(cert) == ISSUER
+
+
+def test_certificate_issuer_is_none_without_extension() -> None:
+    cert, _ = make_test_cert(issuer=None)
+    assert certificate_issuer(cert) is None
+
+
+# ---------------------------------------------------------------------------
 # _verify_parsed_inputs
 # ---------------------------------------------------------------------------
 
 
-def test_verified_carries_signer() -> None:
+def test_verified_carries_signer_and_issuer() -> None:
     sidecar, _, _ = make_signed_sidecar(_CONTENT)
     result, meta = _verify(sidecar)
     assert result == VerificationResult.VERIFIED, meta
     assert meta["signer"] == SIGNER_URL
+    assert meta["issuer"] == ISSUER
     assert "error" not in meta
+
+
+def test_verified_email_signer() -> None:
+    sidecar, _, _ = make_signed_sidecar(_CONTENT, signer=SIGNER_EMAIL)
+    result, meta = _verify(sidecar, expected=ExpectedSigner(SIGNER_EMAIL, ISSUER))
+    assert result == VerificationResult.VERIFIED, meta
+
+
+@pytest.mark.parametrize(
+    "expected",
+    [
+        ExpectedSigner("https://github.com/other/repo", ISSUER),
+        ExpectedSigner("https://github.com/Test-Org/repo", ISSUER),
+        ExpectedSigner(SIGNER_URL, "https://accounts.google.com"),
+    ],
+    ids=["signer", "signer-case", "issuer"],
+)
+def test_wrong_signer_or_issuer_is_identity_mismatch(
+    expected: ExpectedSigner,
+) -> None:
+    sidecar, _, _ = make_signed_sidecar(_CONTENT)
+    result, _meta = _verify(sidecar, expected=expected)
+    assert result == VerificationResult.IDENTITY_MISMATCH
+
+
+def test_certificate_without_issuer_is_identity_mismatch() -> None:
+    sidecar, _, _ = make_signed_sidecar(_CONTENT, issuer=None)
+    result, _meta = _verify(sidecar)
+    assert result == VerificationResult.IDENTITY_MISMATCH
 
 
 def test_sidecar_signer_must_match_the_certificate() -> None:
@@ -221,12 +356,15 @@ def test_skill_id_owner_compare_ignores_case() -> None:
 def test_verify_skill_rejects_offline_and_strict() -> None:
     from pathlib import Path
 
+    import pytest
+
     from skillsign.errors import SkillSignError
     from skillsign.verify import verify_skill
 
     with pytest.raises(SkillSignError, match="mutually exclusive") as exc_info:
         verify_skill(
             Path("/nonexistent"),
+            expected_signer=_EXPECTED,
             offline=True,
             strict=True,
         )

@@ -24,6 +24,7 @@ from skillsign.cli import cli
 from skillsign.digest import compute_digest
 from skillsign.sidecar import read_sidecar
 from tests.conftest import (
+    ISSUER,
     TEST_CA_CERT,
     TEST_CA_KEY,
     TEST_LOG_ID,
@@ -42,6 +43,10 @@ _SIGNER_URL = "https://github.com/test-org/repo"
 
 
 _SIGNER_EMAIL = "testuser@gmail.com"
+
+
+def _expect(signer: str = _SIGNER_URL) -> list[str]:
+    return ["--signer", signer, "--signer-issuer", ISSUER]
 
 
 def _make_cert_and_key(
@@ -75,8 +80,7 @@ def _make_cert_and_key(
         )
         .add_extension(
             x509.UnrecognizedExtension(
-                x509.ObjectIdentifier("1.3.6.1.4.1.57264.1.1"),
-                b"https://github.com/login/oauth",
+                x509.ObjectIdentifier("1.3.6.1.4.1.57264.1.1"), ISSUER.encode()
             ),
             critical=False,
         )
@@ -220,7 +224,7 @@ def test_sign_then_verify_returns_verified(tmp_path: Path) -> None:
 
     # Verify against the test trust root
     with patch("skillsign.verify._get_trusted_root", return_value=FakeTrustedRoot()):
-        verify_result = runner.invoke(cli, ["verify", str(skill_file)])
+        verify_result = runner.invoke(cli, ["verify", *_expect(), str(skill_file)])
 
     assert verify_result.exit_code == 0, verify_result.output
     assert "VERIFIED" in verify_result.output
@@ -248,7 +252,7 @@ def test_sign_then_tamper_returns_tampered(tmp_path: Path) -> None:
 
     # Verify
     with patch("skillsign.verify._get_trusted_root", return_value=FakeTrustedRoot()):
-        verify_result = runner.invoke(cli, ["verify", str(skill_file)])
+        verify_result = runner.invoke(cli, ["verify", *_expect(), str(skill_file)])
 
     assert verify_result.exit_code == 1, verify_result.output
     assert "TAMPERED" in verify_result.output
@@ -264,7 +268,7 @@ def test_verify_no_sidecar_returns_unsigned(tmp_path: Path) -> None:
     skill_file = _setup_skill_dir(tmp_path)
     runner = CliRunner()
 
-    result = runner.invoke(cli, ["verify", str(skill_file)])
+    result = runner.invoke(cli, ["verify", *_expect(), str(skill_file)])
 
     assert result.exit_code == 2, result.output
     assert "UNSIGNED" in result.output
@@ -290,7 +294,9 @@ def test_sign_then_verify_email_san(tmp_path: Path) -> None:
 
     # Verify against the test trust root
     with patch("skillsign.verify._get_trusted_root", return_value=FakeTrustedRoot()):
-        verify_result = runner.invoke(cli, ["verify", str(skill_file)])
+        verify_result = runner.invoke(
+            cli, ["verify", *_expect(_SIGNER_EMAIL), str(skill_file)]
+        )
 
     assert verify_result.exit_code == 0, verify_result.output
     assert "VERIFIED" in verify_result.output

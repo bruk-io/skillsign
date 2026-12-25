@@ -251,6 +251,7 @@ def _format_verification_output(
         return (
             f"{file}: VERIFIED\n"
             f"  Signer: {meta['signer']}\n"
+            f"  Issuer: {meta['issuer']}\n"
             f"  Skill:  {meta['skill_id']} v{meta['skill_version']}"
         )
     if result_value == "UNSIGNED":
@@ -309,9 +310,27 @@ def _format_inspect_output(
 
 @cli.command()
 @click.argument("files", nargs=-1, required=True, type=str)
+@click.option(
+    "--signer",
+    required=True,
+    help="Identity you expect to have signed: a https://github.com/... URL or "
+    "an email address.",
+)
+@click.option(
+    "--signer-issuer",
+    required=True,
+    help="OIDC issuer you expect for that identity, as a URL.",
+)
 @click.option("--strict", is_flag=True, help="Live Rekor query to confirm log entry.")
 @click.pass_context
-def verify(ctx: click.Context, files: tuple[str, ...], *, strict: bool = False) -> None:
+def verify(
+    ctx: click.Context,
+    files: tuple[str, ...],
+    *,
+    signer: str,
+    signer_issuer: str,
+    strict: bool = False,
+) -> None:
     """Verify one or more SKILL.md files against their sidecars.
 
     FILES may be explicit paths, glob patterns (e.g. 'skills/*.md'), or
@@ -320,7 +339,13 @@ def verify(ctx: click.Context, files: tuple[str, ...], *, strict: bool = False) 
     Raises:
         click.BadParameter: A named path does not exist.
     """
-    from skillsign.verify import exit_code_for, verify_skill
+    from skillsign.verify import ExpectedSigner, exit_code_for, verify_skill
+
+    try:
+        expected_signer = ExpectedSigner(identity=signer, issuer=signer_issuer)
+    except SkillSignError as e:
+        _error(ctx, f"Error: {e}")
+        sys.exit(e.exit_code)
 
     # Validate that literal paths (non-glob, non-directory args) actually exist.
     # Glob/directory expansion already filters to existing files.
@@ -347,7 +372,9 @@ def verify(ctx: click.Context, files: tuple[str, ...], *, strict: bool = False) 
     for file in expanded:
         skill_path = Path(file)
         try:
-            result, meta = verify_skill(skill_path, strict=strict)
+            result, meta = verify_skill(
+                skill_path, expected_signer=expected_signer, strict=strict
+            )
         except SkillSignError as e:
             if e.exit_code == EXIT_CLI_ERROR:
                 _error(ctx, f"Error: {e}")
@@ -362,6 +389,7 @@ def verify(ctx: click.Context, files: tuple[str, ...], *, strict: bool = False) 
                     "result": "ERROR",
                     "exit_code": e.exit_code,
                     "signer": None,
+                    "issuer": None,
                     "skill_id": None,
                     "skill_version": None,
                     "error": str(e),
@@ -379,6 +407,7 @@ def verify(ctx: click.Context, files: tuple[str, ...], *, strict: bool = False) 
                 "result": result.value,
                 "exit_code": code,
                 "signer": meta.get("signer"),
+                "issuer": meta.get("issuer"),
                 "skill_id": meta.get("skill_id"),
                 "skill_version": meta.get("skill_version"),
                 "error": meta.get("error"),
