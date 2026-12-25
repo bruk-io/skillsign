@@ -73,7 +73,7 @@ The certificate also records the URL of the OIDC issuer that authenticated the s
 
 A verifier names who it trusts by **both** values:
 
-- **Identity** (`--signer`): either a GitHub identity, a `https://github.com/...` URL exactly as it appears in the SAN, or an email identity, the exact address. Nothing else can be named. There are no patterns, prefixes or organisation shorthands, and matching is case-sensitive.
+- **Identity** (`--signer`): either a GitHub identity, a `https://github.com/...` URL exactly as it appears in the SAN, or an email identity, the exact address. Nothing else can be named. A GitHub identity has the `https` scheme, the host `github.com` and a path of non-empty segments (no `.` or `..`) that starts with an owner name, with no query or fragment, so a workflow on a branch or tag with `#` in its name cannot be named. An email identity has a local part of dot-separated ASCII atoms without `/`, and a domain of two or more labels whose last is at least two letters (or an `xn--` label). Anything else exits `10`. There are no patterns, prefixes or organisation shorthands, and matching is case-sensitive.
 - **Issuer** (`--signer-issuer`): the issuer URL, exactly. No issuer is trusted by default. Examples are `https://github.com/login/oauth` (interactive sign-in with GitHub, where the identity is an email address), `https://accounts.google.com` and `https://token.actions.githubusercontent.com` (GitHub Actions).
 
 ### 4.3 Revocation
@@ -177,7 +177,7 @@ The `.skillsign` file is YAML 1.2. Parsers MUST use YAML 1.2 semantics — notab
 version: 1
 skill_id: github.com/example-org/python-linter
 skill_version: 1.2.0
-signer: https://github.com/example-user
+signer: https://github.com/example-org/python-linter/.github/workflows/sign.yml@refs/heads/main
 timestamp: 2025-03-01T14:22:00Z
 digest: sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
 rekor_log_id: c0d23d6ad406973f9559f3ba2d1ca01f84147d8ffc5b8445c224f98b9591801d
@@ -204,7 +204,7 @@ Values above are illustrative. See Section 6.2 for field definitions.
 | `version` | Yes | SkillSign format version. Must be `1` for this spec. |
 | `skill_id` | Yes | Canonical identifier for this skill. ASCII only, format: `{host}/{owner}/{name}`. Case-sensitive. Exactly 3 slash-separated segments. |
 | `skill_version` | Yes | Opaque version string. Non-empty, max 255 chars, printable ASCII only (U+0020–U+007E). Case-sensitive exact match. See Section 6.4. |
-| `signer` | Yes | The exact SAN value from the Fulcio certificate. For URI SANs (GitHub Actions OIDC): full HTTPS URL (e.g., `https://github.com/example-user`), MUST use `https` scheme, MUST have host `github.com`, MUST NOT contain query params, fragments, userinfo, or port. For email SANs (personal OAuth via Dex): the raw email address (e.g., `user@gmail.com`). Case-sensitive. Must match SAN exactly. MUST NOT exceed 2048 characters. |
+| `signer` | Yes | The exact SAN value from the Fulcio certificate. For URI SANs (GitHub Actions OIDC): full HTTPS URL (e.g., `https://github.com/example-org/python-linter/.github/workflows/sign.yml@refs/heads/main`), MUST use `https` scheme, MUST have host `github.com`, MUST NOT contain query params, fragments, userinfo, or port. For email SANs (personal OAuth via Dex): the raw email address (e.g., `user@gmail.com`). Case-sensitive. Must match SAN exactly. MUST NOT exceed 2048 characters. |
 | `timestamp` | Yes | ISO 8601 UTC timestamp of signing operation with mandatory `Z` suffix: `YYYY-MM-DDTHH:MM:SS[.fff]Z`. Fractional seconds MAY be present. Sourced from the signer's local system clock. Informational only — not used for policy evaluation (see `rekor_timestamp`). |
 | `digest` | Yes | SHA-256 digest of the signed input (as defined in Section 5.2), prefixed with `sha256:`. Hex characters MUST be lowercase. |
 | `rekor_log_id` | Yes | The key ID of the Rekor log that holds the entry: the SHA-256 of the log's public key, as a lowercase hex string of exactly 64 characters. |
@@ -289,7 +289,7 @@ If a sidecar already exists for the current `skill_id` and `skill_version`, the 
 On success, the CLI outputs:
 
 ```
-✓ Signed by: github.com/example-user
+✓ Signed by: user@example.com
 ✓ Skill: github.com/example-org/python-linter@1.2.0
 ✓ Certificate issued: 2025-03-01T14:22:00Z (expires 2025-03-01T14:32:00Z)
 ✓ Rekor log entry: https://rekor.sigstore.dev/api/v1/log/entries/24296fb2...
@@ -394,7 +394,7 @@ A successful result shows the issuer beside the signer, in text output and as `i
 
 **Files named** (`verify`). Every argument must yield at least one file, so nothing named goes unchecked without an error. Each argument is taken in this order:
 
-1. A path that exists is checked as that path. A file called `deploy[1]/SKILL.md` is verified itself, not treated as a pattern.
+1. A path that exists is checked as that path. A file called `deploy[1]/SKILL.md` is verified itself, not treated as a pattern. If it contains `*`, `?` or `[` and, read as a pattern, also matches other files (a file literally called `skills/*.md` beside `skills/a.md`, or `deploy[1]` beside `deploy1`), the argument has two readings and exits `10`. Writing `[[]`, `[*]` or `[?]` for the literal character names the existing path alone.
 2. A directory gives every `*.md` file directly in it and every file named `SKILL.md` at any depth, ignoring case and including hidden and symlinked directories. Each real directory is searched once, and a symlink loop ends.
 3. Anything else containing `*`, `?` or `[` is a glob pattern, with `**` for any depth. It matches hidden directories and ignores case in every part from the first one with a wildcard: `**/*.md` finds `.claude/skills/x/SKILL.MD`. A leading directory that exists as typed is searched as that directory, so `proj[1]/skills/**/*.md` looks in `proj[1]`. If its name, read as a pattern, also matches another directory beside it, such as `proj1`, the argument has two readings and exits `10`; writing `[[]` for a literal `[` (`[*]` for `*`, `[?]` for `?`) names the one directory. `**` is always a pattern. A matched directory is treated as in rule 2. Every path the pattern matches is checked, including a symlinked one that leads to files also reached another way, so one file may be checked under two paths. Under `**`, a link back to a directory already on the path is not entered. A pattern whose links lead back to the same directories too many times exits `10`.
 
@@ -441,12 +441,12 @@ rules:
   - allow:
       signer_org: my-company
   - allow:
-      signer: https://github.com/trusted-individual
+      signer: trusted-person@example.com
   - allow:
       signer_org: anthropic
       max_age_days: 90
   - deny:
-      signer: https://github.com/untrusted-actor
+      signer: untrusted-person@example.com
 require_signer_id_match: true
 ```
 
@@ -458,7 +458,7 @@ require_signer_id_match: true
 
 **Strict field validation**: Unknown top-level fields in the policy file and unknown fields within rule objects MUST be rejected with exit code `10`. This prevents silent typos (e.g., `signer_og` instead of `signer_org`) from being ignored and inadvertently weakening the policy. The recognized top-level fields for `version: 1` are: `version`, `default`, `rules`, and `require_signer_id_match`. The recognized fields within a rule's `allow` or `deny` object are: `signer`, `signer_org`, and `max_age_days`.
 
-**`signer` field format**: The `signer` field in policy rules uses the same full HTTPS URL format as the `signer` field in the sidecar (e.g., `https://github.com/example-user`). Bare paths without the scheme (`github.com/example-user`) are invalid and MUST be rejected at policy parse time with exit code `10`. Matching is case-sensitive and exact against the sidecar's `signer` value.
+**`signer` field format**: The `signer` field in policy rules takes the same two forms as `--signer` (Section 4.2): a `https://github.com/...` URL exactly as in the SAN (e.g., `https://github.com/example-org/python-linter/.github/workflows/sign.yml@refs/heads/main`), or an exact email address. Anything else, including a path without the scheme (`github.com/example-org`), MUST be rejected at policy parse time with exit code `10`. Matching is case-sensitive and exact against the sidecar's `signer` value.
 
 **Multiple fields in one rule**: When a rule specifies multiple match fields (e.g., `signer_org` and `max_age_days`), all fields MUST match for the rule to apply (AND semantics). There is no OR semantics within a single rule — use multiple rules for OR behaviour.
 
@@ -477,7 +477,7 @@ The `signer_org` policy field matches against the GitHub organization extracted 
 
 Matching rules:
 - For **email signers** (RFC822Name SAN, e.g., `user@gmail.com`): `signer_org` rules CANNOT match. Email signers have no URL to extract an org from and must be matched using the `signer` rule with their exact email address.
-- For **individual signers** (SAN format: `https://github.com/{username}`, one path segment): `signer_org` rules CANNOT match. Individual signers must be matched using the `signer` rule with their full URL. This is intentional — `signer_org` is designed for CI/org-level trust, not individuals.
+- For **individual signers**: interactive sign-in gives an email identity (Section 4.2), so the email rule above applies. A URL with a single path segment names no workflow, and `signer_org` rules CANNOT match it. This is intentional — `signer_org` is designed for CI/org-level trust, not individuals.
 - For **GitHub Actions signers** (SAN format: `https://github.com/{org}/{repo}/.github/workflows/...`, multiple path segments): `signer_org` matches if the extracted first path segment (after lowercase normalization) equals the rule's `signer_org` value.
 
 ```yaml
@@ -524,7 +524,7 @@ Note: the CLI performs its own glob expansion and does not rely on shell globbin
 
 **skill_id ownership**: The `skill_id` field is self-asserted by the signer. The signing layer alone cannot prevent a malicious actor at `github.com/bad-actor` from claiming `skill_id: github.com/anthropic/python-linter`. The cryptographic signature guarantees that the file was signed by the claimed GitHub identity — it does not guarantee that the claimed GitHub identity is the legitimate owner of that `skill_id`. Enforcement of `skill_id` ownership is the responsibility of a registry, which can associate skill namespaces with verified owners and reject claims from non-owners. Consumers relying solely on the CLI without a registry should treat `skill_id` as informational and evaluate trust based on the `signer` identity directly.
 
-As a mitigation, the CLI performs an owner-path consistency check at verify time: if the `skill_id` owner path (the `{host}/{owner}` prefix, e.g., `github.com/anthropic`) does not match the signer owner path (e.g., `github.com/random-user`), the CLI fails with `SKILL_ID_MISMATCH` (exit code `1`). This is a hard failure by default — it can be downgraded to a warning via `--allow-id-mismatch` or `require_signer_id_match: false` in a policy file. The CLI cannot determine GitHub org membership, so this heuristic is intentionally conservative.
+As a mitigation, the CLI performs an owner-path consistency check at verify time: if the `skill_id` owner path (the `{host}/{owner}` prefix, e.g., `github.com/anthropic`) does not match the signer owner path (e.g., `github.com/random-org`), the CLI fails with `SKILL_ID_MISMATCH` (exit code `1`). This is a hard failure by default — it can be downgraded to a warning via `--allow-id-mismatch` or `require_signer_id_match: false` in a policy file. The CLI cannot determine GitHub org membership, so this heuristic is intentionally conservative.
 
 **Canonical form attacks**: The normalization rules are intentionally minimal to reduce the attack surface. Future versions should consider whether more aggressive canonicalization (e.g., normalizing Unicode) is warranted.
 
@@ -571,6 +571,7 @@ These were decided while building this version so that work could continue. The 
 1. **The default mode verifies the SET** and trusts only its authenticated time, rather than a time window check on the sidecar's own timestamp.
 2. **Success requires an expected signer and an expected issuer**, from flags or a trust policy. This breaks every `verify` call that names neither.
 3. **GitHub identities and email identities are accepted, and only when named explicitly** with their issuer. No issuer is trusted by default.
+4. **An existing path that also matches other files as a pattern is refused** (exit `10`), rather than one reading being picked (Section 9.1).
 
 ---
 
