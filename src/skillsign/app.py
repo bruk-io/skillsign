@@ -12,6 +12,7 @@ def real_edges() -> Edges:
         rekor_entry=rekor.query_rekor_entry,
         identity_token=auth.get_identity_token,
         ambient_credential=auth.detect_ambient_credential,
+        read_token=auth.read_token,
         sign=signer.sign_digest,
         now=clock.now,
     )

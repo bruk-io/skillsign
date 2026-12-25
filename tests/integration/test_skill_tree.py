@@ -6,13 +6,18 @@ import socket
 import sys
 from collections.abc import Iterator
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
-from skillsign.domain import skill_tree
 from skillsign.domain.errors import SkillSignError
-from skillsign.domain.skill_tree import RefusedEntry
-from skillsign.infra import skill_tree as walking
+from skillsign.domain.skill_tree import (
+    MAX_BYTES,
+    MAX_DEPTH,
+    MAX_ENTRIES,
+    MAX_FILES,
+    RefusedEntry,
+)
 from skillsign.presentation.skills import find_sidecar, read_skill_tree
 
 
@@ -147,57 +152,57 @@ def test_two_sidecar_names_are_refused(skill: Path) -> None:
     ]
 
 
-def test_file_limit(skill: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(skill_tree, "MAX_FILES", 3)
-    _write(skill.parent / "a")
-    _write(skill.parent / "b")
-    _write(skill.parent / "SKILL.md.skillsign")
+def test_file_limit(skill: Path) -> None:
+    root = skill.parent
+    for number in range(MAX_FILES - 1):
+        (root / f"f{number}").touch()
+    _write(root / "SKILL.md.skillsign")
     assert read_skill_tree(skill).limit is None
-    _write(skill.parent / "c")
-    assert read_skill_tree(skill).limit == "more than 3 files"
+    _write(root / "one-more")
+    assert read_skill_tree(skill).limit == "more than 1000 files"
 
 
 @pytest.mark.parametrize("kind", ["directory", "link"])
-def test_entry_limit_counts_every_kind(
-    skill: Path, monkeypatch: pytest.MonkeyPatch, kind: str
-) -> None:
-    monkeypatch.setattr(skill_tree, "MAX_ENTRIES", 20)
-    for number in range(19):
-        entry = skill.parent / f"e{number:02}"
+def test_entry_limit_counts_every_kind(skill: Path, kind: str) -> None:
+    for number in range(MAX_ENTRIES - 1):
+        entry = skill.parent / f"e{number:05}"
         if kind == "directory":
             entry.mkdir()
         else:
             entry.symlink_to("nothing")
     assert read_skill_tree(skill).limit is None
     (skill.parent / "one-more").mkdir()
-    assert read_skill_tree(skill).limit == "more than 20 entries"
+    assert read_skill_tree(skill).limit == "more than 10000 entries"
 
 
-def test_depth_limit(skill: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(skill_tree, "MAX_DEPTH", 3)
-    _write(skill.parent / "1" / "2" / "3" / "f")
+def test_depth_limit(skill: Path) -> None:
+    deepest = skill.parent.joinpath(*[f"{n}" for n in range(MAX_DEPTH)])
+    _write(deepest / "f")
     assert read_skill_tree(skill).limit is None
-    (skill.parent / "1" / "2" / "3" / "4").mkdir()
-    assert read_skill_tree(skill).limit == "more than 3 directories below the skill"
+    (deepest / "one-more").mkdir()
+    assert read_skill_tree(skill).limit == "more than 64 directories below the skill"
 
 
-def test_content_limit_stops_reading(
-    skill: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(skill_tree, "MAX_BYTES", 1000)
-    _write(skill.parent / "a.bin", b"a" * 600)
-    _write(skill.parent / "b.bin", b"b" * 100_000)
+def test_content_limit_stops_reading(skill: Path) -> None:
+    for name, size in (("a.bin", MAX_BYTES // 2), ("b.bin", MAX_BYTES)):
+        with (skill.parent / name).open("wb") as handle:
+            handle.truncate(size)
     read: list[int] = []
     real_read = os.read
 
     def counting_read(fd: int, size: int) -> bytes:
+        # Fails a read that asks past the one byte that shows the limit is passed
+        if sum(read) > MAX_BYTES:
+            raise OSError("read on past the limit")
         chunk = real_read(fd, size)
         read.append(len(chunk))
         return chunk
 
-    monkeypatch.setattr(walking.os, "read", counting_read)
-    assert read_skill_tree(skill).limit == "more than 1000 bytes of content"
-    assert sum(read) == 1001
+    with patch("os.read", counting_read):
+        limit = read_skill_tree(skill).limit
+
+    assert limit == "more than 52428800 bytes of content"
+    assert sum(read) == MAX_BYTES + 1
 
 
 @pytest.mark.skipif(

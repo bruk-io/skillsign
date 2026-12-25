@@ -1,7 +1,7 @@
 """Shared test fixtures for SkillSign test suite.
 
-Consolidates duplicated helpers: certificate creation, mock bundle
-construction, and skill directory setup.
+Consolidates duplicated helpers: certificate creation and skill directory
+setup.
 """
 
 import base64
@@ -10,7 +10,6 @@ import json
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from unittest.mock import MagicMock
 
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
@@ -218,50 +217,6 @@ def make_signed_sidecar(
     }
     sidecar["rekor_set"] = sign_set(sidecar)
     return sidecar, key, cert
-
-
-# ---------------------------------------------------------------------------
-# Mock Sigstore bundle
-# ---------------------------------------------------------------------------
-
-
-def make_mock_bundle(
-    cert: x509.Certificate,
-    key: ec.EllipticCurvePrivateKey | None = None,
-    digest_bytes: bytes | None = None,
-) -> MagicMock:
-    """Create a mock Sigstore Bundle with realistic fields.
-
-    If key and digest_bytes are provided, a real ECDSA signature is created.
-    Otherwise, a fake signature is used.
-    """
-    bundle = MagicMock()
-    bundle.signing_certificate = cert
-
-    if key is not None and digest_bytes is not None:
-        bundle.signature = key.sign(digest_bytes, ECDSA(Prehashed(SHA256())))
-    else:
-        bundle.signature = (
-            b"\x30\x44\x02\x20" + b"\xab" * 32 + b"\x02\x20" + b"\xcd" * 32
-        )
-
-    # Mock log entry
-    log_entry = MagicMock()
-    inner = MagicMock()
-    inner.log_id.key_id = b"\xaa" * 32
-    inner.integrated_time = int(datetime.now(UTC).timestamp())
-    inner.inclusion_promise.signed_entry_timestamp = b"mock-set-data"
-    log_entry._inner = inner
-    bundle.log_entry = log_entry
-
-    # Mock verification material (no chain)
-    vm = MagicMock()
-    vm.certificate.raw_bytes = cert.public_bytes(serialization.Encoding.DER)
-    vm.x509_certificate_chain = None
-    bundle._inner = MagicMock()
-    bundle._inner.verification_material = vm
-
-    return bundle
 
 
 # ---------------------------------------------------------------------------

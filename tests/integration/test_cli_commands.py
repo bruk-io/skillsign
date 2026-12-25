@@ -3,7 +3,7 @@
 import json
 import tempfile
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 from click.testing import CliRunner
@@ -17,7 +17,7 @@ from tests.conftest import (
     make_signed_sidecar,
     write_sidecar_yaml,
 )
-from tests.integration.fake_edges import fake_edges, make_jwt
+from tests.integration.fake_edges import AMBIENT, RunOutToken, fake_edges, make_jwt
 
 pytestmark = pytest.mark.integration
 
@@ -263,7 +263,7 @@ def test_inspect_json_signed(runner: CliRunner) -> None:
 
 
 def test_auth_status_json_not_authenticated(runner: CliRunner) -> None:
-    with patch("id.detect_credential", return_value=None):
+    with patch(AMBIENT, return_value=None):
         result = runner.invoke(cli, ["--format", "json", "auth", "status"])
 
     assert result.exit_code == 0
@@ -278,7 +278,7 @@ def test_auth_status_json_authenticated(runner: CliRunner) -> None:
     token = make_jwt(
         email="https://github.com/test-org/test-repo",
     )
-    with patch("id.detect_credential", return_value=token):
+    with patch(AMBIENT, return_value=token):
         result = runner.invoke(cli, ["--format", "json", "auth", "status"])
 
     assert result.exit_code == 0
@@ -290,17 +290,13 @@ def test_auth_status_json_authenticated(runner: CliRunner) -> None:
 
 
 def test_auth_status_json_expired(runner: CliRunner) -> None:
-    # sigstore refuses to read a token that has already expired, so this one
-    # stands for a token that runs out right after it was read
-    token = MagicMock()
-    token.identity = "https://github.com/test-org/test-repo"
-    token.federated_issuer = "https://accounts.google.com"
-    token.in_validity_period.return_value = False
-    with (
-        patch("id.detect_credential", return_value="raw-token"),
-        patch("sigstore.oidc.IdentityToken", return_value=token),
-    ):
-        result = runner.invoke(cli, ["--format", "json", "auth", "status"])
+    edges = fake_edges(
+        ambient_credential=lambda: "raw-token",
+        read_token=lambda raw_token: RunOutToken(),
+    )
+    result = runner.invoke(
+        cli, ["--format", "json", "auth", "status"], obj={"edges": edges}
+    )
 
     assert result.exit_code == 0
     data = json.loads(result.output)
@@ -335,7 +331,7 @@ def test_auth_login_json_output(runner: CliRunner) -> None:
         iss="https://oauth2.sigstore.dev/auth",
         email="https://github.com/test-org/test-repo",
     )
-    with patch("id.detect_credential", return_value=token):
+    with patch(AMBIENT, return_value=token):
         result = runner.invoke(cli, ["--format", "json", "auth", "login"])
 
     assert result.exit_code == 0

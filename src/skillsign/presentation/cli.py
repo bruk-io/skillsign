@@ -250,10 +250,8 @@ def status(ctx: click.Context) -> None:
         )
         return
 
-    from skillsign.infra.auth import read_token
-
     try:
-        token = read_token(raw_token)
+        token = _edges(ctx).read_token(raw_token)
     except (ValueError, Exception) as e:
         _error(ctx, f"Error: failed to process ambient token: {e}")
         sys.exit(EXIT_CLI_ERROR)

@@ -28,8 +28,13 @@ from tests.conftest import (
     TEST_CA_CERT,
     TEST_CA_KEY,
     TEST_LOG_ID,
-    FakeTrustedRoot,
     sign_set,
+)
+from tests.integration.fake_edges import (
+    AMBIENT,
+    SIGNING_CONTEXT,
+    make_jwt,
+    trust_config,
 )
 
 # ---------------------------------------------------------------------------
@@ -164,12 +169,9 @@ def _patch_sigstore(skill_file: Path, *, san_email: str | None = None):
     mock_ctx.signer.return_value.__exit__ = MagicMock(return_value=False)
 
     return (
-        patch("skillsign.infra.auth.get_identity_token", return_value=MagicMock()),
-        patch("skillsign.infra.signer.ClientTrustConfig"),
-        patch(
-            "skillsign.infra.signer.SigningContext.from_trust_config",
-            return_value=mock_ctx,
-        ),
+        patch(AMBIENT, return_value=make_jwt()),
+        trust_config(),
+        patch(SIGNING_CONTEXT, return_value=mock_ctx),
     )
 
 
@@ -222,7 +224,7 @@ def test_sign_then_verify_returns_verified(tmp_path: Path) -> None:
     assert sign_result.exit_code == 0, sign_result.output
 
     # Verify against the test trust root
-    with patch("skillsign.infra.tuf.get_trusted_root", return_value=FakeTrustedRoot()):
+    with trust_config():
         verify_result = runner.invoke(cli, ["verify", *_expect(), str(skill_file)])
 
     assert verify_result.exit_code == 0, verify_result.output
@@ -250,7 +252,7 @@ def test_sign_then_tamper_returns_tampered(tmp_path: Path) -> None:
     skill_file.write_text("# TAMPERED CONTENT\n\nThis is not the original.\n")
 
     # Verify
-    with patch("skillsign.infra.tuf.get_trusted_root", return_value=FakeTrustedRoot()):
+    with trust_config():
         verify_result = runner.invoke(cli, ["verify", *_expect(), str(skill_file)])
 
     assert verify_result.exit_code == 1, verify_result.output
@@ -292,7 +294,7 @@ def test_sign_then_verify_email_san(tmp_path: Path) -> None:
     assert _SIGNER_EMAIL in sign_result.output
 
     # Verify against the test trust root
-    with patch("skillsign.infra.tuf.get_trusted_root", return_value=FakeTrustedRoot()):
+    with trust_config():
         verify_result = runner.invoke(
             cli, ["verify", *_expect(_SIGNER_EMAIL), str(skill_file)]
         )

@@ -1,4 +1,4 @@
-"""Integration tests for the SkillSign CLI — mocked OIDC and file I/O."""
+"""Integration tests for the SkillSign CLI — faked identity provider and real files."""
 
 import json
 import os
@@ -6,16 +6,24 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 from click.testing import CliRunner
+from sigstore.oidc import Issuer
 
 from skillsign.app import cli
 from skillsign.domain.errors import SkillSignError
-from tests.adapters import as_sidecar
-from tests.conftest import ISSUER, SIGNER_EMAIL, SIGNER_URL, FakeTrustedRoot
+from tests.conftest import ISSUER, SIGNER_EMAIL, SIGNER_URL
 from tests.integration.conftest import make_skill, setup_files, sign_to_disk
+from tests.integration.fake_edges import (
+    AMBIENT,
+    RunOutToken,
+    fake_edges,
+    make_jwt,
+    push_past,
+    trust_config,
+)
 
 _EXPECT = ["--signer", SIGNER_URL, "--signer-issuer", ISSUER]
 
@@ -214,13 +222,9 @@ def test_unsign_no_sidecar_exits_2(runner: CliRunner, tmp_skill_file: str) -> No
 
 
 def test_auth_login_success(runner: CliRunner) -> None:
-    from unittest.mock import MagicMock, patch
+    token = make_jwt(email="https://github.com/testuser")
 
-    mock_token = MagicMock()
-    mock_token.identity = "https://github.com/testuser"
-    mock_token.federated_issuer = "https://accounts.google.com"
-
-    with patch("skillsign.infra.auth.get_identity_token", return_value=mock_token):
+    with patch(AMBIENT, return_value=token):
         result = runner.invoke(cli, ["auth", "login"])
     assert result.exit_code == 0
     assert "https://github.com/testuser" in result.output
@@ -228,13 +232,9 @@ def test_auth_login_success(runner: CliRunner) -> None:
 
 
 def test_auth_login_failure(runner: CliRunner) -> None:
-    from unittest.mock import patch
-
-    from skillsign.domain.errors import SkillSignError
-
-    with patch(
-        "skillsign.infra.auth.get_identity_token",
-        side_effect=SkillSignError("OIDC failed", exit_code=10),
+    with (
+        patch(AMBIENT, return_value=None),
+        patch.object(Issuer, "__init__", side_effect=ConnectionError("OIDC failed")),
     ):
         result = runner.invoke(cli, ["auth", "login"])
     assert result.exit_code == 10
@@ -242,31 +242,19 @@ def test_auth_login_failure(runner: CliRunner) -> None:
 
 
 def test_auth_status_no_ambient(runner: CliRunner) -> None:
-    from unittest.mock import patch
-
-    with patch("skillsign.infra.auth.detect_ambient_credential", return_value=None):
+    with patch(AMBIENT, return_value=None):
         result = runner.invoke(cli, ["auth", "status"])
     assert result.exit_code == 0
     assert "Not authenticated" in result.output
 
 
 def test_auth_status_with_ambient(runner: CliRunner) -> None:
-    from unittest.mock import MagicMock, patch
-
-    mock_token = MagicMock()
-    mock_token.identity = (
-        "https://github.com/org/repo/.github/workflows/ci.yml@refs/heads/main"
+    token = make_jwt(
+        iss="https://token.actions.githubusercontent.com",
+        sub="https://github.com/org/repo/.github/workflows/ci.yml@refs/heads/main",
     )
-    mock_token.federated_issuer = "https://token.actions.githubusercontent.com"
-    mock_token.in_validity_period.return_value = True
 
-    with (
-        patch(
-            "skillsign.infra.auth.detect_ambient_credential",
-            return_value="fake.jwt.token",
-        ),
-        patch("sigstore.oidc.IdentityToken", return_value=mock_token),
-    ):
+    with patch(AMBIENT, return_value=token):
         result = runner.invoke(cli, ["auth", "status"])
     assert result.exit_code == 0
     assert "Authenticated as:" in result.output
@@ -286,26 +274,16 @@ def test_quiet_verify_unsigned_suppresses_output(
 
 
 def test_quiet_sign_suppresses_output(runner: CliRunner) -> None:
-    from unittest.mock import patch
-
     with tempfile.TemporaryDirectory() as tmpdir:
         skill_path = Path(tmpdir) / "SKILL.md"
         skill_path.write_bytes(b"---\nskill_id: test/skill\nversion: '1.0'\n---\n# T\n")
+        (Path(tmpdir) / "skillsign.yaml").write_text(
+            "skill_id: github.com/test/skill\nskill_version: '1.0'\n"
+        )
 
-        mock_sidecar = {
-            "signer": "user@example.com",
-            "skill_id": "test/skill",
-            "skill_version": "1.0",
-            "files": (),
-        }
-        with (
-            patch(
-                "skillsign.presentation.sign.sign_skill",
-                return_value=as_sidecar(mock_sidecar),
-            ),
-            patch("skillsign.presentation.skills.write_sidecar"),
-        ):
-            result = runner.invoke(cli, ["--quiet", "sign", str(skill_path)])
+        result = runner.invoke(
+            cli, ["--quiet", "sign", str(skill_path)], obj={"edges": fake_edges()}
+        )
 
     assert result.exit_code == 0
     assert result.output == ""
@@ -322,19 +300,13 @@ def test_quiet_with_json_format_still_suppresses(
 
 
 def test_auth_status_expired_token(runner: CliRunner) -> None:
-    from unittest.mock import MagicMock, patch
+    edges = fake_edges(
+        ambient_credential=lambda: "fake.jwt.token",
+        read_token=lambda raw_token: RunOutToken(),
+    )
 
-    mock_token = MagicMock()
-    mock_token.in_validity_period.return_value = False
+    result = runner.invoke(cli, ["auth", "status"], obj={"edges": edges})
 
-    with (
-        patch(
-            "skillsign.infra.auth.detect_ambient_credential",
-            return_value="fake.jwt.token",
-        ),
-        patch("sigstore.oidc.IdentityToken", return_value=mock_token),
-    ):
-        result = runner.invoke(cli, ["auth", "status"])
     assert result.exit_code == 0
     assert "Token expired" in result.output
 
@@ -450,7 +422,7 @@ def test_verify_recursive_glob(runner: CliRunner, tmp_path: Path) -> None:
 @pytest.fixture
 def trust_root():
     """Fake the edge: the Sigstore trust root."""
-    with patch("skillsign.infra.tuf.get_trusted_root", return_value=FakeTrustedRoot()):
+    with trust_config():
         yield
 
 
@@ -875,10 +847,14 @@ def test_unexpected_error_from_one_file_counts_as_exit_10(
 ) -> None:
     skill_path, _ = setup_files(tmp_path)
 
-    with patch(
-        "skillsign.presentation.verify.verify_skill", side_effect=RuntimeError("boom")
-    ):
-        result = runner.invoke(cli, ["verify", *_EXPECT, str(skill_path)])
+    def broken_trust_root(*, offline: bool) -> None:
+        raise RuntimeError("boom")
+
+    result = runner.invoke(
+        cli,
+        ["verify", *_EXPECT, str(skill_path)],
+        obj={"edges": fake_edges(trust_root=broken_trust_root)},
+    )
 
     assert result.exit_code == 10
     assert "ERROR" in result.stderr
@@ -916,19 +892,16 @@ def test_verify_names_every_differing_file_in_text_and_json(
 
 
 def test_verify_past_a_limit_names_the_limit(
-    runner: CliRunner,
-    tmp_path: Path,
-    sigstore: object,
-    monkeypatch: pytest.MonkeyPatch,
+    runner: CliRunner, tmp_path: Path, sigstore: object
 ) -> None:
     skill_file = make_skill(tmp_path)
     sign_to_disk(skill_file)
-    monkeypatch.setattr("skillsign.domain.skill_tree.MAX_FILES", 2)
+    push_past(tmp_path, "MAX_FILES")
 
     result = runner.invoke(cli, ["verify", *_EXPECT, str(skill_file)])
 
     assert result.exit_code == 1
-    assert "more than 2 files" in result.output
+    assert "more than 1000 files" in result.output
 
 
 def test_nested_directory_name_adds_no_line_and_is_escaped(
@@ -949,13 +922,19 @@ def test_nested_directory_name_adds_no_line_and_is_escaped(
 
 
 def test_sign_shows_the_files_before_asking_for_a_token(
-    runner: CliRunner, tmp_path: Path, sigstore: MagicMock
+    runner: CliRunner, tmp_path: Path
 ) -> None:
     skill_file = make_skill(tmp_path)
     (tmp_path / ".env").write_text("KEY=1")
-    sigstore.side_effect = SkillSignError("no token", exit_code=10)
 
-    result = runner.invoke(cli, ["sign", str(skill_file)])
+    def no_token() -> None:
+        raise SkillSignError("no token", exit_code=10)
+
+    result = runner.invoke(
+        cli,
+        ["sign", str(skill_file)],
+        obj={"edges": fake_edges(identity_token=no_token)},
+    )
 
     assert result.exit_code == 10
     assert result.stderr.splitlines() == [
