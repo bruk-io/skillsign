@@ -17,7 +17,7 @@ Groundwork for step 3, with no I/O. In `src/skillsign/digest.py`, beside `comput
 - `compute_skill_digest(entries, skill_id, skill_version)`: SHA-256 of `b"skillsign:v2" + b"\x00" + manifest + b"\x00" + skill_id + b"\x00" + skill_version`, with the id and version validated and trimmed as `compute_digest` does;
 - `compare_entries(signed, found)`: the paths that are changed (content or executable bit), added and removed;
 - `is_valid_path(path)`: true for a relative `/` path that encodes as strict UTF-8, has no control character (Unicode category `Cc`) and has no empty, `.` or `..` segment;
-- `escape_path(path)`: control characters and lone surrogates written as backslash escapes.
+- `escape_path(text)`: every character of Unicode category `Cc`, `Cf`, `Zl` or `Zp`, and every lone surrogate, written as a backslash escape. `is_valid_path` does not refuse `Cf`, `Zl` or `Zp`, since emoji names use U+200D.
 
 Add the tests to `tests/unit/test_digest.py`. Leave `compute_digest` and `canonical.py` alone: step 3 removes them. Nothing calls the new functions yet.
 
@@ -27,5 +27,5 @@ Add the tests to `tests/unit/test_digest.py`. Leave `compute_digest` and `canoni
 - A test in `tests/unit/test_digest.py` pins the exact signed bytes for a two-file list, one file executable, against a literal expected value.
 - Tests show that entries are sorted by code point whatever order they are given in.
 - Tests cover `compare_entries` for a changed hash, a changed executable bit, an added path and a removed path.
-- Tests cover each way `is_valid_path` rejects a path, and `escape_path` on a control character and a lone surrogate.
+- Tests cover each way `is_valid_path` rejects a path, and `escape_path` on a control character, U+202E, U+2028 and a lone surrogate.
 - `uv run ruff check . && uv run ruff format --check . && uv run mypy src/ && uv run pytest tests/` passes.
