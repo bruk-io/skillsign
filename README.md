@@ -218,11 +218,11 @@ The whole directory of a `SKILL.md` is signed, not only that file.
 |------|---------|
 | 0 | VERIFIED |
 | 1 | Hard failure (TAMPERED, INVALID_CERT, IDENTITY_MISMATCH, SKILL_ID_MISMATCH, MALFORMED_SIDECAR) |
-| 2 | UNSIGNED (no sidecar found) |
-| 3 | POLICY_FAIL |
+| 2 | UNSIGNED (no sidecar found, and neither `--policy` nor `--signer-org` is in use) |
+| 3 | POLICY_FAIL, including an unsigned skill under `--policy` or `--signer-org` |
 | 10 | CLI/usage error |
 
-Treat every code but 0 as failure. Deleting a sidecar turns a changed skill from 1 (TAMPERED) into 2 (UNSIGNED).
+Treat every code but 0 as failure. Deleting a sidecar turns a changed skill from 1 (TAMPERED) into 2 (UNSIGNED), or into 3 (POLICY_FAIL) under `--policy` or `--signer-org`.
 
 ## Signing Modes
 
