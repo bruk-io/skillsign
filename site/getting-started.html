@@ -90,14 +90,17 @@
           </bh-stack>
 
           <bh-code-block language="bash" header copy-button>
-$ git clone https://github.com/bruk-io/skillsign.git \
+git clone https://github.com/bruk-io/skillsign.git \
   && cd skillsign \
   && uv sync</bh-code-block>
+          <p class="text-muted text-sm">
+            The clone follows <code class="code-inline">main</code>, the development branch.
+          </p>
 
           <bh-stack gap="sm">
             <p class="text-muted">Verify the installation:</p>
-            <bh-code-block language="bash">$ uv run skillsign --version
-skillsign, version 0.2.1</bh-code-block>
+            <bh-code-block language="bash">uv run skillsign --version</bh-code-block>
+            <bh-code-block language="text" header filename="output">skillsign, version 0.2.1</bh-code-block>
           </bh-stack>
 
           <p class="text-muted text-sm">
@@ -125,8 +128,8 @@ skillsign, version 0.2.1</bh-code-block>
                 Make a skill beside the clone, with a <code class="code-inline">skillsign.yaml</code>
                 in the same directory as its SKILL.md:
               </p>
-              <bh-code-block language="bash">$ mkdir ../my-skill
-$ printf '# My skill\n' &gt; ../my-skill/SKILL.md</bh-code-block>
+              <bh-code-block language="bash">mkdir ../my-skill
+printf '# My skill\n' &gt; ../my-skill/SKILL.md</bh-code-block>
               <bh-code-block language="yaml" header filename="skillsign.yaml">skill_id: github.com/your-name/my-skill
 skill_version: 1.0.0</bh-code-block>
             </bh-stack>
@@ -144,8 +147,8 @@ skill_version: 1.0.0</bh-code-block>
                 is kept: <code class="code-inline">sign</code> opens its own sign-in, and
                 <code class="code-inline">auth status</code> does not remember this one.
               </p>
-              <bh-code-block language="bash">$ uv run skillsign auth login
-Authenticated as: you@example.com
+              <bh-code-block language="bash">uv run skillsign auth login</bh-code-block>
+              <bh-code-block language="text" header filename="output">Authenticated as: you@example.com
 Issuer: https://github.com/login/oauth</bh-code-block>
             </bh-stack>
           </div>
@@ -161,8 +164,8 @@ Issuer: https://github.com/login/oauth</bh-code-block>
                 you to sign in, obtains a certificate, signs and records the signature in Rekor.
                 It keeps no session, so it asks every time:
               </p>
-              <bh-code-block language="bash">$ uv run skillsign sign ../my-skill/SKILL.md
-Files to sign (2):
+              <bh-code-block language="bash">uv run skillsign sign ../my-skill/SKILL.md</bh-code-block>
+              <bh-code-block language="text" header filename="output">Files to sign (2):
   SKILL.md
   skillsign.yaml
 Signed: ../my-skill/SKILL.md
@@ -202,11 +205,11 @@ Signer: you@example.com</bh-code-block>
                 Both <code class="code-inline">--signer</code> and
                 <code class="code-inline">--signer-issuer</code> are required:
               </p>
-              <bh-code-block language="bash">$ uv run skillsign verify \
+              <bh-code-block language="bash">uv run skillsign verify \
     --signer you@example.com \
     --signer-issuer https://github.com/login/oauth \
-    ../my-skill/SKILL.md
-../my-skill/SKILL.md: VERIFIED
+    ../my-skill/SKILL.md</bh-code-block>
+              <bh-code-block language="text" header filename="output">../my-skill/SKILL.md: VERIFIED
   Signer: you@example.com
   Issuer: https://github.com/login/oauth
   Skill:  github.com/your-name/my-skill v1.0.0
@@ -224,7 +227,7 @@ Signer: you@example.com</bh-code-block>
                 For higher assurance, use <code class="code-inline">--strict</code> to require
                 live Rekor confirmation:
               </p>
-              <bh-code-block language="bash">$ uv run skillsign verify --strict \
+              <bh-code-block language="bash">uv run skillsign verify --strict \
     --signer you@example.com \
     --signer-issuer https://github.com/login/oauth \
     ../my-skill/SKILL.md</bh-code-block>

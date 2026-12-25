@@ -15,6 +15,7 @@ import shlex
 import tomllib
 from collections.abc import Iterator
 from html.parser import HTMLParser
+from itertools import pairwise
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -53,6 +54,8 @@ PYTHON = PROJECT["requires-python"].removeprefix(">=")
 
 _FENCE = re.compile(r"^([ \t]*)```[^\n]*\n(.*?)^\1```", re.MULTILINE | re.DOTALL)
 _HTML_BLOCK = re.compile(r"<(bh-code-block|pre)\b[^>]*>(.*?)</\1>", re.DOTALL)
+# A command block and, after it, the block that shows what the command prints
+_CODE_BLOCK = re.compile(r"<bh-code-block\b([^>]*)>(.*?)</bh-code-block>", re.DOTALL)
 _TAG = re.compile(r"</?[a-z][a-z0-9-]*(?:\s[^<>]*)?/?>")
 _COMMAND = re.compile(r"(?:uv run )?(?:\S*/)?skillsign(?:\s|$)")
 # A hook registration, with "skillsign" as its command or as the script it runs
@@ -232,6 +235,33 @@ def test_a_command_marked_planned_is_skipped() -> None:
     assert list(commands_in(block)) == [["auth", "status"]]
 
 
+def copyable_blocks(page: Path) -> list[str]:
+    """Return the text of each block of a page that has a copy button.
+
+    Every fenced block of a Markdown page has one, on GitHub and in the docs.
+    """
+    if page.suffix == ".md":
+        return code_blocks(page)
+    return [
+        html.unescape(_TAG.sub("", text))
+        for attrs, text in _CODE_BLOCK.findall(page.read_text())
+        if "copy-button" in attrs
+    ]
+
+
+def test_no_copyable_block_holds_a_prompt() -> None:
+    site = [page for page in PAGES if page.suffix == ".html"]
+    prompted = {
+        str(page.relative_to(ROOT)): block
+        for page in PAGES
+        for block in copyable_blocks(page)
+        if re.search(r"^\s*\$ ", block, re.MULTILINE)
+    }
+
+    assert any(copyable_blocks(page) for page in site)
+    assert prompted == {}
+
+
 @pytest.mark.parametrize("page", PAGES, ids=lambda page: str(page.relative_to(ROOT)))
 def test_no_page_states_another_python_version(page: Path) -> None:
     stated = re.findall(r"(?:Python|--python)\s+(\d+\.\d+)", page.read_text())
@@ -282,19 +312,20 @@ def test_the_specification_shows_the_command_of_the_ci_example() -> None:
 
 
 def samples_of(command: str) -> list[tuple[list[str], str]]:
-    """Return each block that shows a command with its output.
+    """Return each command of the site that is shown with its output.
 
-    Such a block starts with "$ " and the command, and what is not the command or
-    a continuation of it is what it prints.
+    The output is in the block after the command's, which is named "output".
     """
     found = []
     for page in PAGES:
-        for block in code_blocks(page):
-            joined = block.strip().replace("\\\n", " ")
-            first, _, output = joined.partition("\n")
-            if not first.startswith(f"$ uv run skillsign {command}") or not output:
+        blocks = _CODE_BLOCK.findall(page.read_text())
+        for (_, shown), (attrs, output) in pairwise(blocks):
+            if 'filename="output"' not in attrs:
                 continue
-            found.append((shlex.split(first)[4:], output.strip()))
+            joined = html.unescape(shown).strip().replace("\\\n", " ")
+            line = joined.splitlines()[-1]
+            if line.startswith(f"uv run skillsign {command}"):
+                found.append((shlex.split(line)[3:], html.unescape(output).strip()))
     return found
 
 
@@ -447,18 +478,10 @@ def test_every_link_in_the_built_pages_leads_somewhere() -> None:
 def test_every_link_in_the_readme_leads_somewhere() -> None:
     readme = ROOT / "README.md"
     links = markdown_links(readme.read_text())
-    deployed = [link for link in links if link.startswith(BUILD_LINK)]
-    others = [link for link in links if link not in deployed]
 
-    assert deployed
-    assert broken_links(readme, others, build=BUILD) == []
-
-
-def test_every_link_in_the_readme_to_the_site_is_in_the_build() -> None:
-    require_build()
-    readme = ROOT / "README.md"
-
-    assert broken_links(readme, markdown_links(readme.read_text()), build=BUILD) == []
+    # The published site is out of date, so the README does not send readers there
+    assert [link for link in links if link.startswith("https://skillsign.ai")] == []
+    assert broken_links(readme, links, build=BUILD) == []
 
 
 @pytest.mark.parametrize(
