@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Check the import boundaries between the parts, and that domain does no I/O.
+#
+# Usage: scripts/check-architecture [root]
+#
+# root is the tree to check, the repository by default. The index is rebuilt each
+# time: without one, pypeeker checks nothing and exits 0.
+set -euo pipefail
+
+repo="$(cd "$(dirname "$0")/.." && pwd)"
+root="${1:-$repo}"
+
+pypeeker() {
+  uv run --locked --group arch --project "$repo" --directory "$root" pypeeker "$@"
+}
+
+rm -rf "$root/.pypeeker"
+pypeeker index src
+pypeeker check --strict

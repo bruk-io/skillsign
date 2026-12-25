@@ -1,29 +1,35 @@
-"""Unit tests for sidecar writer and reader (Sections 6.1-6.2)."""
+"""Unit tests for sidecar writer and parser (Sections 6.1-6.2)."""
 
 import base64
-import os
-import stat
-from pathlib import Path
-from unittest.mock import patch
+from collections.abc import Callable
+from typing import Any
 
 import pytest
+from strictyaml import load
 
-from skillsign.errors import SkillSignError
-from skillsign.sidecar import (
-    _append_literal_block,
-    _append_scalar,
-    _build_yaml,
+from skillsign.domain.digest import FileEntry
+from skillsign.domain.errors import (
+    MalformedSidecarError,
+    SidecarTooLargeError,
+    SkillSignError,
+)
+from skillsign.domain.sidecar import (
+    _literal_block,
+    _scalar,
     _validate_base64,
     _validate_digest,
     _validate_pem,
     _validate_rekor_log_id,
     _validate_signer,
     _validate_timestamp,
-    read_sidecar,
-    write_sidecar,
+    parse_sidecar,
+    require_writable_skill_version,
 )
+from tests.adapters import build_yaml as _build_yaml
+from tests.unit.material import SHORT_ISSUER_CERT
 
-# --- Writer fixtures ---
+_FILES = (FileEntry("SKILL.md", "c" * 64, executable=False),)
+
 
 _SAMPLE_CERT_PEM = (
     "-----BEGIN CERTIFICATE-----\n"
@@ -31,8 +37,17 @@ _SAMPLE_CERT_PEM = (
     "-----END CERTIFICATE-----\n"
 )
 
+
+def _append_scalar(lines: list[str], key: str, value: object) -> None:
+    lines.append(_scalar(key, value))
+
+
+def _append_literal_block(lines: list[str], key: str, pem: str) -> None:
+    lines.extend(_literal_block(key, pem))
+
+
 _SAMPLE_SIDECAR: dict = {
-    "version": 1,
+    "version": 2,
     "skill_id": "github.com/example-org/python-linter",
     "skill_version": "1.2.0",
     "signer": "https://github.com/example-user",
@@ -44,7 +59,9 @@ _SAMPLE_SIDECAR: dict = {
     "rekor_set": "dGhpcyBpcyBhIGJhc2U2NCBlbmNvZGVkIFNFVA==",
     "certificate": _SAMPLE_CERT_PEM,
     "signature": "MEQCIBn9xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx==",
+    "files": _FILES,
 }
+
 
 _SAMPLE_SIDECAR_WITH_CHAIN: dict = {
     **_SAMPLE_SIDECAR,
@@ -55,10 +72,47 @@ _SAMPLE_SIDECAR_WITH_CHAIN: dict = {
     ),
 }
 
+_VALID_CERT = SHORT_ISSUER_CERT
+_VALID_SIG = base64.b64encode(b"fakesignature").decode()
+_VALID_REKOR_SET = base64.b64encode(b"fakerekorset").decode()
+_VALID_HEX64 = "a" * 64
+_VALID_DIGEST = f"sha256:{'b' * 64}"
+_VALID_TIMESTAMP = "2024-01-15T12:34:56Z"
+_VALID_SKILL_ID = "github.com/myorg/myskill"
+_VALID_SKILL_VERSION = "1.0.0"
+_VALID_SIGNER = "https://github.com/myorg/myskill/.github/workflows/release.yml"
 
-# =====================================================================
-# Writer Tests
-# =====================================================================
+
+def _valid_data() -> dict:
+    return {
+        "version": 2,
+        "skill_id": _VALID_SKILL_ID,
+        "skill_version": _VALID_SKILL_VERSION,
+        "signer": _VALID_SIGNER,
+        "timestamp": _VALID_TIMESTAMP,
+        "digest": _VALID_DIGEST,
+        "rekor_log_id": _VALID_HEX64,
+        "rekor_log_index": 12345,
+        "rekor_timestamp": _VALID_TIMESTAMP,
+        "rekor_set": _VALID_REKOR_SET,
+        "certificate": _VALID_CERT,
+        "signature": _VALID_SIG,
+        "files": _FILES,
+    }
+
+
+def _valid_sidecar_content() -> str:
+    return _build_yaml(_valid_data())
+
+
+def _parse(content: str, parsed: list[str]) -> None:
+    """Parse sidecar text, noting in parsed each time YAML is parsed."""
+
+    def parser(text: str, schema: Any) -> Any:
+        parsed.append(text)
+        return load(text, schema)
+
+    parse_sidecar(content.encode(), "skill.skillsign", parser=parser)
 
 
 class TestAppendScalar:
@@ -120,7 +174,7 @@ class TestBuildYaml:
         top_level_keys = [
             line.split(":")[0]
             for line in lines
-            if (": " in line or line.endswith("|")) and not line.startswith("  ")
+            if (": " in line or line.endswith(("|", ":"))) and not line.startswith(" ")
         ]
         expected_order = [
             "version",
@@ -135,6 +189,7 @@ class TestBuildYaml:
             "rekor_set",
             "certificate",
             "signature",
+            "files",
         ]
         assert top_level_keys == expected_order
 
@@ -144,7 +199,7 @@ class TestBuildYaml:
         top_level_keys = [
             line.split(":")[0]
             for line in lines
-            if (": " in line or line.endswith("|")) and not line.startswith("  ")
+            if (": " in line or line.endswith(("|", ":"))) and not line.startswith(" ")
         ]
         expected_order = [
             "version",
@@ -160,6 +215,7 @@ class TestBuildYaml:
             "certificate",
             "certificate_chain",
             "signature",
+            "files",
         ]
         assert top_level_keys == expected_order
 
@@ -208,429 +264,82 @@ class TestBuildYaml:
 
     def test_version_as_integer(self) -> None:
         yaml = _build_yaml(_SAMPLE_SIDECAR)
-        assert "version: 1" in yaml
+        assert "version: 2" in yaml
 
 
-class TestWriteSidecar:
-    def test_writes_file_to_given_path(self, tmp_path: Path) -> None:
-        output = tmp_path / "SKILL.md.skillsign"
-        write_sidecar(_SAMPLE_SIDECAR, output)
-        assert output.exists()
-
-    def test_written_content_matches_build_yaml(self, tmp_path: Path) -> None:
-        output = tmp_path / "SKILL.md.skillsign"
-        write_sidecar(_SAMPLE_SIDECAR, output)
-        content = output.read_text(encoding="utf-8")
-        assert content == _build_yaml(_SAMPLE_SIDECAR)
-
-    def test_written_with_certificate_chain(self, tmp_path: Path) -> None:
-        output = tmp_path / "SKILL.md.skillsign"
-        write_sidecar(_SAMPLE_SIDECAR_WITH_CHAIN, output)
-        content = output.read_text(encoding="utf-8")
-        assert "certificate_chain: |" in content
-
-    def test_atomic_write_uses_temp_file_then_rename(self, tmp_path: Path) -> None:
-        """Verify that a temp file is created, then renamed to the final path."""
-        output = tmp_path / "SKILL.md.skillsign"
-        created_tmp_files: list[str] = []
-        original_mkstemp = __import__("tempfile").mkstemp
-
-        def tracking_mkstemp(**kwargs):  # type: ignore[no-untyped-def]
-            fd, path = original_mkstemp(**kwargs)
-            created_tmp_files.append(path)
-            return fd, path
-
-        with patch("skillsign.sidecar.tempfile.mkstemp", side_effect=tracking_mkstemp):
-            write_sidecar(_SAMPLE_SIDECAR, output)
-
-        for tmp in created_tmp_files:
-            assert not Path(tmp).exists(), f"Temp file {tmp} was not cleaned up"
-        assert output.exists()
-
-    def test_raises_skill_sign_error_on_write_failure(self, tmp_path: Path) -> None:
-        output = tmp_path / "SKILL.md.skillsign"
-        with (
-            patch(
-                "skillsign.sidecar.tempfile.mkstemp",
-                side_effect=OSError("disk full"),
-            ),
-            pytest.raises(SkillSignError) as exc_info,
-        ):
-            write_sidecar(_SAMPLE_SIDECAR, output)
-        assert exc_info.value.exit_code == 10
-        assert "disk full" in str(exc_info.value)
-
-    def test_raises_skill_sign_error_on_rename_failure(self, tmp_path: Path) -> None:
-        output = tmp_path / "SKILL.md.skillsign"
-        with (
-            patch(
-                "skillsign.sidecar.Path.rename",
-                side_effect=OSError("rename failed"),
-            ),
-            pytest.raises(SkillSignError) as exc_info,
-        ):
-            write_sidecar(_SAMPLE_SIDECAR, output)
-        assert exc_info.value.exit_code == 10
-
-    def test_temp_file_cleaned_up_on_failure(self, tmp_path: Path) -> None:
-        output = tmp_path / "SKILL.md.skillsign"
-        with (
-            patch(
-                "skillsign.sidecar.Path.rename",
-                side_effect=OSError("rename failed"),
-            ),
-            pytest.raises(SkillSignError),
-        ):
-            write_sidecar(_SAMPLE_SIDECAR, output)
-        tmp_files = list(tmp_path.glob("*.skillsign.tmp"))
-        assert tmp_files == []
-
-    def test_overwrites_existing_file(self, tmp_path: Path) -> None:
-        output = tmp_path / "SKILL.md.skillsign"
-        output.write_text("old content", encoding="utf-8")
-        write_sidecar(_SAMPLE_SIDECAR, output)
-        content = output.read_text(encoding="utf-8")
-        assert "old content" not in content
-        assert "version: 1" in content
-
-    def test_creates_parent_directory_implicitly(self, tmp_path: Path) -> None:
-        output = tmp_path / "SKILL.md.skillsign"
-        write_sidecar(_SAMPLE_SIDECAR, output)
-        assert output.exists()
-
-    @pytest.mark.skipif(os.getuid() == 0, reason="Root bypasses permission checks")
-    def test_raises_on_unwritable_directory(self, tmp_path: Path) -> None:
-        readonly_dir = tmp_path / "readonly"
-        readonly_dir.mkdir()
-        readonly_dir.chmod(stat.S_IRUSR | stat.S_IXUSR)
-        output = readonly_dir / "SKILL.md.skillsign"
-        try:
-            with pytest.raises(SkillSignError) as exc_info:
-                write_sidecar(_SAMPLE_SIDECAR, output)
-            assert exc_info.value.exit_code == 10
-        finally:
-            readonly_dir.chmod(stat.S_IRWXU)
-
-
-# =====================================================================
-# Reader Tests
-# =====================================================================
-
-# --- Reader fixtures ---
-
-_VALID_CERT = (
-    "-----BEGIN CERTIFICATE-----\nMIIBvzCCAWWgAwIBAgIUtest\n-----END CERTIFICATE-----\n"
+@pytest.mark.parametrize(
+    "version", ["1.0 # beta", "1.0: x", "[1]", "{a}", "@x", "'1'", "- 1", "&a", "1:"]
 )
-_VALID_SIG = base64.b64encode(b"fakesignature").decode()
-_VALID_REKOR_SET = base64.b64encode(b"fakerekorset").decode()
-_VALID_HEX64 = "a" * 64
-_VALID_DIGEST = f"sha256:{'b' * 64}"
-_VALID_TIMESTAMP = "2024-01-15T12:34:56Z"
-_VALID_SKILL_ID = "github.com/myorg/myskill"
-_VALID_SKILL_VERSION = "1.0.0"
-_VALID_SIGNER = "https://github.com/myorg/myskill/.github/workflows/release.yml"
+def test_version_that_would_not_read_back_is_refused(version: str) -> None:
+    with pytest.raises(SkillSignError, match="cannot be written") as exc_info:
+        require_writable_skill_version(version)
+    assert exc_info.value.exit_code == 10
 
 
-def _make_sidecar(tmp_path: Path, content: str) -> Path:
-    """Write sidecar content to a temp file and return the path."""
-    p = tmp_path / "skill.skillsign"
-    p.write_text(content, encoding="utf-8")
-    return p
+def test_many_items_are_refused_before_parsing() -> None:
+    content = _valid_sidecar_content() + "- x\n" * 100_000
+    parsed: list[str] = []
+    with pytest.raises(MalformedSidecarError):
+        _parse(content, parsed)
+    assert parsed == []
 
 
-def _valid_sidecar_content() -> str:
-    return f"""\
-version: 1
-skill_id: {_VALID_SKILL_ID}
-skill_version: {_VALID_SKILL_VERSION}
-signer: {_VALID_SIGNER}
-timestamp: {_VALID_TIMESTAMP}
-digest: {_VALID_DIGEST}
-rekor_log_id: {_VALID_HEX64}
-rekor_log_index: 12345
-rekor_timestamp: {_VALID_TIMESTAMP}
-rekor_set: {_VALID_REKOR_SET}
-certificate: |
-  -----BEGIN CERTIFICATE-----
-  MIIBvzCCAWWgAwIBAgIUtest
-  -----END CERTIFICATE-----
-signature: {_VALID_SIG}
-"""
+def test_too_many_files_are_refused_before_parsing() -> None:
+    files = [FileEntry(f"{n:04}", "c" * 64, executable=False) for n in range(1001)]
+    content = _build_yaml({**_valid_data(), "files": files})
+    parsed: list[str] = []
+    with pytest.raises(SidecarTooLargeError, match="1000 files"):
+        _parse(content, parsed)
+    assert parsed == []
 
 
-# --- read_sidecar: happy path ---
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        # One line to a split on newlines, many lines to YAML
+        ('path: "SKILL.md"', 'path: "a"' + "\r  - x" * 2000 + '\r  - "x"'),
+        ('path: "SKILL.md"', 'path: "a"' + "\x85  - x" * 2000 + '\x85  - "x"'),
+        ('path: "SKILL.md"', 'path: "a"' + "\u2028  - x" * 2000),
+        (f"signer: {_VALID_SIGNER}", "signer: a" + "\rx: y" * 2000),
+        ("-----END CERTIFICATE-----\n", "-----END CERTIFICATE-----\r  x: y\n"),
+    ],
+    ids=["path-cr", "path-nel", "path-ls", "scalar-cr", "pem-cr"],
+)
+def test_hidden_line_breaks_are_refused_before_parsing(old: str, new: str) -> None:
+    content = _valid_sidecar_content()
+    assert old in content
+    content = content.replace(old, new, 1)
+    parsed: list[str] = []
+    with pytest.raises(MalformedSidecarError):
+        _parse(content, parsed)
+    assert parsed == []
 
 
-class TestReadSidecarHappyPath:
-    def test_valid_minimal(self, tmp_path: Path) -> None:
-        p = _make_sidecar(tmp_path, _valid_sidecar_content())
-        result = read_sidecar(p)
-        assert result["version"] == 1
-        assert result["skill_id"] == _VALID_SKILL_ID
-        assert result["skill_version"] == _VALID_SKILL_VERSION
-        assert result["signer"] == _VALID_SIGNER
-        assert result["timestamp"] == _VALID_TIMESTAMP
-        assert result["digest"] == _VALID_DIGEST
-        assert result["rekor_log_id"] == _VALID_HEX64
-        assert result["rekor_timestamp"] == _VALID_TIMESTAMP
-        assert "certificate" in result
-        assert "signature" in result
-        assert "certificate_chain" not in result
-
-    def test_with_certificate_chain(self, tmp_path: Path) -> None:
-        content = (
-            _valid_sidecar_content()
-            + "certificate_chain: |\n"
-            + "  -----BEGIN CERTIFICATE-----\n"
-            + "  MIIBchaintest\n"
-            + "  -----END CERTIFICATE-----\n"
-        )
-        p = _make_sidecar(tmp_path, content)
-        result = read_sidecar(p)
-        assert "certificate_chain" in result
-        assert "-----BEGIN CERTIFICATE-----" in result["certificate_chain"]
-
-    def test_timestamp_with_fractional_seconds(self, tmp_path: Path) -> None:
-        content = _valid_sidecar_content().replace(
-            f"\ntimestamp: {_VALID_TIMESTAMP}",
-            "\ntimestamp: 2024-01-15T12:34:56.123456Z",
-        )
-        p = _make_sidecar(tmp_path, content)
-        result = read_sidecar(p)
-        assert result["timestamp"] == "2024-01-15T12:34:56.123456Z"
-
-    def test_rekor_timestamp_with_fraction_is_malformed(self, tmp_path: Path) -> None:
-        content = _valid_sidecar_content().replace(
-            f"rekor_timestamp: {_VALID_TIMESTAMP}",
-            "rekor_timestamp: 2024-01-15T12:34:56.5Z",
-        )
-        p = _make_sidecar(tmp_path, content)
-        with pytest.raises(SkillSignError, match="whole seconds"):
-            read_sidecar(p)
-
-    def test_returns_all_required_keys(self, tmp_path: Path) -> None:
-        p = _make_sidecar(tmp_path, _valid_sidecar_content())
-        result = read_sidecar(p)
-        required_keys = {
-            "version",
-            "skill_id",
-            "skill_version",
-            "signer",
-            "timestamp",
-            "digest",
-            "rekor_log_id",
-            "rekor_timestamp",
-            "rekor_set",
-            "certificate",
-            "signature",
-        }
-        assert required_keys.issubset(result.keys())
-
-    def test_skill_id_whitespace_trimmed(self, tmp_path: Path) -> None:
-        content = _valid_sidecar_content().replace(
-            f"skill_id: {_VALID_SKILL_ID}",
-            f"skill_id: '  {_VALID_SKILL_ID}  '",
-        )
-        p = _make_sidecar(tmp_path, content)
-        result = read_sidecar(p)
-        assert result["skill_id"] == _VALID_SKILL_ID
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ('path: "SKILL.md"', 'path: "a", "b": "c"'),
+        ('path: "SKILL.md"', 'path: "a" - "b"'),
+        ('path: "SKILL.md"', 'path: "SKILL.md\\"'),
+        ("files:\n", "files:\n" + f"    sha256: {'c' * 64}\n" * 3000),
+        ("files:\n", "files:\n" + "    executable: true\n" * 3000),
+    ],
+    ids=["two-strings", "trailing-text", "unclosed", "many-sha256", "many-executable"],
+)
+def test_file_lines_out_of_shape_are_refused_before_parsing(old: str, new: str) -> None:
+    content = _valid_sidecar_content()
+    assert old in content
+    content = content.replace(old, new, 1)
+    parsed: list[str] = []
+    with pytest.raises(MalformedSidecarError):
+        _parse(content, parsed)
+    assert parsed == []
 
 
-# --- read_sidecar: file I/O errors ---
-
-
-class TestReadSidecarFileIO:
-    def test_file_not_found(self, tmp_path: Path) -> None:
-        with pytest.raises(SkillSignError, match="not found") as exc_info:
-            read_sidecar(tmp_path / "nonexistent.skillsign")
-        assert exc_info.value.exit_code == 10
-
-    def test_exceeds_64kb(self, tmp_path: Path) -> None:
-        p = tmp_path / "big.skillsign"
-        p.write_bytes(b"x" * 65_537)
-        with pytest.raises(SkillSignError, match="MALFORMED_SIDECAR") as exc_info:
-            read_sidecar(p)
-        assert exc_info.value.exit_code == 1
-
-    def test_exactly_64kb_passes(self, tmp_path: Path) -> None:
-        content = _valid_sidecar_content()
-        raw = content.encode("utf-8")
-        padding_bytes_needed = 65_536 - len(raw)
-        if padding_bytes_needed >= 3:
-            comment_chars = padding_bytes_needed - 3
-            content = f"# {'x' * comment_chars}\n" + content
-        p = _make_sidecar(tmp_path, content)
-        assert len(p.read_bytes()) == 65_536
-        result = read_sidecar(p)
-        assert result["version"] == 1
-
-    def test_invalid_utf8(self, tmp_path: Path) -> None:
-        p = tmp_path / "bad.skillsign"
-        p.write_bytes(b"\xff\xfe invalid utf-8")
-        with pytest.raises(
-            SkillSignError, match="MALFORMED_SIDECAR.*UTF-8"
-        ) as exc_info:
-            read_sidecar(p)
-        assert exc_info.value.exit_code == 1
-
-
-# --- read_sidecar: YAML structural restrictions ---
-
-
-class TestReadSidecarYAMLRestrictions:
-    def test_rejects_yaml_anchor(self, tmp_path: Path) -> None:
-        content = _valid_sidecar_content().replace(
-            f"signer: {_VALID_SIGNER}",
-            f"signer: &anchor {_VALID_SIGNER}",
-        )
-        p = _make_sidecar(tmp_path, content)
-        with pytest.raises(SkillSignError, match="MALFORMED_SIDECAR") as exc_info:
-            read_sidecar(p)
-        assert exc_info.value.exit_code == 1
-
-    def test_rejects_missing_required_field(self, tmp_path: Path) -> None:
-        lines = _valid_sidecar_content().splitlines()
-        content = "\n".join(line for line in lines if not line.startswith("signature:"))
-        p = _make_sidecar(tmp_path, content)
-        with pytest.raises(SkillSignError, match="MALFORMED_SIDECAR") as exc_info:
-            read_sidecar(p)
-        assert exc_info.value.exit_code == 1
-
-    def test_rejects_unknown_version(self, tmp_path: Path) -> None:
-        content = _valid_sidecar_content().replace("version: 1", "version: 2")
-        p = _make_sidecar(tmp_path, content)
-        with pytest.raises(
-            SkillSignError, match="MALFORMED_SIDECAR.*version"
-        ) as exc_info:
-            read_sidecar(p)
-        assert exc_info.value.exit_code == 1
-
-
-# --- read_sidecar: field validation ---
-
-
-class TestReadSidecarFieldValidation:
-    def test_rejects_invalid_skill_id(self, tmp_path: Path) -> None:
-        content = _valid_sidecar_content().replace(
-            f"skill_id: {_VALID_SKILL_ID}",
-            "skill_id: notavalidid",
-        )
-        p = _make_sidecar(tmp_path, content)
-        with pytest.raises(
-            SkillSignError, match="MALFORMED_SIDECAR.*skill_id"
-        ) as exc_info:
-            read_sidecar(p)
-        assert exc_info.value.exit_code == 1
-
-    def test_rejects_invalid_skill_version(self, tmp_path: Path) -> None:
-        content = _valid_sidecar_content().replace(
-            f"skill_version: {_VALID_SKILL_VERSION}",
-            "skill_version: ''",
-        )
-        p = _make_sidecar(tmp_path, content)
-        with pytest.raises(SkillSignError, match="MALFORMED_SIDECAR") as exc_info:
-            read_sidecar(p)
-        assert exc_info.value.exit_code == 1
-
-    def test_rejects_bad_signer(self, tmp_path: Path) -> None:
-        content = _valid_sidecar_content().replace(
-            f"signer: {_VALID_SIGNER}",
-            "signer: http://github.com/org/repo",
-        )
-        p = _make_sidecar(tmp_path, content)
-        with pytest.raises(
-            SkillSignError, match="MALFORMED_SIDECAR.*github.com"
-        ) as exc_info:
-            read_sidecar(p)
-        assert exc_info.value.exit_code == 1
-
-    def test_rejects_bad_timestamp(self, tmp_path: Path) -> None:
-        content = _valid_sidecar_content().replace(
-            f"timestamp: {_VALID_TIMESTAMP}",
-            "timestamp: 2024-01-15T12:34:56",
-        )
-        p = _make_sidecar(tmp_path, content)
-        with pytest.raises(
-            SkillSignError, match="MALFORMED_SIDECAR.*timestamp"
-        ) as exc_info:
-            read_sidecar(p)
-        assert exc_info.value.exit_code == 1
-
-    def test_rejects_bad_digest(self, tmp_path: Path) -> None:
-        content = _valid_sidecar_content().replace(
-            f"digest: {_VALID_DIGEST}",
-            "digest: md5:deadbeef",
-        )
-        p = _make_sidecar(tmp_path, content)
-        with pytest.raises(
-            SkillSignError, match="MALFORMED_SIDECAR.*digest"
-        ) as exc_info:
-            read_sidecar(p)
-        assert exc_info.value.exit_code == 1
-
-    def test_rejects_bad_rekor_log_id(self, tmp_path: Path) -> None:
-        content = _valid_sidecar_content().replace(
-            f"rekor_log_id: {_VALID_HEX64}",
-            "rekor_log_id: AAAA",
-        )
-        p = _make_sidecar(tmp_path, content)
-        with pytest.raises(
-            SkillSignError, match="MALFORMED_SIDECAR.*rekor_log_id"
-        ) as exc_info:
-            read_sidecar(p)
-        assert exc_info.value.exit_code == 1
-
-    def test_rejects_bad_rekor_set(self, tmp_path: Path) -> None:
-        content = _valid_sidecar_content().replace(
-            f"rekor_set: {_VALID_REKOR_SET}",
-            "rekor_set: '!!!invalid base64!!!'",
-        )
-        p = _make_sidecar(tmp_path, content)
-        with pytest.raises(
-            SkillSignError, match="MALFORMED_SIDECAR.*rekor_set"
-        ) as exc_info:
-            read_sidecar(p)
-        assert exc_info.value.exit_code == 1
-
-    def test_rejects_bad_signature(self, tmp_path: Path) -> None:
-        content = _valid_sidecar_content().replace(
-            f"signature: {_VALID_SIG}",
-            "signature: '!!!bad base64!!!'",
-        )
-        p = _make_sidecar(tmp_path, content)
-        with pytest.raises(
-            SkillSignError, match="MALFORMED_SIDECAR.*signature"
-        ) as exc_info:
-            read_sidecar(p)
-        assert exc_info.value.exit_code == 1
-
-    def test_rejects_bad_certificate(self, tmp_path: Path) -> None:
-        lines = _valid_sidecar_content().splitlines(keepends=True)
-        new_lines = []
-        skip = False
-        for line in lines:
-            if line.startswith("certificate:"):
-                skip = True
-                new_lines.append("certificate: notapem\n")
-                continue
-            if skip and (line.startswith(" ") or line.startswith("\t")):
-                continue
-            skip = False
-            new_lines.append(line)
-        p = _make_sidecar(tmp_path, "".join(new_lines))
-        with pytest.raises(
-            SkillSignError, match="MALFORMED_SIDECAR.*certificate"
-        ) as exc_info:
-            read_sidecar(p)
-        assert exc_info.value.exit_code == 1
-
-    def test_optional_cert_chain_absent_is_ok(self, tmp_path: Path) -> None:
-        p = _make_sidecar(tmp_path, _valid_sidecar_content())
-        result = read_sidecar(p)
-        assert "certificate_chain" not in result
-
-
-# --- Validator unit tests ---
+def test_honest_sidecar_is_parsed_once() -> None:
+    parsed: list[str] = []
+    _parse(_valid_sidecar_content(), parsed)
+    assert len(parsed) == 1
 
 
 class TestValidateSigner:
@@ -714,6 +423,21 @@ class TestValidateTimestamp:
     def test_rejects_impossible_hour(self) -> None:
         with pytest.raises(SkillSignError, match="MALFORMED_SIDECAR.*timestamp"):
             _validate_timestamp("2024-01-15T25:00:00Z")
+
+
+@pytest.mark.parametrize(
+    ("validate", "value"),
+    [
+        (_validate_digest, f"sha256:{'a' * 64}\n"),
+        (_validate_rekor_log_id, "a" * 64 + "\n"),
+        (_validate_timestamp, "2024-01-15T12:34:56Z\n"),
+    ],
+)
+def test_trailing_newline_is_refused(
+    validate: Callable[[str], None], value: str
+) -> None:
+    with pytest.raises(MalformedSidecarError):
+        validate(value)
 
 
 class TestValidateDigest:

@@ -14,6 +14,8 @@ build/
 # Testing
 .pytest_cache/
 .coverage
+coverage.json
+.pypeeker/
 htmlcov/
 tests/e2e/.cache/
 
@@ -28,3 +30,6 @@ _build/
 
 # Claude Code worktrees (duplicate architecture files cause likec4 validate failures)
 .claude/worktrees/
+
+# Node
+node_modules/

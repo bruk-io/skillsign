@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 from click.testing import CliRunner
 
-from skillsign.cli import cli
+from skillsign.app import cli
 
 from .conftest import (
     MANIFEST_CONTENT,

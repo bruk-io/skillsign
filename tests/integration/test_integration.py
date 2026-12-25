@@ -19,17 +19,22 @@ from cryptography.hazmat.primitives.asymmetric.utils import Prehashed
 from cryptography.hazmat.primitives.hashes import SHA256
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
-from skillsign.canonical import canonicalize
-from skillsign.cli import cli
-from skillsign.digest import compute_digest
-from skillsign.sidecar import read_sidecar
+from skillsign.app import cli
+from skillsign.domain.digest import compute_skill_digest
+from skillsign.presentation.skills import read_skill_tree
+from tests.adapters import read_sidecar
 from tests.conftest import (
     ISSUER,
     TEST_CA_CERT,
     TEST_CA_KEY,
     TEST_LOG_ID,
-    FakeTrustedRoot,
     sign_set,
+)
+from tests.integration.fake_edges import (
+    AMBIENT,
+    SIGNING_CONTEXT,
+    make_jwt,
+    trust_config,
 )
 
 # ---------------------------------------------------------------------------
@@ -152,9 +157,8 @@ def _patch_sigstore(skill_file: Path, *, san_email: str | None = None):
     )
 
     # Compute the real digest so the signature is valid
-    raw = skill_file.read_bytes()
-    canonical_bytes = canonicalize(raw)
-    digest_bytes = compute_digest(canonical_bytes, _SKILL_ID, _SKILL_VERSION)
+    entries = read_skill_tree(skill_file).entries
+    digest_bytes = compute_skill_digest(entries, _SKILL_ID, _SKILL_VERSION)
 
     mock_bundle = _make_mock_bundle(cert, key, digest_bytes)
 
@@ -165,12 +169,9 @@ def _patch_sigstore(skill_file: Path, *, san_email: str | None = None):
     mock_ctx.signer.return_value.__exit__ = MagicMock(return_value=False)
 
     return (
-        patch("skillsign.signing.get_identity_token", return_value=MagicMock()),
-        patch("skillsign.signing.ClientTrustConfig"),
-        patch(
-            "skillsign.signing.SigningContext.from_trust_config",
-            return_value=mock_ctx,
-        ),
+        patch(AMBIENT, return_value=make_jwt()),
+        trust_config(),
+        patch(SIGNING_CONTEXT, return_value=mock_ctx),
     )
 
 
@@ -197,7 +198,7 @@ def test_sign_cli_produces_parseable_sidecar(tmp_path: Path) -> None:
 
     # Read back with sidecar reader — must not raise
     sidecar = read_sidecar(sidecar_path)
-    assert sidecar["version"] == 1
+    assert sidecar["version"] == 2
     assert sidecar["skill_id"] == _SKILL_ID
     assert sidecar["skill_version"] == _SKILL_VERSION
     assert sidecar["signer"] == _SIGNER_URL
@@ -223,7 +224,7 @@ def test_sign_then_verify_returns_verified(tmp_path: Path) -> None:
     assert sign_result.exit_code == 0, sign_result.output
 
     # Verify against the test trust root
-    with patch("skillsign.verify._get_trusted_root", return_value=FakeTrustedRoot()):
+    with trust_config():
         verify_result = runner.invoke(cli, ["verify", *_expect(), str(skill_file)])
 
     assert verify_result.exit_code == 0, verify_result.output
@@ -251,7 +252,7 @@ def test_sign_then_tamper_returns_tampered(tmp_path: Path) -> None:
     skill_file.write_text("# TAMPERED CONTENT\n\nThis is not the original.\n")
 
     # Verify
-    with patch("skillsign.verify._get_trusted_root", return_value=FakeTrustedRoot()):
+    with trust_config():
         verify_result = runner.invoke(cli, ["verify", *_expect(), str(skill_file)])
 
     assert verify_result.exit_code == 1, verify_result.output
@@ -293,7 +294,7 @@ def test_sign_then_verify_email_san(tmp_path: Path) -> None:
     assert _SIGNER_EMAIL in sign_result.output
 
     # Verify against the test trust root
-    with patch("skillsign.verify._get_trusted_root", return_value=FakeTrustedRoot()):
+    with trust_config():
         verify_result = runner.invoke(
             cli, ["verify", *_expect(_SIGNER_EMAIL), str(skill_file)]
         )

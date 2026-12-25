@@ -1,13 +1,15 @@
 """Shared test fixtures for SkillSign test suite.
 
-Consolidates duplicated helpers: certificate creation, mock bundle
-construction, and skill directory setup.
+Consolidates duplicated helpers: certificate creation and skill directory
+setup.
 """
 
 import base64
+import hashlib
+import json
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from unittest.mock import MagicMock
 
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
@@ -19,9 +21,9 @@ from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 from sigstore._internal.trust import Keyring, KeyringPurpose, RekorKeyring
 from sigstore_models.common import v1 as common_v1
 
-from skillsign.canonical import canonicalize
-from skillsign.digest import compute_digest
-from skillsign.log_entry import log_entry_from_sidecar, set_payload
+from skillsign.domain.digest import FileEntry, compute_skill_digest
+from skillsign.domain.log_entry import set_payload
+from tests.adapters import log_entry_from_sidecar
 
 SIGNER_URL = "https://github.com/test-org/repo"
 SIGNER_EMAIL = "testuser@gmail.com"
@@ -162,8 +164,13 @@ def make_test_cert(
     return cert, key
 
 
+def file_entry(path: str, content: bytes, *, executable: bool = False) -> FileEntry:
+    """Return the manifest entry of a file with this content."""
+    return FileEntry(path, hashlib.sha256(content).hexdigest(), executable)
+
+
 def make_signed_sidecar(
-    skill_content: bytes,
+    signed: bytes | Sequence[FileEntry],
     *,
     skill_id: str = SKILL_ID,
     skill_version: str = SKILL_VERSION,
@@ -173,21 +180,29 @@ def make_signed_sidecar(
     rekor_timestamp: str | None = None,
     **cert_kwargs: object,
 ) -> tuple[dict, ec.EllipticCurvePrivateKey, x509.Certificate]:
-    """Build a sidecar dict whose SET the test Rekor key signed. No I/O."""
+    """Build a sidecar dict whose SET the test Rekor key signed. No I/O.
+
+    ``signed`` is the list of files, or the content of a SKILL.md on its own.
+    """
+    entries = (
+        (file_entry("SKILL.md", signed),)
+        if isinstance(signed, bytes)
+        else tuple(sorted(signed, key=lambda entry: entry.path))
+    )
     is_email = "://" not in signer
     cert, key = make_test_cert(
         san_uri=None if is_email else signer,
         san_email=signer if is_email else None,
         **cert_kwargs,
     )
-    digest_bytes = compute_digest(canonicalize(skill_content), skill_id, skill_version)
+    digest_bytes = compute_skill_digest(entries, skill_id, skill_version)
     if corrupt_signature:
         sig_bytes = b"\x00" * 64
     else:
         sig_bytes = key.sign(digest_bytes, ECDSA(Prehashed(SHA256())))
 
     sidecar = {
-        "version": 1,
+        "version": 2,
         "skill_id": skill_id,
         "skill_version": skill_version,
         "signer": override_signer_in_sidecar or signer,
@@ -198,53 +213,10 @@ def make_signed_sidecar(
         "rekor_timestamp": rekor_timestamp or now_timestamp(),
         "certificate": cert.public_bytes(serialization.Encoding.PEM).decode(),
         "signature": base64.b64encode(sig_bytes).decode(),
+        "files": entries,
     }
     sidecar["rekor_set"] = sign_set(sidecar)
     return sidecar, key, cert
-
-
-# ---------------------------------------------------------------------------
-# Mock Sigstore bundle
-# ---------------------------------------------------------------------------
-
-
-def make_mock_bundle(
-    cert: x509.Certificate,
-    key: ec.EllipticCurvePrivateKey | None = None,
-    digest_bytes: bytes | None = None,
-) -> MagicMock:
-    """Create a mock Sigstore Bundle with realistic fields.
-
-    If key and digest_bytes are provided, a real ECDSA signature is created.
-    Otherwise, a fake signature is used.
-    """
-    bundle = MagicMock()
-    bundle.signing_certificate = cert
-
-    if key is not None and digest_bytes is not None:
-        bundle.signature = key.sign(digest_bytes, ECDSA(Prehashed(SHA256())))
-    else:
-        bundle.signature = (
-            b"\x30\x44\x02\x20" + b"\xab" * 32 + b"\x02\x20" + b"\xcd" * 32
-        )
-
-    # Mock log entry
-    log_entry = MagicMock()
-    inner = MagicMock()
-    inner.log_id.key_id = b"\xaa" * 32
-    inner.integrated_time = int(datetime.now(UTC).timestamp())
-    inner.inclusion_promise.signed_entry_timestamp = b"mock-set-data"
-    log_entry._inner = inner
-    bundle.log_entry = log_entry
-
-    # Mock verification material (no chain)
-    vm = MagicMock()
-    vm.certificate.raw_bytes = cert.public_bytes(serialization.Encoding.DER)
-    vm.x509_certificate_chain = None
-    bundle._inner = MagicMock()
-    bundle._inner.verification_material = vm
-
-    return bundle
 
 
 # ---------------------------------------------------------------------------
@@ -304,32 +276,9 @@ def write_sidecar_yaml(sidecar: dict, path: Path) -> None:
     for cert_line in sidecar["certificate"].splitlines():
         lines.append(f"  {cert_line}")
     lines.append(f"signature: {sidecar['signature']}")
+    lines.append("files:")
+    for entry in sidecar["files"]:
+        lines.append(f"  - path: {json.dumps(entry.path, ensure_ascii=False)}")
+        lines.append(f"    sha256: {entry.sha256}")
+        lines.append(f"    executable: {str(entry.executable).lower()}")
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-
-
-# ---------------------------------------------------------------------------
-# Signing infra patches
-# ---------------------------------------------------------------------------
-
-
-def patch_signing_infra(mock_bundle: MagicMock) -> tuple:
-    """Return patches for the signing infra (OIDC, Fulcio context, Rekor).
-
-    Returns (patch_oidc, patch_fulcio, patch_rekor, mock_signer).
-    """
-    from unittest.mock import patch
-
-    mock_signer = MagicMock()
-    mock_ctx = MagicMock()
-    mock_ctx.signer.return_value.__enter__ = MagicMock(return_value=mock_signer)
-    mock_ctx.signer.return_value.__exit__ = MagicMock(return_value=False)
-
-    return (
-        patch("skillsign.signing.get_identity_token", return_value=MagicMock()),
-        patch(
-            "skillsign.signing.create_signing_context",
-            return_value=(MagicMock(), mock_ctx),
-        ),
-        patch("skillsign.signing.sign_and_log", return_value=mock_bundle),
-        mock_signer,
-    )

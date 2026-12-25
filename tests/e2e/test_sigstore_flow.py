@@ -10,7 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from skillsign.verify import ExpectedSigner, VerificationResult, verify_skill
+from skillsign.domain.verify import ExpectedSigner, VerificationResult
+from tests.adapters import verify_skill
 
 from .conftest import (
     SKILL_CONTENT,

@@ -1,0 +1,12 @@
+# ShellCheck settings for ./entrypoint and scripts/. From Samuel Leslie's
+# bash-script-template (MIT): every optional check, less one.
+enable=all
+
+# SC2250 asks for braces around every variable. They add noise and catch nothing
+# the other checks miss.
+disable=SC2250
+
+# Follows each script's "# shellcheck source=" line to scripts/lib.sh, looking
+# beside the script, so the helpers count as defined from any working directory.
+external-sources=true
+source-path=SCRIPTDIR

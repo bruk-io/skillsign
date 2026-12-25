@@ -21,6 +21,7 @@ State also:
 - what is not covered: reading a `SKILL.md` or running a bundled script without the `Skill` tool, skills preloaded into a subagent, a file changed between check and load, skill descriptions already in context, a skill folder that loads as a plugin, and nested, `--add-dir`, enterprise, claude.ai-synced and plugin skills;
 - plugin skills and built-in skills are blocked unless allowed with `--allow`, which does not verify them;
 - a single-file command is blocked, with or without `--allow`, unless a VERIFIED skill directory of exactly its name is found;
+- a skill called by a frontmatter `name` that differs from its directory is blocked, even when signed, and is called by its directory name instead;
 - `--signer` and `--signer-issuer` do not limit the repository that calls a reusable workflow, so use `signer_repo` in a policy for one;
 - the hook's exit `2` means blocked, whatever the result, unlike `verify`'s `2` for UNSIGNED.
 
@@ -29,4 +30,4 @@ State also:
 - The README block registers both events with `"onFailure": "block"` and names no relative policy path.
 - The README states a minimum Claude Code version, and the pull request says where it was taken from.
 - The pull request reports that the block was run in Claude Code and a skill was blocked, from a subdirectory too, and what happened with `disableAllHooks` set.
-- The README says that only managed settings are a gate, lists each uncovered way of loading a skill named above, and gives the `--allow` and reusable-workflow limits.
+- The README says that only managed settings are a gate, lists each uncovered way of loading a skill named above, and gives the frontmatter-name, `--allow` and reusable-workflow limits.

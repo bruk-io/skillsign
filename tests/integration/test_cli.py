@@ -1,17 +1,29 @@
-"""Integration tests for the SkillSign CLI — mocked OIDC and file I/O."""
+"""Integration tests for the SkillSign CLI — faked identity provider and real files."""
 
 import json
 import os
+import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 from click.testing import CliRunner
+from sigstore.oidc import Issuer
 
-from skillsign.cli import cli
-from tests.conftest import ISSUER, SIGNER_EMAIL, SIGNER_URL, FakeTrustedRoot
-from tests.integration.conftest import setup_files
+from skillsign.app import cli
+from skillsign.domain.errors import SkillSignError
+from tests.conftest import ISSUER, SIGNER_EMAIL, SIGNER_URL
+from tests.integration.conftest import make_skill, setup_files, sign_to_disk
+from tests.integration.fake_edges import (
+    AMBIENT,
+    RunOutToken,
+    fake_edges,
+    make_jwt,
+    push_past,
+    trust_config,
+)
 
 _EXPECT = ["--signer", SIGNER_URL, "--signer-issuer", ISSUER]
 
@@ -30,6 +42,91 @@ def tmp_skill_file() -> str:
     yield path
     if os.path.exists(path):
         os.unlink(path)
+
+
+# ---------------------------------------------------------------------------
+# A platform without the open flags, such as Windows, exits 10
+# ---------------------------------------------------------------------------
+
+# A process of its own, so the skillsign modules are imported without the flags
+_WITHOUT_OPEN_FLAGS = """
+import os
+del os.O_NOFOLLOW, os.O_NONBLOCK
+from skillsign.app import cli
+cli()
+"""
+
+
+@pytest.mark.parametrize("command", ["sign", "verify", "inspect", "unsign"])
+def test_platform_without_open_flags_exits_10(tmp_path: Path, command: str) -> None:
+    skill_path, sidecar_path = setup_files(tmp_path)
+    before = sidecar_path.read_bytes()
+    options = _EXPECT if command == "verify" else []
+
+    result = subprocess.run(
+        [sys.executable, "-c", _WITHOUT_OPEN_FLAGS, command, *options, skill_path],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 10, result.stderr
+    assert "Windows is not supported" in result.stderr
+    assert "Traceback" not in result.stderr
+    assert result.stdout == ""
+    assert sidecar_path.read_bytes() == before
+
+
+# The same platform, with a CI token that names a signer. The issuer is removed,
+# so that no test run can start a browser login.
+_AUTH_WITHOUT_OPEN_FLAGS = """
+import os
+del os.O_NOFOLLOW, os.O_NONBLOCK
+import types
+import sigstore.oidc
+
+class Token:
+    identity = "t@example.com"
+    federated_issuer = "https://issuer.example.com"
+
+    def __init__(self, raw, client_id):
+        pass
+
+    def in_validity_period(self):
+        return True
+
+sigstore.oidc.IdentityToken = Token
+sigstore.oidc.detect_credential = lambda client_id: "raw"
+sigstore.oidc.Issuer = None
+from skillsign.app import cli
+cli()
+"""
+
+
+@pytest.mark.parametrize("output_format", ["text", "json"])
+@pytest.mark.parametrize("command", ["login", "status"])
+def test_platform_without_open_flags_runs_auth(
+    command: str, output_format: str
+) -> None:
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            _AUTH_WITHOUT_OPEN_FLAGS,
+            "--format",
+            output_format,
+            "auth",
+            command,
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    assert "t@example.com" in result.stdout
+    assert "https://issuer.example.com" in result.stdout
 
 
 # ---------------------------------------------------------------------------
@@ -125,13 +222,9 @@ def test_unsign_no_sidecar_exits_2(runner: CliRunner, tmp_skill_file: str) -> No
 
 
 def test_auth_login_success(runner: CliRunner) -> None:
-    from unittest.mock import MagicMock, patch
+    token = make_jwt(email="https://github.com/testuser")
 
-    mock_token = MagicMock()
-    mock_token.identity = "https://github.com/testuser"
-    mock_token.federated_issuer = "https://accounts.google.com"
-
-    with patch("skillsign.auth.get_identity_token", return_value=mock_token):
+    with patch(AMBIENT, return_value=token):
         result = runner.invoke(cli, ["auth", "login"])
     assert result.exit_code == 0
     assert "https://github.com/testuser" in result.output
@@ -139,13 +232,9 @@ def test_auth_login_success(runner: CliRunner) -> None:
 
 
 def test_auth_login_failure(runner: CliRunner) -> None:
-    from unittest.mock import patch
-
-    from skillsign.errors import SkillSignError
-
-    with patch(
-        "skillsign.auth.get_identity_token",
-        side_effect=SkillSignError("OIDC failed", exit_code=10),
+    with (
+        patch(AMBIENT, return_value=None),
+        patch.object(Issuer, "__init__", side_effect=ConnectionError("OIDC failed")),
     ):
         result = runner.invoke(cli, ["auth", "login"])
     assert result.exit_code == 10
@@ -153,31 +242,19 @@ def test_auth_login_failure(runner: CliRunner) -> None:
 
 
 def test_auth_status_no_ambient(runner: CliRunner) -> None:
-    from unittest.mock import patch
-
-    with patch("skillsign.auth._detect_ambient_credential", return_value=None):
+    with patch(AMBIENT, return_value=None):
         result = runner.invoke(cli, ["auth", "status"])
     assert result.exit_code == 0
     assert "Not authenticated" in result.output
 
 
 def test_auth_status_with_ambient(runner: CliRunner) -> None:
-    from unittest.mock import MagicMock, patch
-
-    mock_token = MagicMock()
-    mock_token.identity = (
-        "https://github.com/org/repo/.github/workflows/ci.yml@refs/heads/main"
+    token = make_jwt(
+        iss="https://token.actions.githubusercontent.com",
+        sub="https://github.com/org/repo/.github/workflows/ci.yml@refs/heads/main",
     )
-    mock_token.federated_issuer = "https://token.actions.githubusercontent.com"
-    mock_token.in_validity_period.return_value = True
 
-    with (
-        patch(
-            "skillsign.auth._detect_ambient_credential",
-            return_value="fake.jwt.token",
-        ),
-        patch("sigstore.oidc.IdentityToken", return_value=mock_token),
-    ):
+    with patch(AMBIENT, return_value=token):
         result = runner.invoke(cli, ["auth", "status"])
     assert result.exit_code == 0
     assert "Authenticated as:" in result.output
@@ -197,22 +274,16 @@ def test_quiet_verify_unsigned_suppresses_output(
 
 
 def test_quiet_sign_suppresses_output(runner: CliRunner) -> None:
-    from unittest.mock import patch
-
     with tempfile.TemporaryDirectory() as tmpdir:
         skill_path = Path(tmpdir) / "SKILL.md"
         skill_path.write_bytes(b"---\nskill_id: test/skill\nversion: '1.0'\n---\n# T\n")
+        (Path(tmpdir) / "skillsign.yaml").write_text(
+            "skill_id: github.com/test/skill\nskill_version: '1.0'\n"
+        )
 
-        mock_sidecar = {
-            "signer": "user@example.com",
-            "skill_id": "test/skill",
-            "skill_version": "1.0",
-        }
-        with (
-            patch("skillsign.signing.sign_skill", return_value=mock_sidecar),
-            patch("skillsign.sidecar.write_sidecar"),
-        ):
-            result = runner.invoke(cli, ["--quiet", "sign", str(skill_path)])
+        result = runner.invoke(
+            cli, ["--quiet", "sign", str(skill_path)], obj={"edges": fake_edges()}
+        )
 
     assert result.exit_code == 0
     assert result.output == ""
@@ -229,19 +300,13 @@ def test_quiet_with_json_format_still_suppresses(
 
 
 def test_auth_status_expired_token(runner: CliRunner) -> None:
-    from unittest.mock import MagicMock, patch
+    edges = fake_edges(
+        ambient_credential=lambda: "fake.jwt.token",
+        read_token=lambda raw_token: RunOutToken(),
+    )
 
-    mock_token = MagicMock()
-    mock_token.in_validity_period.return_value = False
+    result = runner.invoke(cli, ["auth", "status"], obj={"edges": edges})
 
-    with (
-        patch(
-            "skillsign.auth._detect_ambient_credential",
-            return_value="fake.jwt.token",
-        ),
-        patch("sigstore.oidc.IdentityToken", return_value=mock_token),
-    ):
-        result = runner.invoke(cli, ["auth", "status"])
     assert result.exit_code == 0
     assert "Token expired" in result.output
 
@@ -357,7 +422,7 @@ def test_verify_recursive_glob(runner: CliRunner, tmp_path: Path) -> None:
 @pytest.fixture
 def trust_root():
     """Fake the edge: the Sigstore trust root."""
-    with patch("skillsign.verify._get_trusted_root", return_value=FakeTrustedRoot()):
+    with trust_config():
         yield
 
 
@@ -488,7 +553,8 @@ def test_verify_unmatched_argument_exits_10_beside_a_match(
 def test_verify_directory_reports_an_unsigned_nested_skill(
     runner: CliRunner, tmp_path: Path, trust_root: None
 ) -> None:
-    setup_files(tmp_path)
+    (tmp_path / "signed").mkdir()
+    setup_files(tmp_path / "signed")
     nested = tmp_path / ".claude" / "skills" / "x"
     nested.mkdir(parents=True)
     (nested / "SKILL.MD").write_text("# unsigned\n")
@@ -676,3 +742,259 @@ def test_usage_error_escapes_newlines_in_a_file_name(runner: CliRunner) -> None:
 
     assert result.exit_code == 10
     assert "x\\nVERIFIED" in result.output
+
+
+# ---------------------------------------------------------------------------
+# Version 1 sidecars, sidecars that are not files, and files that cannot be read
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("command", [["verify", *_EXPECT], ["inspect"]])
+@pytest.mark.parametrize("with_log_index", [True, False])
+def test_version_1_sidecar_fails_and_says_to_sign_again(
+    runner: CliRunner, tmp_path: Path, command: list[str], with_log_index: bool
+) -> None:
+    skill_path, sidecar_path = setup_files(tmp_path)
+    text = sidecar_path.read_text().replace("version: 2", "version: 1")
+    if not with_log_index:
+        text = text.replace("rekor_log_index: 12345\n", "")
+    sidecar_path.write_text(text)
+
+    result = runner.invoke(cli, [*command, str(skill_path)])
+
+    assert result.exit_code == 1
+    assert "skillsign sign --force" in result.output
+
+
+@pytest.mark.parametrize("kind", ["link", "dangling", "fifo"])
+def test_inspect_of_a_sidecar_that_is_not_a_file_exits_1(
+    runner: CliRunner, tmp_path: Path, kind: str
+) -> None:
+    skill_file = make_skill(tmp_path)
+    sidecar_path = tmp_path / "SKILL.md.skillsign"
+    if kind == "fifo":
+        os.mkfifo(sidecar_path)
+    else:
+        sidecar_path.symlink_to("SKILL.md" if kind == "link" else "nothing")
+
+    result = runner.invoke(cli, ["inspect", str(skill_file)])
+
+    assert result.exit_code == 1
+    assert "not a regular file" in result.output
+
+
+def test_unsign_removes_a_dangling_link(runner: CliRunner, tmp_path: Path) -> None:
+    skill_file = make_skill(tmp_path)
+    sidecar_path = tmp_path / "SKILL.md.skillsign"
+    sidecar_path.symlink_to("nothing")
+
+    result = runner.invoke(cli, ["unsign", str(skill_file)])
+
+    assert result.exit_code == 0, result.output
+    assert not sidecar_path.is_symlink()
+
+
+def test_sign_force_writes_over_a_sidecar_spelled_another_way(
+    runner: CliRunner, tmp_path: Path, sigstore: object
+) -> None:
+    skill_file = make_skill(tmp_path)
+    (tmp_path / "skill.md.SKILLSIGN").write_text("old")
+
+    result = runner.invoke(cli, ["sign", "--force", str(skill_file)])
+
+    assert result.exit_code == 0, result.output
+    assert [p.name.casefold() for p in tmp_path.glob("*.*")].count(
+        "skill.md.skillsign"
+    ) == 1
+    verified = runner.invoke(cli, ["verify", *_EXPECT, str(skill_file)])
+    assert verified.exit_code == 0, verified.output
+
+
+def _tampered_beside_unreadable(root: Path) -> tuple[Path, Path]:
+    """Create a tampered skill and a signed one with an unreadable file."""
+    tampered = make_skill(root / "a")
+    sign_to_disk(tampered)
+    tampered.write_text("changed")
+    unreadable = make_skill(root / "b")
+    sign_to_disk(unreadable)
+    (unreadable.parent / "scripts" / "run.sh").chmod(0)
+    return tampered, unreadable
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="permissions do not apply")
+@pytest.mark.parametrize("output_format", ["text", "json"])
+def test_unreadable_file_does_not_lose_the_other_results(
+    runner: CliRunner, tmp_path: Path, sigstore: object, output_format: str
+) -> None:
+    tampered, unreadable = _tampered_beside_unreadable(tmp_path)
+    args = ["--format", output_format, "verify", *_EXPECT]
+
+    both = runner.invoke(cli, [*args, str(unreadable), str(tampered)])
+    alone = runner.invoke(cli, [*args, str(unreadable)])
+
+    assert both.exit_code == 1, both.output
+    assert alone.exit_code == 10, alone.output
+    assert "cannot read" in both.stderr
+    if output_format == "json":
+        results = json.loads(both.stdout)
+        assert [item["result"] for item in results] == ["ERROR", "TAMPERED"]
+    else:
+        assert "TAMPERED" in both.stdout
+
+
+def test_unexpected_error_from_one_file_counts_as_exit_10(
+    runner: CliRunner, tmp_path: Path
+) -> None:
+    skill_path, _ = setup_files(tmp_path)
+
+    def broken_trust_root(*, offline: bool) -> None:
+        raise RuntimeError("boom")
+
+    result = runner.invoke(
+        cli,
+        ["verify", *_EXPECT, str(skill_path)],
+        obj={"edges": fake_edges(trust_root=broken_trust_root)},
+    )
+
+    assert result.exit_code == 10
+    assert "ERROR" in result.stderr
+    assert "boom" in result.stderr
+
+
+# ---------------------------------------------------------------------------
+# The files are named and shown, and no name adds a line of output
+# ---------------------------------------------------------------------------
+
+
+def test_verify_names_every_differing_file_in_text_and_json(
+    runner: CliRunner, tmp_path: Path, sigstore: object
+) -> None:
+    skill_file = make_skill(tmp_path)
+    sign_to_disk(skill_file)
+    skill_file.write_text("changed")
+    (tmp_path / "scripts" / "run.sh").unlink()
+    (tmp_path / "add\ned").write_text("new")
+
+    text = runner.invoke(cli, ["verify", *_EXPECT, str(skill_file)])
+    as_json = runner.invoke(
+        cli, ["--format", "json", "verify", *_EXPECT, str(skill_file)]
+    )
+
+    assert text.exit_code == as_json.exit_code == 1
+    expected = [
+        "changed: SKILL.md",
+        "added: add\\ned (name that cannot be signed)",
+        "removed: scripts/run.sh",
+    ]
+    assert [line.strip() for line in text.output.splitlines()[2:5]] == expected
+    error = json.loads(as_json.output)[0]["error"]
+    assert [line.strip() for line in error.splitlines()[1:]] == expected
+
+
+def test_verify_past_a_limit_names_the_limit(
+    runner: CliRunner, tmp_path: Path, sigstore: object
+) -> None:
+    skill_file = make_skill(tmp_path)
+    sign_to_disk(skill_file)
+    push_past(tmp_path, "MAX_FILES")
+
+    result = runner.invoke(cli, ["verify", *_EXPECT, str(skill_file)])
+
+    assert result.exit_code == 1
+    assert "more than 1000 files" in result.output
+
+
+def test_nested_directory_name_adds_no_line_and_is_escaped(
+    runner: CliRunner, tmp_path: Path, trust_root: None
+) -> None:
+    nested = tmp_path / "x\nSKILL.md: VERIFIED\u202e\u2028"
+    nested.mkdir()
+    setup_files(nested)
+
+    verified = runner.invoke(cli, ["verify", *_EXPECT, str(tmp_path)])
+    inspected = runner.invoke(cli, ["inspect", str(nested / "SKILL.md")])
+
+    escaped = "x\\nSKILL.md: VERIFIED\\u202e\\u2028"
+    assert verified.output.count("\n") == 5
+    assert f"{escaped}/SKILL.md: VERIFIED" in verified.output
+    assert f"{escaped}/SKILL.md: SIGNED" in inspected.output
+    assert "\u202e" not in verified.output + inspected.output
+
+
+def test_sign_shows_the_files_before_asking_for_a_token(
+    runner: CliRunner, tmp_path: Path
+) -> None:
+    skill_file = make_skill(tmp_path)
+    (tmp_path / ".env").write_text("KEY=1")
+
+    def no_token() -> None:
+        raise SkillSignError("no token", exit_code=10)
+
+    result = runner.invoke(
+        cli,
+        ["sign", str(skill_file)],
+        obj={"edges": fake_edges(identity_token=no_token)},
+    )
+
+    assert result.exit_code == 10
+    assert result.stderr.splitlines() == [
+        "Files to sign (4):",
+        "  .env",
+        "  SKILL.md",
+        "  scripts/run.sh",
+        "  skillsign.yaml",
+        "Warning: hidden files are included: .env",
+        "Error: no token",
+    ]
+
+
+def test_sign_and_inspect_list_the_files(
+    runner: CliRunner, tmp_path: Path, sigstore: object
+) -> None:
+    skill_file = make_skill(tmp_path)
+    files = ["SKILL.md", "scripts/run.sh", "skillsign.yaml"]
+
+    signed = runner.invoke(cli, ["--format", "json", "sign", str(skill_file)])
+    inspected = runner.invoke(cli, ["--format", "json", "inspect", str(skill_file)])
+    text = runner.invoke(cli, ["inspect", str(skill_file)])
+
+    assert json.loads(signed.stdout)["files"] == files
+    assert json.loads(inspected.stdout)["files"] == files
+    assert "Timestamp (unsigned):" in text.output
+    assert "Files:                 3\n    SKILL.md\n" in text.output
+
+
+def test_quiet_sign_lists_nothing(
+    runner: CliRunner, tmp_path: Path, sigstore: object
+) -> None:
+    result = runner.invoke(cli, ["--quiet", "sign", str(make_skill(tmp_path))])
+    assert result.exit_code == 0
+    assert result.output == ""
+
+
+# ---------------------------------------------------------------------------
+# A directory with a SKILL.md is one skill
+# ---------------------------------------------------------------------------
+
+
+def test_verify_directory_fails_for_an_altered_sibling_md(
+    runner: CliRunner, tmp_path: Path, sigstore: object
+) -> None:
+    skill_file = make_skill(tmp_path)
+    reference = tmp_path / "reference.md"
+    reference.write_text("# reference\n")
+    sign_to_disk(skill_file)
+
+    before = runner.invoke(cli, ["verify", *_EXPECT, str(tmp_path)])
+    reference.write_text("# altered\n")
+    after = runner.invoke(cli, ["verify", *_EXPECT, str(tmp_path)])
+
+    assert before.exit_code == 0, before.output
+    assert before.output.endswith("1 file checked\n")
+    assert after.exit_code == 1
+    assert "changed: reference.md" in after.output
+
+
+def test_verify_help_says_a_skill_directory_is_one_skill(runner: CliRunner) -> None:
+    result = runner.invoke(cli, ["verify", "--help"])
+    assert "is one skill" in " ".join(result.output.split())

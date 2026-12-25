@@ -1,48 +1,66 @@
-"""Unit tests for the verification engine. No mocks, no I/O."""
+"""Unit tests for the verification engine. Plain values only, no I/O."""
 
-import datetime
+from pathlib import Path
 from typing import Any
 
 import pytest
+from cryptography import x509
 
-from skillsign.canonical import canonicalize
-from skillsign.errors import SkillSignError
-from skillsign.verify import (
+from skillsign.domain.errors import SkillSignError
+from skillsign.domain.skill_tree import RefusedEntry, SkillTree
+from skillsign.domain.verify import (
     ExpectedSigner,
     VerificationResult,
+    _difference_lines,
     _is_email_signer,
-    _verify_parsed_inputs,
     certificate_issuer,
     exit_code_for,
+    judge,
+    judge_owner,
 )
-from tests.conftest import (
+from skillsign.presentation.verify import as_trust
+from tests.adapters import as_meta, as_sidecar, verify_skill
+from tests.unit.material import (
+    CONTENT,
+    CORRUPT_SIGNATURE_SIDECAR,
+    DEFAULT_SIDECAR,
+    EMAIL_SIGNER_SIDECAR,
     ISSUER,
-    ISSUER_V1_OID,
+    LOGGED_AFTER_EXPIRY_SIDECAR,
+    LOGGED_IN_EXPIRED_WINDOW_SIDECAR,
+    LONG_ISSUER_CERT,
+    NO_EKU_SIDECAR,
+    NO_ISSUER_CERT,
+    NO_ISSUER_SIDECAR,
+    OLD_ISSUER_CERT,
+    OTHER_CA_CERT,
+    OTHER_OWNER_SIDECAR,
+    OWNER_IN_OTHER_CASE_SIDECAR,
+    SHORT_ISSUER_CERT,
     SIGNER_EMAIL,
     SIGNER_URL,
     SKILL_ID,
-    FakeTrustedRoot,
-    make_ca,
-    make_signed_sidecar,
-    make_test_cert,
-    now_timestamp,
+    FixedTrustedRoot,
+    file_entry,
 )
 
 _EXPECTED = ExpectedSigner(SIGNER_URL, ISSUER)
-_CONTENT = b"# My Skill\n\nDoes stuff.\n"
-_ROOT = FakeTrustedRoot()
+_ROOT = FixedTrustedRoot()
 
 
 def _verify(
     sidecar: dict[str, Any],
     *,
-    content: bytes = _CONTENT,
+    content: bytes = CONTENT,
     trusted_root: Any = _ROOT,
     expected: ExpectedSigner = _EXPECTED,
 ) -> tuple[VerificationResult, dict[str, Any]]:
-    return _verify_parsed_inputs(
-        canonicalize(content), sidecar, None, trusted_root, expected
-    )
+    tree = SkillTree(entries=(file_entry("SKILL.md", content),), refused=())
+    typed = as_sidecar(sidecar)
+    judged = judge(tree, typed, None, as_trust(trusted_root), expected)
+    if judged.entry is None:
+        return as_meta(judged.outcome)
+    return as_meta(judge_owner(typed, judged.outcome.details))
 
 
 # ---------------------------------------------------------------------------
@@ -172,34 +190,34 @@ def test_expected_signer_rejects_an_empty_issuer() -> None:
     assert exc_info.value.exit_code == 10
 
 
+def _certificate(pem: str) -> x509.Certificate:
+    return x509.load_pem_x509_certificate(pem.encode())
+
+
 def test_certificate_issuer_rejects_a_wrong_der_length() -> None:
-    # The helper writes a one-byte length, which is wrong from 128 bytes up
-    cert, _ = make_test_cert(issuer="https://issuer.example/" + "a" * 200)
-    assert certificate_issuer(cert) is None
+    # The helper wrote a one-byte length, which is wrong from 128 bytes up
+    assert certificate_issuer(_certificate(LONG_ISSUER_CERT)) is None
 
 
 def test_certificate_issuer_reads_short_der_extension() -> None:
-    cert, _ = make_test_cert()
-    assert certificate_issuer(cert) == ISSUER
+    assert certificate_issuer(_certificate(SHORT_ISSUER_CERT)) == ISSUER
 
 
 def test_certificate_issuer_falls_back_to_the_older_extension() -> None:
-    cert, _ = make_test_cert(issuer_oid=ISSUER_V1_OID)
-    assert certificate_issuer(cert) == ISSUER
+    assert certificate_issuer(_certificate(OLD_ISSUER_CERT)) == ISSUER
 
 
 def test_certificate_issuer_is_none_without_extension() -> None:
-    cert, _ = make_test_cert(issuer=None)
-    assert certificate_issuer(cert) is None
+    assert certificate_issuer(_certificate(NO_ISSUER_CERT)) is None
 
 
 # ---------------------------------------------------------------------------
-# _verify_parsed_inputs
+# judge, then judge_owner
 # ---------------------------------------------------------------------------
 
 
 def test_verified_carries_signer_and_issuer() -> None:
-    sidecar, _, _ = make_signed_sidecar(_CONTENT)
+    sidecar = DEFAULT_SIDECAR
     result, meta = _verify(sidecar)
     assert result == VerificationResult.VERIFIED, meta
     assert meta["signer"] == SIGNER_URL
@@ -208,7 +226,7 @@ def test_verified_carries_signer_and_issuer() -> None:
 
 
 def test_verified_email_signer() -> None:
-    sidecar, _, _ = make_signed_sidecar(_CONTENT, signer=SIGNER_EMAIL)
+    sidecar = EMAIL_SIGNER_SIDECAR
     result, meta = _verify(sidecar, expected=ExpectedSigner(SIGNER_EMAIL, ISSUER))
     assert result == VerificationResult.VERIFIED, meta
 
@@ -225,60 +243,57 @@ def test_verified_email_signer() -> None:
 def test_wrong_signer_or_issuer_is_identity_mismatch(
     expected: ExpectedSigner,
 ) -> None:
-    sidecar, _, _ = make_signed_sidecar(_CONTENT)
+    sidecar = DEFAULT_SIDECAR
     result, _meta = _verify(sidecar, expected=expected)
     assert result == VerificationResult.IDENTITY_MISMATCH
 
 
 def test_certificate_without_issuer_is_identity_mismatch() -> None:
-    sidecar, _, _ = make_signed_sidecar(_CONTENT, issuer=None)
+    sidecar = NO_ISSUER_SIDECAR
     result, _meta = _verify(sidecar)
     assert result == VerificationResult.IDENTITY_MISMATCH
 
 
 def test_sidecar_signer_must_match_the_certificate() -> None:
-    sidecar, _, _ = make_signed_sidecar(
-        _CONTENT, override_signer_in_sidecar="https://github.com/attacker/evil"
-    )
+    sidecar = DEFAULT_SIDECAR | {"signer": "https://github.com/attacker/evil"}
     result, _meta = _verify(sidecar)
     assert result == VerificationResult.IDENTITY_MISMATCH
 
 
 def test_tampered_digest() -> None:
-    sidecar, _, _ = make_signed_sidecar(_CONTENT)
+    sidecar = DEFAULT_SIDECAR
     result, _meta = _verify(sidecar, content=b"# TAMPERED\n")
     assert result == VerificationResult.TAMPERED
 
 
 def test_corrupt_signature() -> None:
-    sidecar, _, _ = make_signed_sidecar(_CONTENT, corrupt_signature=True)
+    sidecar = CORRUPT_SIGNATURE_SIDECAR
     result, _meta = _verify(sidecar)
     assert result == VerificationResult.TAMPERED
 
 
 def test_invalid_certificate_pem() -> None:
-    sidecar, _, _ = make_signed_sidecar(_CONTENT)
+    sidecar = DEFAULT_SIDECAR
     result, _meta = _verify(sidecar | {"certificate": "not-a-valid-pem"})
     assert result == VerificationResult.INVALID_CERT
 
 
 def test_missing_eku() -> None:
-    sidecar, _, _ = make_signed_sidecar(_CONTENT, include_code_signing_eku=False)
+    sidecar = NO_EKU_SIDECAR
     result, _meta = _verify(sidecar)
     assert result == VerificationResult.INVALID_CERT
 
 
 def test_no_trust_root_is_invalid_cert() -> None:
-    sidecar, _, _ = make_signed_sidecar(_CONTENT)
+    sidecar = DEFAULT_SIDECAR
     result, meta = _verify(sidecar, trusted_root=None)
     assert result == VerificationResult.INVALID_CERT
     assert "unavailable" in meta["error"]
 
 
 def test_certificate_from_another_ca_is_invalid_cert() -> None:
-    other_ca, _ = make_ca()
-    sidecar, _, _ = make_signed_sidecar(_CONTENT)
-    result, meta = _verify(sidecar, trusted_root=FakeTrustedRoot(other_ca))
+    sidecar = DEFAULT_SIDECAR
+    result, meta = _verify(sidecar, trusted_root=FixedTrustedRoot(OTHER_CA_CERT))
     assert result == VerificationResult.INVALID_CERT
     assert "chain" in meta["error"].lower()
 
@@ -287,7 +302,7 @@ def test_certificate_from_another_ca_is_invalid_cert() -> None:
     "changes",
     [
         {"rekor_set": "anVuaw=="},
-        {"rekor_timestamp": now_timestamp(datetime.timedelta(seconds=-30))},
+        {"rekor_timestamp": "2026-01-01T00:29:30Z"},
         {"rekor_log_index": 12346},
         {"rekor_log_id": "b" * 64},
         {"rekor_log_index": 2**60},
@@ -297,52 +312,40 @@ def test_certificate_from_another_ca_is_invalid_cert() -> None:
 def test_set_that_does_not_cover_the_entry_is_invalid_cert(
     changes: dict[str, Any],
 ) -> None:
-    sidecar, _, _ = make_signed_sidecar(_CONTENT)
+    sidecar = DEFAULT_SIDECAR
     result, _meta = _verify(sidecar | changes)
     assert result == VerificationResult.INVALID_CERT
 
 
-def _expired_sidecar(signed_ago: datetime.timedelta) -> dict[str, Any]:
-    """Sign with a certificate that was valid for ten minutes, 30 days ago."""
-    issued = datetime.datetime.now(datetime.UTC) - datetime.timedelta(days=30)
-    sidecar, _, _ = make_signed_sidecar(
-        _CONTENT,
-        not_before=issued,
-        not_after=issued + datetime.timedelta(minutes=10),
-        rekor_timestamp=now_timestamp(-signed_ago),
-    )
-    return sidecar
+# Signed with a certificate that was valid for ten minutes from 00:00
 
 
 def test_expired_certificate_signed_inside_its_window_verifies() -> None:
-    sidecar = _expired_sidecar(datetime.timedelta(days=30, minutes=-5))
-    result, meta = _verify(sidecar)
+    result, meta = _verify(LOGGED_IN_EXPIRED_WINDOW_SIDECAR)
     assert result == VerificationResult.VERIFIED, meta
 
 
 def test_expired_certificate_logged_later_is_invalid_cert() -> None:
-    sidecar = _expired_sidecar(datetime.timedelta())
-    result, meta = _verify(sidecar)
+    result, meta = _verify(LOGGED_AFTER_EXPIRY_SIDECAR)
     assert result == VerificationResult.INVALID_CERT
     assert "outside" in meta["error"]
 
 
 def test_expired_certificate_with_backdated_timestamp_is_invalid_cert() -> None:
-    sidecar = _expired_sidecar(datetime.timedelta())
-    backdated = now_timestamp(-datetime.timedelta(days=30, minutes=-5))
-    result, meta = _verify(sidecar | {"rekor_timestamp": backdated})
+    backdated = "2026-01-01T00:05:00Z"
+    result, meta = _verify(LOGGED_AFTER_EXPIRY_SIDECAR | {"rekor_timestamp": backdated})
     assert result == VerificationResult.INVALID_CERT
     assert "timestamp" in meta["error"].lower()
 
 
 def test_skill_id_owner_mismatch() -> None:
-    sidecar, _, _ = make_signed_sidecar(_CONTENT, skill_id="github.com/other-org/x")
+    sidecar = OTHER_OWNER_SIDECAR
     result, _meta = _verify(sidecar)
     assert result == VerificationResult.SKILL_ID_MISMATCH
 
 
 def test_skill_id_owner_compare_ignores_case() -> None:
-    sidecar, _, _ = make_signed_sidecar(_CONTENT, skill_id="github.com/Test-Org/x")
+    sidecar = OWNER_IN_OTHER_CASE_SIDECAR
     result, meta = _verify(sidecar)
     assert result == VerificationResult.VERIFIED, meta
     assert meta["skill_id"] != SKILL_ID
@@ -354,13 +357,6 @@ def test_skill_id_owner_compare_ignores_case() -> None:
 
 
 def test_verify_skill_rejects_offline_and_strict() -> None:
-    from pathlib import Path
-
-    import pytest
-
-    from skillsign.errors import SkillSignError
-    from skillsign.verify import verify_skill
-
     with pytest.raises(SkillSignError, match="mutually exclusive") as exc_info:
         verify_skill(
             Path("/nonexistent"),
@@ -369,3 +365,20 @@ def test_verify_skill_rejects_offline_and_strict() -> None:
             strict=True,
         )
     assert exc_info.value.exit_code == 10
+
+
+def test_difference_lines_list_every_path_once() -> None:
+    signed = [file_entry(name, b"old") for name in ("SKILL.md", "gone", "linked")]
+    found = [file_entry("SKILL.md", b"new"), file_entry("new\nfile", b"")]
+    refused = [
+        RefusedEntry("linked", "symbolic link"),
+        RefusedEntry("pipe", "special file"),
+    ]
+
+    assert _difference_lines(signed, found, refused) == (
+        "changed: SKILL.md",
+        "changed: linked (symbolic link)",
+        "added: new\\nfile",
+        "added: pipe (special file)",
+        "removed: gone",
+    )

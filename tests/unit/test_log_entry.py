@@ -1,4 +1,4 @@
-"""Unit tests for rebuilding the Rekor log entry. No mocks, no I/O."""
+"""Unit tests for rebuilding the Rekor log entry. Plain values only, no I/O."""
 
 import base64
 import json
@@ -6,12 +6,8 @@ from typing import Any
 
 import pytest
 
-from skillsign.log_entry import (
-    LogEntry,
-    log_entry_from_sidecar,
-    mismatched_fields,
-    set_payload,
-)
+from skillsign.domain.log_entry import LogEntry, set_payload
+from tests.adapters import log_entry_from_sidecar, mismatched_fields
 
 _SIDECAR: dict[str, Any] = {
     "digest": "sha256:" + "ab" * 32,

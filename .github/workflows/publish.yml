@@ -7,12 +7,25 @@ on:
 permissions:
   contents: read
 
+env:
+  UV_LOCKED: "1"
+
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      sha256: ${{ steps.hashes.outputs.sha256 }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.12"
+          require-checksums: "true"
+          enable-cache: false
+      - run: uv python install
       - name: Check the tag matches the package version
         env:
           TAG: ${{ github.event.release.tag_name }}
@@ -20,25 +33,55 @@ jobs:
           version="$(uv version --short)"
           [ "$TAG" = "v$version" ] || { echo "Tag $TAG does not match version $version" >&2; exit 1; }
       - run: uv build
-      - name: Smoke test the wheel, outside the source tree
+      # smoke runs dependency code and could replace the artifact. Job outputs
+      # are out of its reach, so publish trusts these and not the name.
+      - name: Record the hashes of the built files
+        id: hashes
+        working-directory: dist
         run: |
-          wheel="$PWD/$(ls dist/*.whl)"
-          cd "$RUNNER_TEMP"
-          uv run --no-project --python 3.15 --with "$wheel" python -c "import skillsign.cli, skillsign.verify, skillsign.signing"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+          { echo 'sha256<<EOF'; sha256sum -- *; echo EOF; } >> "$GITHUB_OUTPUT"
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist
           path: dist/
 
-  publish:
+  smoke:
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.12"
+          require-checksums: "true"
+          enable-cache: false
+      - run: uv python install
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact-id }}
+          path: dist/
+      - name: Smoke test the wheel, outside the source tree
+        run: scripts/smoke-wheel dist/*.whl
+
+  publish:
+    needs: [build, smoke]
+    runs-on: ubuntu-24.04
     environment: pypi
     permissions:
       id-token: write
     steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: dist
+          artifact-ids: ${{ needs.build.outputs.artifact-id }}
           path: dist/
-      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
+      - name: Check that these are the files build made
+        env:
+          EXPECTED: ${{ needs.build.outputs.sha256 }}
+        working-directory: dist
+        run: |
+          shopt -s dotglob
+          diff <(printf '%s\n' "$EXPECTED") <(sha256sum -- *)
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
