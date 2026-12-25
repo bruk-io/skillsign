@@ -5,6 +5,8 @@ for key generation, Fulcio certificate issuance, and Rekor submission.
 """
 
 import base64
+import os
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -18,15 +20,28 @@ from sigstore.sign import (  # type: ignore[attr-defined]
 )
 
 from skillsign.auth import get_identity_token
-from skillsign.canonical import canonicalize
-from skillsign.digest import compute_digest
+from skillsign.digest import FileEntry, compute_skill_digest, escape_path
 from skillsign.errors import SkillSignError
 from skillsign.manifest import read_manifest
+from skillsign.sidecar import require_writable_skill_version
+from skillsign.skill_tree import (
+    find_sidecar,
+    find_skill_name,
+    read_skill_tree,
+    sidecar_exists,
+)
 
-_SIDECAR_VERSION = 1
+_SIDECAR_VERSION = 2
+# Verification needs the signed entry timestamp that only this version returns
+_REKOR_VERSION = 1
 
 
-def sign_skill(skill_file: Path, *, force: bool = False) -> dict[str, Any]:
+def sign_skill(
+    skill_file: Path,
+    *,
+    force: bool = False,
+    on_files: Callable[[Sequence[FileEntry]], None] | None = None,
+) -> dict[str, Any]:
     """Execute the full signing algorithm per Section 7.2.1.
 
     Returns a dict containing all sidecar fields (Section 6.2).
@@ -36,35 +51,36 @@ def sign_skill(skill_file: Path, *, force: bool = False) -> dict[str, Any]:
     already exists (Section 7.2.1 step 3). When force=True, the existing
     sidecar check is skipped and the caller is responsible for overwriting.
 
+    on_files is called with the files to be signed before a token is asked for,
+    so that the signer can be shown what the signature will cover.
+
     Raises:
         SkillSignError: Signing or any of its preconditions fails.
     """
-    # Step 1: Read and validate manifest
-    manifest_path = skill_file.parent / "skillsign.yaml"
-    skill_id, skill_version = read_manifest(manifest_path)
+    # Step 1: Only a SKILL.md can be signed, and only one per directory
+    skill_name = _require_skill_file(skill_file)
 
-    # Step 2: (validation done by read_manifest)
+    # Step 2: Read every covered file, before anything else is asked of anyone
+    entries = _read_entries(skill_file, skill_name)
 
-    # Step 3: Check for existing sidecar (skipped when --force is set)
-    sidecar_path = Path(str(skill_file) + ".skillsign")
-    if not force and sidecar_path.exists():
+    # Step 3: Read and validate manifest
+    skill_id, skill_version = read_manifest(skill_file.parent / "skillsign.yaml")
+    require_writable_skill_version(skill_version)
+
+    # Step 4: Check for existing sidecar (skipped when --force is set)
+    location = find_sidecar(skill_file)
+    if not force and sidecar_exists(location):
         raise SkillSignError(
-            f"Sidecar already exists: {sidecar_path} (use --force to overwrite)",
+            f"Sidecar already exists: {escape_path(str(location.path))} "
+            "(use --force to overwrite)",
             exit_code=10,
         )
 
-    # Step 4: Compute canonical form
-    try:
-        raw = skill_file.read_bytes()
-    except FileNotFoundError as e:
-        raise SkillSignError(f"Skill file not found: {skill_file}", exit_code=10) from e
-    except OSError as e:
-        raise SkillSignError(f"Cannot read skill file: {e}", exit_code=10) from e
-
-    canonical_bytes = canonicalize(raw)
-
     # Step 5: Compute digest
-    digest_bytes = compute_digest(canonical_bytes, skill_id, skill_version)
+    digest_bytes = compute_skill_digest(entries, skill_id, skill_version)
+
+    if on_files is not None:
+        on_files(entries)
 
     # Step 6-7: Authenticate and obtain Fulcio certificate
     identity_token = get_identity_token()
@@ -74,6 +90,7 @@ def sign_skill(skill_file: Path, *, force: bool = False) -> dict[str, Any]:
 
     try:
         trust_config = ClientTrustConfig.production()
+        trust_config.force_tlog_version = _REKOR_VERSION
         ctx = SigningContext.from_trust_config(trust_config)
         with ctx.signer(identity_token) as signer:
             bundle = signer.sign_artifact(hashed)
@@ -86,7 +103,56 @@ def sign_skill(skill_file: Path, *, force: bool = False) -> dict[str, Any]:
         skill_id=skill_id,
         skill_version=skill_version,
         digest_bytes=digest_bytes,
+        entries=entries,
     )
+
+
+def _require_skill_file(skill_file: Path) -> str:
+    """Return the name on disk of the SKILL.md that was asked to be signed.
+
+    Raises:
+        SkillSignError: It is not a SKILL.md, or its directory has two.
+    """
+    shown = escape_path(str(skill_file))
+    if skill_file.name.casefold() != "skill.md":
+        raise SkillSignError(
+            f"Only a SKILL.md can be signed, not {shown}", exit_code=10
+        )
+    try:
+        names = os.listdir(skill_file.parent)
+    except FileNotFoundError as e:
+        raise SkillSignError(f"Skill file not found: {shown}", exit_code=10) from e
+    except OSError as e:
+        raise SkillSignError(f"Cannot read skill file: {e}", exit_code=10) from e
+    found = find_skill_name(names, skill_file.name)
+    if found.skill_md_count > 1:
+        raise SkillSignError(
+            f"Two files named SKILL.md beside {shown}; keep one", exit_code=10
+        )
+    if found.name is None:
+        raise SkillSignError(f"Skill file not found: {shown}", exit_code=10)
+    return found.name
+
+
+def _read_entries(skill_file: Path, skill_name: str) -> tuple[FileEntry, ...]:
+    """Return the files to sign, refusing a skill that could not be verified.
+
+    Raises:
+        SkillSignError: The skill holds something refused, or is too large.
+    """
+    tree = read_skill_tree(skill_file)
+    if tree.limit is not None:
+        raise SkillSignError(f"Skill is too large: {tree.limit}", exit_code=10)
+    if tree.refused:
+        listed = ", ".join(
+            f"{escape_path(entry.path)}: {entry.reason}" for entry in tree.refused
+        )
+        raise SkillSignError(f"Cannot sign a skill that holds {listed}", exit_code=10)
+    if all(entry.path != skill_name for entry in tree.entries):
+        raise SkillSignError(
+            f"Skill file not found: {escape_path(str(skill_file))}", exit_code=10
+        )
+    return tree.entries
 
 
 def _assemble_sidecar(
@@ -95,6 +161,7 @@ def _assemble_sidecar(
     skill_id: str,
     skill_version: str,
     digest_bytes: bytes,
+    entries: tuple[FileEntry, ...],
     timestamp: str | None = None,
 ) -> dict[str, Any]:
     """Extract sidecar fields from a Sigstore Bundle per Section 6.2.
@@ -164,6 +231,7 @@ def _assemble_sidecar(
         "rekor_set": rekor_set,
         "certificate": cert_pem,
         "signature": signature_b64,
+        "files": entries,
     }
 
     if cert_chain_pem:

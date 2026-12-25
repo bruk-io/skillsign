@@ -5,11 +5,12 @@ from typing import Any
 
 import pytest
 
-from skillsign.canonical import canonicalize
 from skillsign.errors import SkillSignError
+from skillsign.skill_tree import RefusedEntry, SkillTree
 from skillsign.verify import (
     ExpectedSigner,
     VerificationResult,
+    _difference_lines,
     _is_email_signer,
     _verify_parsed_inputs,
     certificate_issuer,
@@ -22,6 +23,7 @@ from tests.conftest import (
     SIGNER_URL,
     SKILL_ID,
     FakeTrustedRoot,
+    file_entry,
     make_ca,
     make_signed_sidecar,
     make_test_cert,
@@ -40,9 +42,8 @@ def _verify(
     trusted_root: Any = _ROOT,
     expected: ExpectedSigner = _EXPECTED,
 ) -> tuple[VerificationResult, dict[str, Any]]:
-    return _verify_parsed_inputs(
-        canonicalize(content), sidecar, None, trusted_root, expected
-    )
+    tree = SkillTree(entries=(file_entry("SKILL.md", content),), refused=())
+    return _verify_parsed_inputs(tree, sidecar, None, trusted_root, expected)
 
 
 # ---------------------------------------------------------------------------
@@ -369,3 +370,20 @@ def test_verify_skill_rejects_offline_and_strict() -> None:
             strict=True,
         )
     assert exc_info.value.exit_code == 10
+
+
+def test_difference_lines_list_every_path_once() -> None:
+    signed = [file_entry(name, b"old") for name in ("SKILL.md", "gone", "linked")]
+    found = [file_entry("SKILL.md", b"new"), file_entry("new\nfile", b"")]
+    refused = [
+        RefusedEntry("linked", "symbolic link"),
+        RefusedEntry("pipe", "special file"),
+    ]
+
+    assert _difference_lines(signed, found, refused) == (
+        "changed: SKILL.md",
+        "changed: linked (symbolic link)",
+        "added: new\\nfile",
+        "added: pipe (special file)",
+        "removed: gone",
+    )

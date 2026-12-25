@@ -1,7 +1,12 @@
 """Integration tests for signing engine (Section 7.2.1)."""
 
 import base64
+import contextlib
 import hashlib
+import json
+import os
+import socket
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock, patch
 
@@ -10,10 +15,12 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
+from sigstore.models import ClientTrustConfig
 
-from skillsign.canonical import canonicalize
+from skillsign import skill_tree
 from skillsign.errors import SkillSignError
 from skillsign.signing import _assemble_sidecar, sign_skill
+from tests.integration.conftest import make_skill, sign_to_disk
 
 
 def _make_test_cert(
@@ -121,7 +128,7 @@ def test_sign_skill_happy_path(
     result = sign_skill(skill_file)
 
     # Verify all required sidecar fields are present
-    assert result["version"] == 1
+    assert result["version"] == 2
     assert result["skill_id"] == skill_id
     assert result["skill_version"] == skill_version
     assert result["signer"] == "https://github.com/test-user"
@@ -167,14 +174,13 @@ def test_digest_matches_expected(
     result = sign_skill(skill_file)
 
     # Compute expected digest manually
-    canonical = canonicalize(content.encode("utf-8"))
+    listed = ",".join(
+        f'{{"executable":false,"path":"{name}",'
+        f'"sha256":"{hashlib.sha256((tmp_path / name).read_bytes()).hexdigest()}"}}'
+        for name in ("SKILL.md", "skillsign.yaml")
+    )
     signed_input = (
-        b"skillsign:v1\x00"
-        + canonical
-        + b"\x00"
-        + skill_id.encode("utf-8")
-        + b"\x00"
-        + skill_version.encode("utf-8")
+        f"skillsign:v2\x00[{listed}]\x00{skill_id}\x00{skill_version}".encode()
     )
     expected_hex = hashlib.sha256(signed_input).hexdigest()
     assert result["digest"] == f"sha256:{expected_hex}"
@@ -300,18 +306,28 @@ def test_signing_failure(
     assert exc_info.value.exit_code == 10
 
 
-def test_invalid_utf8_skill_file(
+@patch("skillsign.signing.get_identity_token")
+@patch("skillsign.signing.ClientTrustConfig")
+@patch("skillsign.signing.SigningContext")
+def test_skill_file_is_signed_as_raw_bytes(
+    mock_ctx_cls: MagicMock,
+    mock_trust_cls: MagicMock,
+    mock_get_token: MagicMock,
     tmp_path: pytest.TempPathFactory,
 ) -> None:
-    """Signing fails if skill file contains invalid UTF-8."""
-    skill_file = tmp_path / "SKILL.md"
-    skill_file.write_bytes(b"\xff\xfe bad bytes")
-    manifest = tmp_path / "skillsign.yaml"
-    manifest.write_text("skill_id: github.com/org/skill\nskill_version: 1.0\n")
+    """A skill file that is not UTF-8 is hashed as it is."""
+    skill_file, _, _ = _setup_skill_dir(tmp_path)
+    skill_file.write_bytes(b"\xff\xfe not text\r\n\x00")
+    signer = mock_ctx_cls.from_trust_config.return_value.signer.return_value
+    signer.__enter__.return_value.sign_artifact.return_value = _make_mock_bundle(
+        _make_test_cert()
+    )
 
-    with pytest.raises(SkillSignError, match="UTF-8") as exc_info:
-        sign_skill(skill_file)
-    assert exc_info.value.exit_code == 10
+    result = sign_skill(skill_file)
+
+    assert result["files"][0].sha256 == (
+        hashlib.sha256(skill_file.read_bytes()).hexdigest()
+    )
 
 
 # --- Email SAN tests ---
@@ -343,7 +359,7 @@ def test_sign_skill_with_email_san(
     result = sign_skill(skill_file)
 
     assert result["signer"] == "user@gmail.com"
-    assert result["version"] == 1
+    assert result["version"] == 2
     assert result["digest"].startswith("sha256:")
 
 
@@ -402,6 +418,7 @@ def test_assemble_sidecar_fixed_timestamp_is_deterministic() -> None:
         skill_id="github.com/org/skill",
         skill_version="1.0.0",
         digest_bytes=digest_bytes,
+        entries=(),
         timestamp=fixed_ts,
     )
     result2 = _assemble_sidecar(
@@ -409,6 +426,7 @@ def test_assemble_sidecar_fixed_timestamp_is_deterministic() -> None:
         skill_id="github.com/org/skill",
         skill_version="1.0.0",
         digest_bytes=digest_bytes,
+        entries=(),
         timestamp=fixed_ts,
     )
 
@@ -444,6 +462,172 @@ def test_assemble_sidecar_no_timestamp_uses_datetime_now() -> None:
             skill_id="github.com/org/skill",
             skill_version="1.0.0",
             digest_bytes=digest_bytes,
+            entries=(),
         )
 
     assert result["timestamp"] == fixed_now
+
+
+# --- The whole skill directory ---
+
+
+def _sign_refused(skill_file) -> str:
+    """Sign, expecting exit 10, no token request and no new sidecar."""
+    before = set(skill_file.parent.iterdir())
+    with pytest.raises(SkillSignError) as exc_info:
+        sign_to_disk(skill_file)
+    assert exc_info.value.exit_code == 10
+    assert set(skill_file.parent.iterdir()) == before
+    return str(exc_info.value)
+
+
+def test_signed_sidecar_is_version_2_with_the_file_list(tmp_path, sigstore) -> None:
+    skill_file = make_skill(tmp_path)
+    text = sign_to_disk(skill_file).read_text()
+    assert text.startswith("version: 2\n")
+    assert "rekor_log_index: 12345\n" in text
+    assert [line for line in text.splitlines() if "path:" in line] == [
+        '  - path: "SKILL.md"',
+        '  - path: "scripts/run.sh"',
+        '  - path: "skillsign.yaml"',
+    ]
+
+
+def test_only_a_skill_file_can_be_signed(tmp_path, sigstore) -> None:
+    skill_file = make_skill(tmp_path)
+    other = skill_file.parent / "other.md"
+    other.write_text("# other\n")
+    assert "Only a SKILL.md" in _sign_refused(other)
+    sigstore.assert_not_called()
+
+
+@pytest.mark.parametrize("target", ["SKILL.md", "scripts", "nothing", None])
+def test_link_or_fifo_in_a_skill_is_not_signed(tmp_path, sigstore, target) -> None:
+    skill_file = make_skill(tmp_path)
+    if target is None:
+        os.mkfifo(tmp_path / "added")
+    else:
+        (tmp_path / "added").symlink_to(target)
+    assert "added" in _sign_refused(skill_file)
+    sigstore.assert_not_called()
+
+
+@pytest.fixture
+def unix_socket(tmp_path, monkeypatch) -> Iterator[None]:
+    monkeypatch.chdir(tmp_path)
+    with socket.socket(socket.AF_UNIX) as server:
+        server.bind("sock")
+        yield
+
+
+def test_socket_in_a_skill_is_not_signed(tmp_path, sigstore, unix_socket) -> None:
+    assert "sock: special file" in _sign_refused(make_skill(tmp_path))
+
+
+def test_linked_sidecar_is_refused_even_with_force(tmp_path, sigstore) -> None:
+    skill_file = make_skill(tmp_path)
+    (tmp_path / "SKILL.md.skillsign").symlink_to("nothing")
+    with pytest.raises(SkillSignError, match="not a regular file"):
+        sign_skill(skill_file, force=True)
+
+
+@pytest.mark.parametrize(
+    ("limit", "value"),
+    [
+        ("_MAX_FILES", 2),
+        ("_MAX_BYTES", 10),
+        ("_MAX_ENTRIES", 2),
+        ("_MAX_DEPTH", 0),
+    ],
+)
+def test_skill_past_a_limit_is_not_signed(
+    tmp_path, sigstore, monkeypatch, limit, value
+) -> None:
+    skill_file = make_skill(tmp_path)
+    monkeypatch.setattr(skill_tree, limit, value)
+    assert "too large" in _sign_refused(skill_file)
+    sigstore.assert_not_called()
+
+
+def test_sidecar_past_the_size_limit_is_not_written(
+    tmp_path, sigstore, monkeypatch
+) -> None:
+    monkeypatch.setattr("skillsign.sidecar._MAX_SIDECAR_SIZE", 100)
+    assert "512 KiB" in _sign_refused(make_skill(tmp_path))
+
+
+def _trust_config_with_two_rekor_versions() -> ClientTrustConfig:
+    def service(url: str, version: int) -> dict:
+        return {
+            "url": url,
+            "majorApiVersion": version,
+            "validFor": {"start": "2020-01-01T00:00:00Z"},
+            "operator": "sigstore.dev",
+        }
+
+    return ClientTrustConfig.from_json(
+        json.dumps(
+            {
+                "mediaType": (
+                    "application/vnd.dev.sigstore.clienttrustconfig.v0.1+json"
+                ),
+                "trustedRoot": {
+                    "mediaType": (
+                        "application/vnd.dev.sigstore.trustedroot+json;version=0.1"
+                    ),
+                    "tlogs": [],
+                    "certificateAuthorities": [],
+                    "ctlogs": [],
+                },
+                "signingConfig": {
+                    "mediaType": (
+                        "application/vnd.dev.sigstore.signingconfig.v0.2+json"
+                    ),
+                    "caUrls": [service("https://fulcio.invalid", 1)],
+                    "rekorTlogUrls": [
+                        service("https://rekor-v1.invalid", 1),
+                        service("https://rekor-v2.invalid", 2),
+                    ],
+                    "rekorTlogConfig": {"selector": "ANY"},
+                },
+            }
+        )
+    )
+
+
+@patch("skillsign.signing.get_identity_token")
+def test_sign_uses_the_version_1_log(mock_get_token, tmp_path) -> None:
+    skill_file = make_skill(tmp_path)
+    used: list[str] = []
+
+    @contextlib.contextmanager
+    def signer(context, *args, **kwargs):
+        used.append(context._rekor.url)
+        fake = MagicMock()
+        fake.sign_artifact.return_value = _make_mock_bundle(_make_test_cert())
+        yield fake
+
+    with (
+        patch(
+            "skillsign.signing.ClientTrustConfig.production",
+            return_value=_trust_config_with_two_rekor_versions(),
+        ),
+        patch("sigstore.sign.SigningContext.signer", signer),
+    ):
+        sign_skill(skill_file)
+
+    assert used == ["https://rekor-v1.invalid/api/v1"]
+
+
+@patch("skillsign.signing.get_identity_token")
+def test_version_that_would_not_read_back_is_refused_before_a_token(
+    mock_get_token: MagicMock,
+    tmp_path: pytest.TempPathFactory,
+) -> None:
+    """Nothing is asked of anyone for a sidecar that could not be verified."""
+    skill_file, _, _ = _setup_skill_dir(tmp_path, skill_version="'1.0 # beta'")
+
+    with pytest.raises(SkillSignError, match="cannot be written") as exc_info:
+        sign_skill(skill_file)
+    assert exc_info.value.exit_code == 10
+    mock_get_token.assert_not_called()

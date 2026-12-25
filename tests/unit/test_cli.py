@@ -611,6 +611,7 @@ def test_sign_json_output(runner: CliRunner) -> None:
             "certificate": "pem",
             "signature": "sig",
             "rekor_set": "set",
+            "files": (),
         }
         with (
             patch("skillsign.signing.sign_skill", return_value=sidecar_data),
