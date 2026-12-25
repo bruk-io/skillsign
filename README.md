@@ -20,14 +20,17 @@ uv run skillsign auth login
 # Sign a skill file (opens browser for GitHub OIDC)
 uv run skillsign sign ./SKILL.md
 
-# Verify it
-uv run skillsign verify ./SKILL.md
+# Verify it, stating who you expect to have signed it
+uv run skillsign verify \
+  --signer you@example.com \
+  --signer-issuer https://github.com/login/oauth \
+  ./SKILL.md
 ```
 
 ## What It Does
 
 - **`sign`** — Authenticates via GitHub OIDC, gets a short-lived Fulcio certificate, signs your SKILL.md, records the signature in Rekor, and writes a detached `.skillsign` sidecar
-- **`verify`** — Recomputes the file digest, checks the signature, validates the certificate chain, and confirms the signer's identity
+- **`verify`** — Recomputes the file digest, checks the signature, checks Rekor's signed timestamp, validates the certificate chain, and confirms the signer and issuer you expect
 - **`auth login`** — Interactive GitHub authentication via Sigstore's OIDC flow
 - **`auth status`** — Shows current authentication state
 
@@ -59,10 +62,9 @@ This ties the signature to a specific repository and workflow, not a person. Any
 
 When a developer runs `skillsign sign` locally, they authenticate via browser-based OIDC. The certificate SAN encodes their personal identity:
 
-- **GitHub OAuth**: `https://github.com/{username}`
-- **Email OAuth (via Dex)**: `user@example.com`
+- **Email**: `user@example.com`, whether you sign in with GitHub or another provider. Signing in with GitHub does not put your GitHub URL in the certificate.
 
-This ties the signature to an individual. Only someone who can authenticate as that GitHub user or email owner can produce the signature. The trust boundary is the person's GitHub account (or email account) security.
+This ties the signature to an individual. Only someone who can authenticate as that email owner can produce the signature. The trust boundary is the security of the account used to sign in.
 
 ### Why This Matters for a Registry
 
@@ -70,7 +72,7 @@ CI signatures prove "this repo produced this artifact" — but repos change hand
 
 Developer signatures prove "this person endorsed this artifact." Combined with a future registry that maps `skill_id` to authorized signers, this enables a stronger trust model:
 
-1. A registry entry says "skill `github.com/acme/deploy` may only be signed by `https://github.com/alice`"
+1. A registry entry says "skill `github.com/acme/deploy` may only be signed by `alice@example.com`"
 2. Even if the repo is compromised, an attacker can't produce a signature that matches the registry's authorized signer
 3. Consumers verify both the signature *and* the signer-to-skill binding from the registry
 

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import glob as _glob
 import json
 import sys
 from collections.abc import Callable, Sequence
@@ -18,37 +17,6 @@ from skillsign.exit_codes import EXIT_CLI_ERROR, EXIT_UNSIGNED
 
 # Spec severity order: 1 (hard failure) > 3 (POLICY_FAIL) > 2 (UNSIGNED) > 0 (VERIFIED)
 _EXIT_SEVERITY: dict[int, int] = {0: 0, 2: 1, 3: 2, 1: 3}
-
-_GLOB_CHARS = frozenset("*?[")
-
-
-def _expand_paths(args: tuple[str, ...]) -> list[str]:
-    """Expand glob patterns, directories, and literal paths into a flat file list.
-
-    For each argument:
-    - If it contains glob chars (*?[), expand with glob.glob(recursive=True)
-    - If it is a directory, find all *.md files in it (non-recursive)
-    - Otherwise treat it as a literal path (existence checked later)
-    """
-    result: list[str] = []
-    seen: set[str] = set()
-    for arg in args:
-        if any(c in arg for c in _GLOB_CHARS):
-            matched = _glob.glob(arg, recursive=True)
-            for p in sorted(matched):
-                if p not in seen:
-                    seen.add(p)
-                    result.append(p)
-        elif Path(arg).is_dir():
-            for p in sorted(str(f) for f in Path(arg).glob("*.md")):
-                if p not in seen:
-                    seen.add(p)
-                    result.append(p)
-        else:
-            if arg not in seen:
-                seen.add(arg)
-                result.append(arg)
-    return result
 
 
 class _SkillSignGroup(click.Group):
@@ -250,6 +218,7 @@ def _format_verification_output(
         return (
             f"{file}: VERIFIED\n"
             f"  Signer: {meta['signer']}\n"
+            f"  Issuer: {meta['issuer']}\n"
             f"  Skill:  {meta['skill_id']} v{meta['skill_version']}"
         )
     if result_value == "UNSIGNED":
@@ -308,36 +277,41 @@ def _format_inspect_output(
 
 @cli.command()
 @click.argument("files", nargs=-1, required=True, type=str)
+@click.option(
+    "--signer",
+    required=True,
+    help="Identity you expect to have signed: a https://github.com/... URL or "
+    "an email address.",
+)
+@click.option(
+    "--signer-issuer",
+    required=True,
+    help="OIDC issuer you expect for that identity, as a URL.",
+)
 @click.option("--strict", is_flag=True, help="Live Rekor query to confirm log entry.")
 @click.pass_context
-def verify(ctx: click.Context, files: tuple[str, ...], *, strict: bool = False) -> None:
+def verify(
+    ctx: click.Context,
+    files: tuple[str, ...],
+    *,
+    signer: str,
+    signer_issuer: str,
+    strict: bool = False,
+) -> None:
     """Verify one or more SKILL.md files against their sidecars.
 
-    FILES may be explicit paths, glob patterns (e.g. 'skills/*.md'), or
-    directories (all *.md files in the directory are verified).
-
-    Raises:
-        click.BadParameter: A named path does not exist.
+    FILES may be paths, glob patterns (e.g. 'skills/**/*.md') or directories.
+    A directory checks the *.md files in it and every SKILL.md below it.
     """
-    from skillsign.verify import exit_code_for, verify_skill
+    from skillsign.files import expand_paths
+    from skillsign.verify import ExpectedSigner, exit_code_for, verify_skill
 
-    # Validate that literal paths (non-glob, non-directory args) actually exist.
-    # Glob/directory expansion already filters to existing files.
-    for arg in files:
-        if (
-            not any(c in arg for c in _GLOB_CHARS)
-            and not Path(arg).is_dir()
-            and not Path(arg).exists()
-        ):
-            raise click.BadParameter(
-                f"Path '{arg}' does not exist.",
-                param_hint="'FILES'",
-            )
-
-    expanded = _expand_paths(files)
-    if not expanded:
-        _error(ctx, "Error: no files matched")
-        sys.exit(EXIT_CLI_ERROR)
+    try:
+        expected_signer = ExpectedSigner(identity=signer, issuer=signer_issuer)
+        expanded = expand_paths(files)
+    except SkillSignError as e:
+        _error(ctx, f"Error: {e}")
+        sys.exit(e.exit_code)
 
     worst_exit = 0
     results: list[dict[str, Any]] = []
@@ -346,7 +320,9 @@ def verify(ctx: click.Context, files: tuple[str, ...], *, strict: bool = False) 
     for file in expanded:
         skill_path = Path(file)
         try:
-            result, meta = verify_skill(skill_path, strict=strict)
+            result, meta = verify_skill(
+                skill_path, expected_signer=expected_signer, strict=strict
+            )
         except SkillSignError as e:
             if e.exit_code == EXIT_CLI_ERROR:
                 _error(ctx, f"Error: {e}")
@@ -361,6 +337,7 @@ def verify(ctx: click.Context, files: tuple[str, ...], *, strict: bool = False) 
                     "result": "ERROR",
                     "exit_code": e.exit_code,
                     "signer": None,
+                    "issuer": None,
                     "skill_id": None,
                     "skill_version": None,
                     "error": str(e),
@@ -378,12 +355,15 @@ def verify(ctx: click.Context, files: tuple[str, ...], *, strict: bool = False) 
                 "result": result.value,
                 "exit_code": code,
                 "signer": meta.get("signer"),
+                "issuer": meta.get("issuer"),
                 "skill_id": meta.get("skill_id"),
                 "skill_version": meta.get("skill_version"),
                 "error": meta.get("error"),
             }
         )
 
+    checked = len(text_lines)
+    text_lines.append(f"{checked} {'file' if checked == 1 else 'files'} checked")
     _output(ctx, lambda: "\n".join(text_lines), results)
     sys.exit(worst_exit)
 

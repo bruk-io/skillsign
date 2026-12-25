@@ -1,13 +1,19 @@
 """Integration tests for the SkillSign CLI — mocked OIDC and file I/O."""
 
+import json
 import os
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 from click.testing import CliRunner
 
 from skillsign.cli import cli
+from tests.conftest import ISSUER, SIGNER_URL, FakeTrustedRoot
+from tests.integration.conftest import setup_files
+
+_EXPECT = ["--signer", SIGNER_URL, "--signer-issuer", ISSUER]
 
 
 @pytest.fixture
@@ -32,7 +38,7 @@ def tmp_skill_file() -> str:
 
 
 def test_verify_unsigned_exits_2(runner: CliRunner, tmp_skill_file: str) -> None:
-    result = runner.invoke(cli, ["verify", tmp_skill_file])
+    result = runner.invoke(cli, ["verify", *_EXPECT, tmp_skill_file])
     assert result.exit_code == 2
     assert "UNSIGNED" in result.output
 
@@ -50,15 +56,14 @@ def test_inspect_no_sidecar_exits_2(runner: CliRunner, tmp_skill_file: str) -> N
 
 def test_inspect_valid_sidecar_exits_0(runner: CliRunner) -> None:
     """inspect command displays metadata from a valid sidecar and exits 0."""
-    from tests.conftest import write_sidecar_yaml
-    from tests.integration.conftest import make_sidecar
+    from tests.conftest import make_signed_sidecar, write_sidecar_yaml
 
     with tempfile.TemporaryDirectory() as tmpdir:
         skill_path = Path(tmpdir) / "SKILL.md"
         skill_content = b"# My Skill\n\nDoes stuff.\n"
         skill_path.write_bytes(skill_content)
 
-        sidecar, _ = make_sidecar(skill_content)
+        sidecar, _, _ = make_signed_sidecar(skill_content)
         sidecar_path = Path(str(skill_path) + ".skillsign")
         write_sidecar_yaml(sidecar, sidecar_path)
 
@@ -186,7 +191,7 @@ def test_auth_status_with_ambient(runner: CliRunner) -> None:
 def test_quiet_verify_unsigned_suppresses_output(
     runner: CliRunner, tmp_skill_file: str
 ) -> None:
-    result = runner.invoke(cli, ["--quiet", "verify", tmp_skill_file])
+    result = runner.invoke(cli, ["--quiet", "verify", *_EXPECT, tmp_skill_file])
     assert result.exit_code == 2
     assert result.output == ""
 
@@ -217,7 +222,7 @@ def test_quiet_with_json_format_still_suppresses(
     runner: CliRunner, tmp_skill_file: str
 ) -> None:
     result = runner.invoke(
-        cli, ["--quiet", "--format", "json", "verify", tmp_skill_file]
+        cli, ["--quiet", "--format", "json", "verify", *_EXPECT, tmp_skill_file]
     )
     assert result.exit_code == 2
     assert result.output == ""
@@ -247,7 +252,7 @@ def test_auth_status_expired_token(runner: CliRunner) -> None:
 
 
 def test_verify_strict_flag_accepted(runner: CliRunner, tmp_skill_file: str) -> None:
-    result = runner.invoke(cli, ["verify", "--strict", tmp_skill_file])
+    result = runner.invoke(cli, ["verify", *_EXPECT, "--strict", tmp_skill_file])
     # UNSIGNED because no sidecar — but the flag was accepted without error
     assert result.exit_code == 2
     assert "UNSIGNED" in result.output
@@ -272,7 +277,7 @@ def test_verify_glob_pattern_expands_multiple_files(
     (tmp_path / "b.md").write_text("# B\n")
     pattern = str(tmp_path / "*.md")
 
-    result = runner.invoke(cli, ["verify", pattern])
+    result = runner.invoke(cli, ["verify", *_EXPECT, pattern])
 
     # Both files are unsigned — worst exit is 2 (UNSIGNED)
     assert result.exit_code == 2
@@ -285,7 +290,7 @@ def test_verify_glob_pattern_no_match_exits_10(
     """A glob pattern that matches no files exits 10 with an error message."""
     pattern = str(tmp_path / "*.md")
 
-    result = runner.invoke(cli, ["verify", pattern])
+    result = runner.invoke(cli, ["verify", *_EXPECT, pattern])
 
     assert result.exit_code == 10
     assert "no files matched" in result.output
@@ -297,7 +302,7 @@ def test_verify_directory_arg_finds_md_files(runner: CliRunner, tmp_path: Path) 
     (tmp_path / "other.md").write_text("# other\n")
     (tmp_path / "readme.txt").write_text("not md\n")
 
-    result = runner.invoke(cli, ["verify", str(tmp_path)])
+    result = runner.invoke(cli, ["verify", *_EXPECT, str(tmp_path)])
 
     assert result.exit_code == 2
     assert "UNSIGNED" in result.output
@@ -309,7 +314,7 @@ def test_verify_directory_with_no_md_files_exits_10(
     """A directory with no *.md files exits 10."""
     (tmp_path / "readme.txt").write_text("no md files here\n")
 
-    result = runner.invoke(cli, ["verify", str(tmp_path)])
+    result = runner.invoke(cli, ["verify", *_EXPECT, str(tmp_path)])
 
     assert result.exit_code == 10
     assert "no files matched" in result.output
@@ -321,11 +326,9 @@ def test_verify_glob_json_output_is_array(runner: CliRunner, tmp_path: Path) -> 
     (tmp_path / "b.md").write_text("# B\n")
     pattern = str(tmp_path / "*.md")
 
-    result = runner.invoke(cli, ["--format", "json", "verify", pattern])
+    result = runner.invoke(cli, ["--format", "json", "verify", *_EXPECT, pattern])
 
     assert result.exit_code == 2
-    import json
-
     data = json.loads(result.output)
     assert isinstance(data, list)
     assert len(data) == 2
@@ -340,7 +343,158 @@ def test_verify_recursive_glob(runner: CliRunner, tmp_path: Path) -> None:
     (sub / "nested.md").write_text("# nested\n")
     pattern = str(tmp_path / "**" / "*.md")
 
-    result = runner.invoke(cli, ["verify", pattern])
+    result = runner.invoke(cli, ["verify", *_EXPECT, pattern])
 
     assert result.exit_code == 2
     assert result.output.count("UNSIGNED") == 2
+
+
+# ---------------------------------------------------------------------------
+# Verify: the expected signer and issuer
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def trust_root():
+    """Fake the edge: the Sigstore trust root."""
+    with patch("skillsign.verify._get_trusted_root", return_value=FakeTrustedRoot()):
+        yield
+
+
+@pytest.mark.parametrize(
+    ("options", "missing"),
+    [
+        (["--signer-issuer", ISSUER], "--signer"),
+        (["--signer", SIGNER_URL], "--signer-issuer"),
+    ],
+)
+def test_verify_without_expected_signer_or_issuer_exits_10(
+    runner: CliRunner,
+    tmp_path: Path,
+    trust_root: None,
+    options: list[str],
+    missing: str,
+) -> None:
+    skill_path, _ = setup_files(tmp_path)
+    result = runner.invoke(cli, ["verify", *options, str(skill_path)])
+    assert result.exit_code == 10
+    assert f"Missing option '{missing}'" in result.output
+    assert "VERIFIED" not in result.output
+
+
+@pytest.mark.parametrize(
+    "identity",
+    [
+        "test-org",
+        "github.com/o/r/.github/workflows/ci.yml@refs/heads/v1.2",
+        "git@github.com:my-org/repo",
+        "mailto:a@example.com",
+        "http:/github.com/a@b.c",
+        "a@.",
+        "a@b..c",
+        "https://github.com//",
+        "https://github.com/?tab=repositories",
+        "https://github.com/#readme",
+    ],
+)
+def test_verify_unusable_signer_exits_10(
+    runner: CliRunner, tmp_path: Path, trust_root: None, identity: str
+) -> None:
+    skill_path, _ = setup_files(tmp_path)
+    options = ["--signer", identity, "--signer-issuer", ISSUER]
+    result = runner.invoke(cli, ["verify", *options, str(skill_path)])
+    assert result.exit_code == 10
+    assert "VERIFIED" not in result.output
+
+
+def test_verify_wrong_signer_exits_1(
+    runner: CliRunner, tmp_path: Path, trust_root: None
+) -> None:
+    skill_path, _ = setup_files(tmp_path)
+    options = ["--signer", "https://github.com/other", "--signer-issuer", ISSUER]
+    result = runner.invoke(cli, ["verify", *options, str(skill_path)])
+    assert result.exit_code == 1
+    assert "IDENTITY_MISMATCH" in result.output
+
+
+def test_verify_text_output_shows_issuer_and_count(
+    runner: CliRunner, tmp_path: Path, trust_root: None
+) -> None:
+    skill_path, _ = setup_files(tmp_path)
+    result = runner.invoke(cli, ["verify", *_EXPECT, str(skill_path)])
+    assert result.exit_code == 0, result.output
+    assert f"Signer: {SIGNER_URL}" in result.output
+    assert f"Issuer: {ISSUER}" in result.output
+    assert result.output.endswith("1 file checked\n")
+
+
+def test_verify_json_output_has_issuer(
+    runner: CliRunner, tmp_path: Path, trust_root: None
+) -> None:
+    skill_path, _ = setup_files(tmp_path)
+    result = runner.invoke(
+        cli, ["--format", "json", "verify", *_EXPECT, str(skill_path)]
+    )
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.output)[0]["issuer"] == ISSUER
+
+
+# ---------------------------------------------------------------------------
+# Verify: every file named is checked
+# ---------------------------------------------------------------------------
+
+
+def test_verify_checks_the_named_file_not_a_pattern(
+    runner: CliRunner, tmp_path: Path, trust_root: None
+) -> None:
+    named = tmp_path / "deploy[1]"
+    decoy = tmp_path / "deploy1"
+    named.mkdir()
+    decoy.mkdir()
+    (named / "SKILL.md").write_text("# unsigned\n")
+    (decoy / "notes.txt").write_text("not a skill\n")
+
+    result = runner.invoke(cli, ["verify", *_EXPECT, str(named / "SKILL.md")])
+
+    assert result.exit_code == 2
+    assert "VERIFIED" not in result.output
+
+
+def test_verify_file_named_like_a_pattern_exits_10(
+    runner: CliRunner, tmp_path: Path, trust_root: None
+) -> None:
+    skill_path, sidecar_path = setup_files(tmp_path)
+    skill_path.rename(tmp_path / "*.md")
+    sidecar_path.rename(tmp_path / "*.md.skillsign")
+    (tmp_path / "unsigned.md").write_text("# unsigned\n")
+
+    result = runner.invoke(cli, ["verify", *_EXPECT, str(tmp_path / "*.md")])
+
+    assert result.exit_code == 10
+    assert "[*]" in result.output
+    assert "VERIFIED" not in result.output
+
+
+def test_verify_unmatched_argument_exits_10_beside_a_match(
+    runner: CliRunner, tmp_path: Path, trust_root: None
+) -> None:
+    skill_path, _ = setup_files(tmp_path)
+    missing = str(tmp_path / "nothing" / "*.md")
+    result = runner.invoke(cli, ["verify", *_EXPECT, str(skill_path), missing])
+    assert result.exit_code == 10
+    assert "VERIFIED" not in result.output
+
+
+def test_verify_directory_reports_an_unsigned_nested_skill(
+    runner: CliRunner, tmp_path: Path, trust_root: None
+) -> None:
+    setup_files(tmp_path)
+    nested = tmp_path / ".claude" / "skills" / "x"
+    nested.mkdir(parents=True)
+    (nested / "SKILL.MD").write_text("# unsigned\n")
+
+    result = runner.invoke(cli, ["verify", *_EXPECT, str(tmp_path)])
+
+    assert result.exit_code == 2
+    assert "UNSIGNED" in result.output
+    assert result.output.endswith("2 files checked\n")

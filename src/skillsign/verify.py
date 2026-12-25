@@ -1,30 +1,22 @@
 """Verification engine per Section 8.2 of the SkillSign spec.
 
-Implements the verification algorithm. Steps 1-6, 7, 8, and 11 are fully
-implemented. Step 9 (SET cryptographic verification) is partially implemented:
-the temporal window is checked but the SET signature is not cryptographically
-verified in default mode.
+Success needs all of: an unchanged file, a valid signature, a signed entry
+timestamp (SET) from Rekor over that signature, a Fulcio certificate chain that
+is valid at the time the SET authenticates, and the signer and issuer that the
+caller expects. No time that the sidecar merely asserts is trusted.
 
-Step 7 uses the sigstore-python SDK's TrustedRoot (via TUF) and pyOpenSSL
-for cert chain validation. Fails closed when TUF is unreachable.
+The trust root comes from the Sigstore TUF repository. Verification fails when
+it cannot be refreshed; cached data is read only when offline is requested.
 
-Step 9 limitation: The sidecar stores the SET (rekor_set) but not the
-log_index or canonicalized_body needed to reconstruct the RFC-8785 canonical
-JSON that Rekor signed. Without these, full SET cryptographic verification
-requires a live Rekor query. In default mode, step 9 only verifies that
-rekor_timestamp falls within the cert's validity window. The rekor_timestamp
-is self-asserted and not cryptographically bound.
-
-In --strict mode (steps 9+10), a live Rekor query confirms:
-  - The log entry exists and is hashedrekord/v0.0.1
-  - The entry digest matches the sidecar digest
-  - The integratedTime falls within the cert's validity window
+Strict mode also fetches the log entry from Rekor and requires it to be the
+entry for this signature.
 """
 
 import base64
 import datetime
-import json
 import logging
+import re
+from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
 from typing import Any
@@ -50,14 +42,84 @@ from OpenSSL.crypto import (
 from skillsign.canonical import canonicalize
 from skillsign.digest import compute_digest
 from skillsign.errors import SkillSignError
-from skillsign.infra.rekor import query_rekor_entry
+from skillsign.exit_codes import EXIT_CLI_ERROR
+from skillsign.infra.rekor import query_rekor_entry, verify_set
 from skillsign.infra.tuf import get_trusted_root as _get_trusted_root
+from skillsign.log_entry import (
+    LogEntry,
+    log_entry_from_sidecar,
+    mismatched_fields,
+    set_payload,
+)
 from skillsign.sidecar import read_sidecar
 
 _logger = logging.getLogger(__name__)
 
 _PEM_CERT_BEGIN = "-----BEGIN CERTIFICATE-----"
 _PEM_CERT_END = "-----END CERTIFICATE-----"
+
+_GITHUB_PREFIX = "https://github.com/"
+# "_" is in the logins of GitHub Enterprise Managed Users, as in "octocat_corp"
+_GITHUB_OWNER = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
+
+# A local part of dot-separated atoms, without the "/" that would let a URL
+# pass, then a domain of two or more labels that ends in a top-level domain
+_ATOM = r"[A-Za-z0-9!#$%&'*+=?^_`{|}~-]+"
+_LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?"
+_EMAIL = re.compile(
+    rf"{_ATOM}(?:\.{_ATOM})*@(?:{_LABEL}\.)+(?:[A-Za-z]{{2,}}|[Xx][Nn]--[A-Za-z0-9-]+)"
+)
+
+# Fulcio certificate extensions that carry the OIDC issuer. The first is a DER
+# UTF8String; the older second one holds the bare string.
+_ISSUER_V2_OID = x509.ObjectIdentifier("1.3.6.1.4.1.57264.1.8")
+_ISSUER_V1_OID = x509.ObjectIdentifier("1.3.6.1.4.1.57264.1.1")
+_DER_UTF8_STRING = 0x0C
+
+
+@dataclass(frozen=True)
+class ExpectedSigner:
+    """The identity and OIDC issuer that the caller of verify trusts."""
+
+    identity: str
+    issuer: str
+
+    def __post_init__(self) -> None:
+        """Reject anything but a GitHub URL or an email address, and no issuer.
+
+        Raises:
+            SkillSignError: The identity or the issuer cannot be used.
+        """
+        if not (
+            _is_github_identity(self.identity) or _is_email_identity(self.identity)
+        ):
+            raise SkillSignError(
+                f"--signer must be a {_GITHUB_PREFIX}... URL or an email address, "
+                f"got {self.identity!r}",
+                exit_code=EXIT_CLI_ERROR,
+            )
+        if not self.issuer:
+            raise SkillSignError(
+                "--signer-issuer must not be empty", exit_code=EXIT_CLI_ERROR
+            )
+
+
+def _is_github_identity(identity: str) -> bool:
+    """Return True for a GitHub URL with a path, and no query or fragment."""
+    path = identity.removeprefix(_GITHUB_PREFIX)
+    if path == identity or not (identity.isascii() and identity.isprintable()):
+        return False
+    if any(c in " ?#" for c in path):
+        return False
+    owner, *rest = path.split("/")
+    return bool(_GITHUB_OWNER.fullmatch(owner)) and all(
+        segment not in ("", ".", "..") for segment in rest
+    )
+
+
+def _is_email_identity(identity: str) -> bool:
+    """Return True for a single address with a plausible local part and domain."""
+    return bool(_EMAIL.fullmatch(identity))
 
 
 def _split_pem_certs(pem_chain: str) -> list[str]:
@@ -113,37 +175,30 @@ def _verify_cert_chain(
     cert: x509.Certificate,
     meta: dict[str, Any],
     sidecar: dict[str, Any],
-    offline: bool = False,
-    trusted_root: Any = None,
+    *,
+    trusted_root: Any,
+    signed_at: datetime.datetime,
 ) -> tuple[VerificationResult, dict[str, Any]] | None:
-    """Verify the leaf certificate chains to the Sigstore Fulcio root (step 7).
+    """Verify the leaf certificate chains to the Sigstore Fulcio root (step 8).
 
-    Uses the sigstore-python SDK's TrustedRoot (fetched via TUF) to obtain
-    the current Fulcio CA certificates and validates the leaf certificate
-    against them using pyOpenSSL's X509StoreContext.
+    Validates the certificate, and its chain to the Fulcio CA certificates of
+    the trust root, at signed_at. The caller must pass a time that the signed
+    entry timestamp has authenticated.
 
     Returns None if the chain is valid. Returns an INVALID_CERT failure tuple
     on any chain validation error.
-
-    When the Sigstore TUF root is unreachable and offline=False, falls back to
-    offline TUF cache. If neither succeeds, returns INVALID_CERT (fail-closed).
-
-    If trusted_root is provided it is used directly, bypassing TUF I/O.
     """
-    if trusted_root is None:
-        trusted_root = _get_trusted_root(offline=offline)
-        if trusted_root is None and not offline:
-            # Retry with offline TUF cache
-            trusted_root = _get_trusted_root(offline=True)
-
-    if trusted_root is None:
+    not_before = cert.not_valid_before_utc
+    not_after = cert.not_valid_after_utc
+    if not _is_timestamp_in_window(signed_at, not_before, not_after):
         return (
             VerificationResult.INVALID_CERT,
             {
                 **meta,
                 "error": (
-                    "Cannot verify certificate chain: Sigstore TUF root "
-                    "unavailable (both online and offline cache failed)"
+                    f"Rekor timestamp {signed_at.isoformat()} is outside "
+                    f"certificate validity window "
+                    f"[{not_before.isoformat()}, {not_after.isoformat()}]"
                 ),
             },
         )
@@ -164,19 +219,7 @@ def _verify_cert_chain(
     for fulcio_cert in fulcio_certs:
         store.add_cert(X509.from_cryptography(fulcio_cert))
 
-    # Set the verification time to the Rekor timestamp — the authoritative
-    # time the signature was recorded. This is the correct time for chain
-    # validation per spec Section 8.2 step 7. Falls back to not_valid_before
-    # if the rekor_timestamp cannot be parsed.
-    rekor_ts_iso = sidecar.get("rekor_timestamp", "")
-    try:
-        ts_str = rekor_ts_iso.rstrip("Z")
-        verify_time = datetime.datetime.fromisoformat(ts_str).replace(
-            tzinfo=datetime.UTC
-        )
-    except ValueError, AttributeError:
-        verify_time = cert.not_valid_before_utc
-    store.set_time(verify_time)
+    store.set_time(signed_at)
 
     # Build intermediate cert list from sidecar certificate_chain (B7 fix)
     extra_certs: list[X509] = []
@@ -217,164 +260,61 @@ def _is_timestamp_in_window(
     return not_before <= ts <= not_after
 
 
-def _verify_set_temporal_window(
-    cert: x509.Certificate,
-    rekor_timestamp_iso: str,
+def _verify_signed_timestamp(
+    sidecar: dict[str, Any],
+    trusted_root: Any,
     meta: dict[str, Any],
-) -> tuple[VerificationResult, dict[str, Any]] | None:
-    """Verify Rekor timestamp is within the certificate's validity window (step 9).
+) -> LogEntry | tuple[VerificationResult, dict[str, Any]]:
+    """Authenticate the sidecar's log entry with its SET (step 7).
 
-    Per spec Section 8.2 step 9: the SET proves the signing occurred during
-    the certificate's validity period. In non-strict mode, we verify this
-    temporal constraint using the rekor_timestamp from the sidecar.
-
-    Full cryptographic SET signature verification (ECDSA against Rekor public
-    key) requires the log_index and canonicalized_body, which are not stored
-    in the sidecar. That check is deferred to strict mode (live Rekor query).
-
-    Returns None if the timestamp is within the window. Returns an INVALID_CERT
-    failure tuple if the timestamp is outside the certificate's validity window.
+    Returns the authenticated log entry, or an INVALID_CERT failure tuple.
     """
+    if trusted_root is None:
+        return (
+            VerificationResult.INVALID_CERT,
+            {**meta, "error": "Cannot verify: Sigstore trust root unavailable"},
+        )
     try:
-        # Parse ISO 8601 UTC timestamp from sidecar.
-        # Spec Section 6.2 requires Z suffix — reject non-UTC offsets.
-        if not rekor_timestamp_iso.endswith("Z"):
-            return (
-                VerificationResult.INVALID_CERT,
-                {
-                    **meta,
-                    "error": (
-                        f"rekor_timestamp must use Z suffix, "
-                        f"got {rekor_timestamp_iso!r}"
-                    ),
-                },
-            )
-        # Python 3.11+ fromisoformat handles Z natively
-        rekor_ts = datetime.datetime.fromisoformat(rekor_timestamp_iso)
-    except (ValueError, AttributeError) as e:
-        return (
-            VerificationResult.INVALID_CERT,
-            {
-                **meta,
-                "error": (f"Cannot parse rekor_timestamp {rekor_timestamp_iso!r}: {e}"),
-            },
+        entry = log_entry_from_sidecar(sidecar)
+        verify_set(
+            trusted_root,
+            entry.log_id,
+            set_payload(entry),
+            base64.b64decode(sidecar["rekor_set"]),
         )
-
-    not_before = cert.not_valid_before_utc
-    not_after = cert.not_valid_after_utc
-
-    if not _is_timestamp_in_window(rekor_ts, not_before, not_after):
-        return (
-            VerificationResult.INVALID_CERT,
-            {
-                **meta,
-                "error": (
-                    f"Rekor timestamp {rekor_ts.isoformat()} is outside "
-                    f"certificate validity window "
-                    f"[{not_before.isoformat()}, {not_after.isoformat()}]"
-                ),
-            },
-        )
-
-    return None
+    except (SkillSignError, ValueError) as e:
+        return (VerificationResult.INVALID_CERT, {**meta, "error": str(e)})
+    return entry
 
 
 def _verify_strict_rekor(
-    cert: x509.Certificate,
-    sidecar: dict[str, Any],
+    entry: LogEntry,
     meta: dict[str, Any],
 ) -> tuple[VerificationResult, dict[str, Any]] | None:
-    """Live Rekor verification for --strict mode (spec steps 9+10).
+    """Require Rekor to hold the entry for this signature (spec step 10).
 
-    Queries the Rekor transparency log to confirm:
-      - The entry for rekor_log_index exists
-      - The entry kind is hashedrekord/v0.0.1
-      - The entry body digest matches the sidecar digest
-      - The integratedTime falls within the certificate's validity window
+    Fetches the entry at the log index and compares its body, log index, log ID
+    and integrated time with the entry rebuilt from the sidecar.
 
     Returns None on success. Returns a failure tuple on any mismatch.
     """
-    log_index = sidecar["rekor_log_index"]
-
     try:
-        entry = query_rekor_entry(log_index)
+        fetched = query_rekor_entry(entry.log_index)
+        different = mismatched_fields(entry, fetched)
     except Exception as e:
         return (
             VerificationResult.INVALID_CERT,
             {**meta, "error": f"Rekor strict verification failed: {e}"},
         )
 
-    # Decode the body from base64
-    body_b64 = entry.get("body", "")
-    try:
-        body = json.loads(base64.b64decode(body_b64))
-    except Exception as e:
-        return (
-            VerificationResult.INVALID_CERT,
-            {**meta, "error": f"Cannot decode Rekor entry body: {e}"},
-        )
-
-    # Verify entry kind is hashedrekord/v0.0.1
-    kind = body.get("kind", "")
-    api_version = body.get("apiVersion", "")
-    if kind != "hashedrekord" or api_version != "0.0.1":
+    if different:
         return (
             VerificationResult.INVALID_CERT,
             {
                 **meta,
                 "error": (
-                    f"Rekor entry is {kind}/{api_version}, expected hashedrekord/0.0.1"
-                ),
-            },
-        )
-
-    # Verify digest matches sidecar
-    entry_hash = body.get("spec", {}).get("data", {}).get("hash", {})
-    entry_algo = entry_hash.get("algorithm", "")
-    entry_value = entry_hash.get("value", "")
-    expected_digest = sidecar["digest"]  # "sha256:<hex>"
-    entry_digest = f"{entry_algo}:{entry_value}"
-    if entry_digest != expected_digest:
-        return (
-            VerificationResult.INVALID_CERT,
-            {
-                **meta,
-                "error": (
-                    f"Rekor entry digest {entry_digest!r} does not match "
-                    f"sidecar digest {expected_digest!r}"
-                ),
-            },
-        )
-
-    # Verify integratedTime within cert validity window
-    integrated_time = entry.get("integratedTime")
-    if integrated_time is None:
-        return (
-            VerificationResult.INVALID_CERT,
-            {**meta, "error": "Rekor entry missing integratedTime"},
-        )
-
-    try:
-        ts_int = int(integrated_time)
-        rekor_ts = datetime.datetime.fromtimestamp(ts_int, tz=datetime.UTC)
-    except (ValueError, OSError) as e:
-        return (
-            VerificationResult.INVALID_CERT,
-            {**meta, "error": f"Cannot parse Rekor integratedTime: {e}"},
-        )
-
-    not_before = cert.not_valid_before_utc
-    not_after = cert.not_valid_after_utc
-
-    if not _is_timestamp_in_window(rekor_ts, not_before, not_after):
-        return (
-            VerificationResult.INVALID_CERT,
-            {
-                **meta,
-                "error": (
-                    f"Rekor integratedTime {rekor_ts.isoformat()} is outside "
-                    f"certificate validity window "
-                    f"[{not_before.isoformat()}, {not_after.isoformat()}]"
+                    "Rekor entry does not match this signature: "
+                    f"{', '.join(different)} differs"
                 ),
             },
         )
@@ -387,21 +327,21 @@ def _verify_parsed_inputs(
     sidecar: dict[str, Any],
     cert: x509.Certificate | None,
     trusted_root: Any,
-    offline: bool,
+    expected_signer: ExpectedSigner,
     strict: bool = False,
 ) -> tuple[VerificationResult, dict[str, Any]]:
     """Pure verification given all pre-read inputs.
 
     Implements steps 3-11 of Section 8.2. In default mode, all inputs are
-    pre-computed and no I/O occurs. In strict mode, step 9 performs a live
+    pre-computed and no I/O occurs. In strict mode, step 10 performs a live
     Rekor query (the only network call in this function).
 
     canonical_bytes: canonicalized skill file content (step 3 output)
     sidecar: validated sidecar dict from read_sidecar()
     cert: parsed leaf certificate, or None to parse from sidecar["certificate"]
     trusted_root: Sigstore TrustedRoot for chain validation, or None
-    offline: passed through to _verify_cert_chain fallback logic
-    strict: when True, perform live Rekor verification (steps 9+10)
+    expected_signer: the identity and issuer the certificate must carry
+    strict: when True, perform live Rekor verification (step 10)
     """
     meta: dict[str, Any] = {
         "signer": sidecar["signer"],
@@ -471,27 +411,30 @@ def _verify_parsed_inputs(
             {**meta, "error": f"Signature verification error: {e}"},
         )
 
-    # Step 7: Verify certificate chain.
+    # Step 7: Authenticate the signing time before anything relies on it.
+    entry = _verify_signed_timestamp(sidecar, trusted_root, meta)
+    if not isinstance(entry, LogEntry):
+        return entry
+    signed_at = datetime.datetime.fromtimestamp(entry.integrated_time, tz=datetime.UTC)
+
+    # Step 8: Verify certificate chain at that time.
     chain_result = _verify_cert_chain(
-        cert, meta, sidecar, offline=offline, trusted_root=trusted_root
+        cert, meta, sidecar, trusted_root=trusted_root, signed_at=signed_at
     )
     if chain_result is not None:
         return chain_result
 
-    # Step 8: Verify SAN matches signer field and EKU contains codeSigning
-    san_result = _verify_san_and_eku(cert, sidecar["signer"], meta)
+    # Step 9: Verify SAN, issuer and EKU
+    san_result = _verify_san_and_eku(cert, sidecar["signer"], expected_signer, meta)
     if san_result is not None:
         return san_result
+    meta = {**meta, "issuer": expected_signer.issuer}
 
-    # Step 9 (+10 in strict mode): Verify Rekor temporal binding.
+    # Step 10 (strict mode): Require the live log entry to match.
     if strict:
-        strict_result = _verify_strict_rekor(cert, sidecar, meta)
+        strict_result = _verify_strict_rekor(entry, meta)
         if strict_result is not None:
             return strict_result
-    else:
-        set_result = _verify_set_temporal_window(cert, sidecar["rekor_timestamp"], meta)
-        if set_result is not None:
-            return set_result
 
     # Step 11: SKILL_ID_MISMATCH owner-path check.
     id_mismatch = _verify_skill_id_owner(sidecar["skill_id"], sidecar["signer"], meta)
@@ -504,6 +447,7 @@ def _verify_parsed_inputs(
 def verify_skill(
     skill_file: Path,
     *,
+    expected_signer: ExpectedSigner,
     offline: bool = False,
     strict: bool = False,
 ) -> tuple[VerificationResult, dict[str, Any]]:
@@ -519,8 +463,9 @@ def verify_skill(
       3. Read skill file and compute canonical form
       4-11. Delegate to _verify_parsed_inputs()
 
-    The offline parameter controls TUF refresh behaviour for step 7.
-    The strict parameter enables live Rekor verification (steps 9+10).
+    The expected_signer is who the caller trusts to have signed the file.
+    With offline=True the cached trust root is used without refreshing it.
+    The strict parameter enables live Rekor verification (step 10).
 
     Raises:
         SkillSignError: The flags conflict or a file cannot be read.
@@ -551,25 +496,58 @@ def verify_skill(
 
     canonical_bytes = canonicalize(raw)
 
-    # Steps 4-11: Verification (strict mode does one Rekor query in step 9).
+    # Steps 4-11: Verification (strict mode does one Rekor query in step 10).
     trusted_root = _get_trusted_root(offline=offline)
-    if trusted_root is None and not offline:
-        trusted_root = _get_trusted_root(offline=True)
 
     return _verify_parsed_inputs(
-        canonical_bytes, sidecar, None, trusted_root, offline, strict=strict
+        canonical_bytes, sidecar, None, trusted_root, expected_signer, strict=strict
     )
+
+
+def certificate_issuer(cert: x509.Certificate) -> str | None:
+    """Return the OIDC issuer a Fulcio certificate records, or None."""
+    for oid, is_der in ((_ISSUER_V2_OID, True), (_ISSUER_V1_OID, False)):
+        try:
+            extension = cert.extensions.get_extension_for_oid(oid)
+        except x509.ExtensionNotFound:
+            continue
+        if not isinstance(extension.value, x509.UnrecognizedExtension):
+            return None
+        raw = extension.value.value
+        content = _der_utf8_content(raw) if is_der else raw
+        if content is None:
+            return None
+        try:
+            return content.decode("utf-8")
+        except UnicodeDecodeError:
+            return None
+    return None
+
+
+def _der_utf8_content(der: bytes) -> bytes | None:
+    """Return the content of a DER UTF8String, or None if it is not exactly one."""
+    if len(der) < 2 or der[0] != _DER_UTF8_STRING:
+        return None
+    length, start = der[1], 2
+    if length & 0x80:
+        start = 2 + (length & 0x7F)
+        length = int.from_bytes(der[2:start])
+    content = der[start:]
+    return content if len(content) == length else None
 
 
 def _verify_san_and_eku(
     cert: x509.Certificate,
-    expected_signer: str,
+    sidecar_signer: str,
+    expected_signer: ExpectedSigner,
     meta: dict[str, Any],
 ) -> tuple[VerificationResult, dict[str, Any]] | None:
-    """Verify the certificate SAN and EKU per Section 8.2 step 8.
+    """Verify the certificate SAN, issuer and EKU per Section 8.2 step 9.
 
-    Extracts the SAN from the certificate — tries URI first, then email.
-    Compares against the expected signer (case-sensitive exact match).
+    Extracts the SAN from the certificate, trying URI first, then email.
+    It must equal both the expected identity and the sidecar's signer, and the
+    certificate's issuer must equal the expected issuer (all case-sensitive
+    exact matches).
 
     Returns None if checks pass. Returns a failure tuple otherwise.
     """
@@ -587,18 +565,26 @@ def _verify_san_and_eku(
     except x509.ExtensionNotFound:
         pass
 
-    # Case-sensitive exact match per spec Section 8.2 step 8
-    if cert_san != expected_signer:
-        return (
-            VerificationResult.IDENTITY_MISMATCH,
-            {
-                **meta,
-                "error": (
-                    f"SAN mismatch: certificate has {cert_san!r}, "
-                    f"sidecar signer is {expected_signer!r}"
-                ),
-            },
+    # Case-sensitive exact match per spec Section 8.2 step 9
+    issuer = certificate_issuer(cert)
+    error: str | None = None
+    if cert_san != expected_signer.identity:
+        error = (
+            f"Signer mismatch: certificate has {cert_san!r}, "
+            f"expected {expected_signer.identity!r}"
         )
+    elif cert_san != sidecar_signer:
+        error = (
+            f"SAN mismatch: certificate has {cert_san!r}, "
+            f"sidecar signer is {sidecar_signer!r}"
+        )
+    elif issuer != expected_signer.issuer:
+        error = (
+            f"Issuer mismatch: certificate has {issuer!r}, "
+            f"expected {expected_signer.issuer!r}"
+        )
+    if error is not None:
+        return (VerificationResult.IDENTITY_MISMATCH, {**meta, "error": error})
 
     # Verify EKU contains id-kp-codeSigning (OID 1.3.6.1.5.5.7.3.3)
     try:

@@ -23,6 +23,14 @@ from .conftest import (
 
 pytestmark = pytest.mark.e2e
 
+# For files without a sidecar, where no signer is ever compared
+_ANY_SIGNER = [
+    "--signer",
+    "https://github.com/bruk-io",
+    "--signer-issuer",
+    "https://github.com/login/oauth",
+]
+
 
 @pytest.fixture
 def runner() -> CliRunner:
@@ -58,7 +66,9 @@ def test_verify_signed_file_exits_0(
     """Verify a signed file exits 0 with VERIFIED output."""
     skill_path = setup_signed_copy(signed_artifacts, tmp_path)
 
-    result = runner.invoke(cli, ["verify", str(skill_path)])
+    result = runner.invoke(
+        cli, ["verify", *signed_artifacts.verify_options, str(skill_path)]
+    )
 
     assert result.exit_code == 0, (
         f"Expected exit 0, got {result.exit_code}:\n{result.output}"
@@ -75,7 +85,9 @@ def test_verify_tampered_file_exits_1(
     skill_path = setup_signed_copy(signed_artifacts, tmp_path)
     skill_path.write_text("# TAMPERED\n\nModified after signing.\n")
 
-    result = runner.invoke(cli, ["verify", str(skill_path)])
+    result = runner.invoke(
+        cli, ["verify", *signed_artifacts.verify_options, str(skill_path)]
+    )
 
     assert result.exit_code == 1, (
         f"Expected exit 1, got {result.exit_code}:\n{result.output}"
@@ -87,7 +99,7 @@ def test_verify_unsigned_file_exits_2(runner: CliRunner, tmp_path: Path) -> None
     skill_path = tmp_path / "SKILL.md"
     skill_path.write_text(SKILL_CONTENT)
 
-    result = runner.invoke(cli, ["verify", str(skill_path)])
+    result = runner.invoke(cli, ["verify", *_ANY_SIGNER, str(skill_path)])
 
     assert result.exit_code == 2, (
         f"Expected exit 2, got {result.exit_code}:\n{result.output}"
@@ -112,7 +124,9 @@ def test_verify_multi_file_worst_exit(
     skill_b = dir_b / "SKILL.md"
     skill_b.write_text(SKILL_CONTENT)
 
-    result = runner.invoke(cli, ["verify", str(skill_a), str(skill_b)])
+    result = runner.invoke(
+        cli, ["verify", *signed_artifacts.verify_options, str(skill_a), str(skill_b)]
+    )
 
     assert result.exit_code == 2, (
         f"Expected exit 2 (worst of VERIFIED+UNSIGNED), "
@@ -130,7 +144,9 @@ def test_verify_output_format(
     """VERIFIED output includes signer, skill_id, and skill_version."""
     skill_path = setup_signed_copy(signed_artifacts, tmp_path)
 
-    result = runner.invoke(cli, ["verify", str(skill_path)])
+    result = runner.invoke(
+        cli, ["verify", *signed_artifacts.verify_options, str(skill_path)]
+    )
 
     assert result.exit_code == 0
     assert "Signer:" in result.output
@@ -149,7 +165,9 @@ def test_verify_strict_mode(
     """--strict performs live Rekor query and still returns VERIFIED."""
     skill_path = setup_signed_copy(signed_artifacts, tmp_path)
 
-    result = runner.invoke(cli, ["verify", "--strict", str(skill_path)])
+    result = runner.invoke(
+        cli, ["verify", *signed_artifacts.verify_options, "--strict", str(skill_path)]
+    )
 
     assert result.exit_code == 0, (
         f"Expected exit 0, got {result.exit_code}:\n{result.output}"
@@ -211,7 +229,9 @@ def test_unsign_removes_sidecar(
     assert not sidecar_path.exists()
 
     # Verify now returns UNSIGNED
-    verify_result = runner.invoke(cli, ["verify", str(skill_path)])
+    verify_result = runner.invoke(
+        cli, ["verify", *signed_artifacts.verify_options, str(skill_path)]
+    )
     assert verify_result.exit_code == 2
 
 
@@ -236,7 +256,16 @@ def test_verify_format_json(
     """--format json produces valid JSON with real Sigstore data."""
     skill_path = setup_signed_copy(signed_artifacts, tmp_path)
 
-    result = runner.invoke(cli, ["--format", "json", "verify", str(skill_path)])
+    result = runner.invoke(
+        cli,
+        [
+            "--format",
+            "json",
+            "verify",
+            *signed_artifacts.verify_options,
+            str(skill_path),
+        ],
+    )
 
     assert result.exit_code == 0
     data = json.loads(result.output)
@@ -276,7 +305,9 @@ def test_quiet_verify_no_output(
     """--quiet suppresses all output, exit code still works."""
     skill_path = setup_signed_copy(signed_artifacts, tmp_path)
 
-    result = runner.invoke(cli, ["--quiet", "verify", str(skill_path)])
+    result = runner.invoke(
+        cli, ["--quiet", "verify", *signed_artifacts.verify_options, str(skill_path)]
+    )
 
     assert result.exit_code == 0
     assert result.output.strip() == ""
@@ -287,7 +318,7 @@ def test_quiet_verify_unsigned_no_output(runner: CliRunner, tmp_path: Path) -> N
     skill_path = tmp_path / "SKILL.md"
     skill_path.write_text(SKILL_CONTENT)
 
-    result = runner.invoke(cli, ["--quiet", "verify", str(skill_path)])
+    result = runner.invoke(cli, ["--quiet", "verify", *_ANY_SIGNER, str(skill_path)])
 
     assert result.exit_code == 2
     assert result.output.strip() == ""

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from skillsign.verify import VerificationResult, verify_skill
+from skillsign.verify import ExpectedSigner, VerificationResult, verify_skill
 
 from .conftest import (
     SKILL_CONTENT,
@@ -21,6 +21,11 @@ from .conftest import (
 )
 
 pytestmark = pytest.mark.e2e
+
+# For files without a sidecar, where no signer is ever compared
+_ANY_SIGNER = ExpectedSigner(
+    "https://github.com/bruk-io", "https://github.com/login/oauth"
+)
 
 
 # --- Sign + verify round trip (uses session fixture, no extra auth) ---
@@ -42,7 +47,9 @@ def test_sign_and_verify_round_trip(
 
     # Copy and verify through the verification engine
     skill_file = setup_signed_copy(signed_artifacts, tmp_path)
-    result, meta = verify_skill(skill_file)
+    result, meta = verify_skill(
+        skill_file, expected_signer=signed_artifacts.expected_signer
+    )
     assert result == VerificationResult.VERIFIED, (
         f"Expected VERIFIED, got {result}: {meta}"
     )
@@ -61,7 +68,9 @@ def test_verify_tampered_file(
     skill_file = setup_signed_copy(signed_artifacts, tmp_path)
     skill_file.write_text("# TAMPERED\n\nModified after signing.\n")
 
-    result, meta = verify_skill(skill_file)
+    result, meta = verify_skill(
+        skill_file, expected_signer=signed_artifacts.expected_signer
+    )
     assert result == VerificationResult.TAMPERED, (
         f"Expected TAMPERED, got {result}: {meta}"
     )
@@ -72,7 +81,7 @@ def test_verify_unsigned(tmp_path: Path) -> None:
     skill_file = tmp_path / "SKILL.md"
     skill_file.write_text(SKILL_CONTENT)
 
-    result, _meta = verify_skill(skill_file)
+    result, _meta = verify_skill(skill_file, expected_signer=_ANY_SIGNER)
     assert result == VerificationResult.UNSIGNED
 
 
@@ -84,7 +93,9 @@ def test_verify_malformed_sidecar(
     sidecar_path = Path(str(skill_file) + ".skillsign")
     sidecar_path.write_text("not valid yaml: :::{{garbage")
 
-    result, _meta = verify_skill(skill_file)
+    result, _meta = verify_skill(
+        skill_file, expected_signer=signed_artifacts.expected_signer
+    )
     assert result == VerificationResult.MALFORMED_SIDECAR
 
 
@@ -109,7 +120,9 @@ def test_verify_identity_mismatch(
         raw.replace(f"signer: {original_signer}", f"signer: {fake}", 1)
     )
 
-    result, _meta = verify_skill(skill_file)
+    result, _meta = verify_skill(
+        skill_file, expected_signer=signed_artifacts.expected_signer
+    )
     assert result == VerificationResult.IDENTITY_MISMATCH
 
 
@@ -129,7 +142,9 @@ def test_verify_skill_id_mismatch(
         raw.replace(f"skill_id: {SKILL_ID}", f"skill_id: {fake_id}", 1)
     )
 
-    result, _meta = verify_skill(skill_file)
+    result, _meta = verify_skill(
+        skill_file, expected_signer=signed_artifacts.expected_signer
+    )
     # skill_id is part of the signed digest input (Section 5.2), so
     # changing it causes a digest mismatch before the owner check runs.
     assert result == VerificationResult.TAMPERED

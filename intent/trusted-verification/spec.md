@@ -43,7 +43,7 @@ When the trust root cannot be refreshed, each signed file is INVALID_CERT with a
 
 ### R10: an argument that names an existing path is checked as that path
 
-A file called `deploy[1]/SKILL.md` is verified itself, not treated as a pattern.
+A file called `deploy[1]/SKILL.md` is verified itself, not treated as a pattern. If the argument, read as a pattern, matches other files as well (a file literally called `skills/*.md` beside `skills/a.md`), it has two readings: the command exits `10` with a message saying how to escape it.
 
 ### R11: an argument that matches no file makes the command exit 10
 
@@ -72,6 +72,7 @@ The owner can override any of these.
 1. The default mode verifies the SET and trusts only its authenticated time.
 2. Success requires an expected signer and an expected issuer, from flags or policy.
 3. GitHub identities and email identities are accepted, and only when named explicitly.
+4. An argument that names an existing path and also matches other files as a pattern exits `10`, rather than one reading being picked.
 
 ### Expected signer
 
