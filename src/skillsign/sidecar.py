@@ -22,6 +22,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 from cryptography import x509
+from cryptography.hazmat.primitives.serialization import Encoding
 from strictyaml import Int, Map, Seq, Str, load
 from strictyaml import Optional as StrictOptional
 
@@ -72,8 +73,16 @@ _PEM_KEYS = frozenset({"certificate", "certificate_chain"})
 # A writer's scalar never starts a flow collection, which is costly to parse
 _SCALAR_LINE = re.compile(r"([a-z_]+): [^\[{ ].*")
 _PATH_PREFIX = "  - path: "
-_FILE_LINE = re.compile(
-    r'  - path: ".*"|    sha256: [0-9a-f]{64}|    executable: (?:true|false)'
+# The three lines of one entry of files, in order. The path is one JSON string.
+_FILE_LINES = (
+    re.compile(r'  - path: "(?:[^"\\]|\\(?:["\\bfnrt]|u[0-9a-f]{4}))*+"'),
+    re.compile(r"    sha256: [0-9a-f]{64}"),
+    re.compile(r"    executable: (?:true|false)"),
+)
+# Characters the writer never puts in a sidecar as they are. YAML ends a line at
+# some of them, which would hide lines from the layout check.
+_UNWRITTEN_CHARACTER = re.compile(
+    "[\x00-\x09\x0b-\x1f\x7f-\x9f\u2028\u2029\ufeff\ufffe\uffff]"
 )
 # Characters that JSON leaves raw and YAML does not keep in a quoted scalar
 _YAML_ESCAPES = str.maketrans(
@@ -101,6 +110,28 @@ _SIDECAR_SCHEMA = Map(
 
 
 # --- Writer ---
+
+
+def require_writable_skill_version(skill_version: str) -> None:
+    """Require a skill_version that reads back from a sidecar as it was written.
+
+    The sidecar holds it as a plain scalar, which YAML reads differently for
+    some values. Signing checks this before anything is logged.
+
+    Raises:
+        SkillSignError: The value would not read back.
+    """
+    line = f"skill_version: {skill_version}"
+    read_back = None
+    if _SCALAR_LINE.fullmatch(line):
+        with contextlib.suppress(Exception):
+            schema = Map({"skill_version": Str()})
+            read_back = load(f"{line}\n", schema).data["skill_version"]
+    if read_back != skill_version:
+        raise SkillSignError(
+            f"skill_version cannot be written to a sidecar: {skill_version!r}",
+            exit_code=10,
+        )
 
 
 def write_sidecar(sidecar_data: dict[str, Any], output_path: Path) -> None:
@@ -346,6 +377,9 @@ def _validate_rekor_log_id(log_id: str) -> None:
 def _validate_base64(value: str, field_name: str) -> None:
     """Validate that value is a non-empty RFC 4648 §4 Base64 string.
 
+    Only the canonical encoding is accepted: the unused bits of the last
+    character are zero, as sign writes them.
+
     Raises:
         MalformedSidecarError: The value is invalid.
     """
@@ -362,6 +396,9 @@ def _validate_base64(value: str, field_name: str) -> None:
 
     if len(decoded) == 0:
         raise MalformedSidecarError(f"{field_name} Base64 decodes to empty bytes")
+
+    if base64.b64encode(decoded).decode("ascii") != value:
+        raise MalformedSidecarError(f"{field_name} is not canonical Base64")
 
 
 def _validate_pem(value: str, field_name: str) -> None:
@@ -456,11 +493,19 @@ def _require_writer_layout(text: str) -> None:
         MalformedSidecarError: A line is one the writer does not produce.
         SidecarTooLargeError: It lists more files than a skill may have.
     """
+    if found := _UNWRITTEN_CHARACTER.search(text):
+        number = text.count("\n", 0, found.start()) + 1
+        raise MalformedSidecarError(
+            f"line {number} of the sidecar holds a character that sign does not "
+            f"write: U+{ord(found[0]):04X}"
+        )
+
     lines = text.removesuffix("\n").split("\n")
     seen: set[str] = set()
     block: str | None = None
     block_lines = 0
     files = 0
+    file_lines = 0
     for number, line in enumerate(lines, start=1):
         refusal = f"line {number} of the sidecar is not as sign writes it"
         if not line.startswith(" "):
@@ -478,7 +523,8 @@ def _require_writer_layout(text: str) -> None:
             block_lines += 1
             if not line.startswith("  ") or block_lines > _MAX_PEM_LINES:
                 raise MalformedSidecarError(refusal)
-        elif block == "files" and _FILE_LINE.fullmatch(line):
+        elif block == "files" and _FILE_LINES[file_lines % 3].fullmatch(line):
+            file_lines += 1
             files += line.startswith(_PATH_PREFIX)
             if files > _MAX_FILES:
                 raise SidecarTooLargeError(
@@ -512,17 +558,25 @@ def _parse_files(items: list[dict[str, str]]) -> tuple[FileEntry, ...]:
     return tuple(entries)
 
 
-def _require_parsable_certificate(pem: str, field_name: str) -> None:
-    """Require a certificate whose parts can all be read.
+def _require_written_certificates(pem: str, field_name: str) -> list[x509.Certificate]:
+    """Return the certificates of a field that holds them and nothing else.
+
+    Every part of each can be read, and the field is their PEM serialisation,
+    with no text before, between or after them.
 
     Raises:
-        MalformedSidecarError: It cannot be parsed.
+        MalformedSidecarError: It cannot be parsed, or holds anything else.
     """
     try:
-        for cert in x509.load_pem_x509_certificates(pem.encode()):
+        certs = x509.load_pem_x509_certificates(pem.encode())
+        for cert in certs:
             _ = cert.subject, cert.issuer, cert.extensions, cert.public_key()
+        written = b"".join(cert.public_bytes(Encoding.PEM) for cert in certs)
     except Exception as e:
         raise MalformedSidecarError(f"{field_name} cannot be parsed: {e}") from e
+    if written.decode("ascii") != pem:
+        raise MalformedSidecarError(f"{field_name} is not as sign writes it")
+    return certs
 
 
 def read_sidecar(sidecar_path: Path) -> dict[str, Any]:
@@ -613,13 +667,14 @@ def read_sidecar(sidecar_path: Path) -> dict[str, Any]:
 
     # certificate: must contain PEM header/footer
     _validate_pem(data["certificate"], "certificate")
-    _require_parsable_certificate(data["certificate"], "certificate")
+    if len(_require_written_certificates(data["certificate"], "certificate")) != 1:
+        raise MalformedSidecarError("certificate must hold exactly one certificate")
 
     # certificate_chain: optional; if present, must contain PEM content
     cert_chain: str | None = data.get("certificate_chain")
     if cert_chain is not None:
         _validate_pem(cert_chain, "certificate_chain")
-        _require_parsable_certificate(cert_chain, "certificate_chain")
+        _require_written_certificates(cert_chain, "certificate_chain")
 
     # signature: non-empty Base64
     _validate_base64(data["signature"], "signature")
