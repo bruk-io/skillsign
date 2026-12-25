@@ -1,5 +1,7 @@
 """Manifest format per Section 7.3 of the SkillSign spec."""
 
+from dataclasses import dataclass
+
 from strictyaml import Map, Str, YAMLError, load
 
 from skillsign.domain.digest import validate_skill_id, validate_skill_version
@@ -9,8 +11,16 @@ _MAX_MANIFEST_SIZE = 65_536  # 64KB
 _MANIFEST_SCHEMA = Map({"skill_id": Str(), "skill_version": Str()})
 
 
-def parse_manifest(raw: bytes) -> tuple[str, str]:
-    """Validate the bytes of skillsign.yaml, returning (skill_id, skill_version).
+@dataclass(frozen=True)
+class Manifest:
+    """What skillsign.yaml says about a skill."""
+
+    skill_id: str
+    skill_version: str
+
+
+def parse_manifest(raw: bytes) -> Manifest:
+    """Validate the bytes of skillsign.yaml, returning its Manifest.
 
     Parse with YAML 1.2 semantics and Section 6.1 restrictions:
     no duplicate keys, no anchors/aliases, no tags, no multi-document streams,
@@ -44,4 +54,4 @@ def parse_manifest(raw: bytes) -> tuple[str, str]:
     skill_id = validate_skill_id(data["skill_id"])
     skill_version = validate_skill_version(data["skill_version"])
 
-    return skill_id, skill_version
+    return Manifest(skill_id, skill_version)

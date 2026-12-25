@@ -6,6 +6,7 @@ import json
 import os
 import sys
 from collections.abc import Callable, Sequence
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +19,7 @@ from skillsign.domain.exit_codes import EXIT_CLI_ERROR, EXIT_UNSIGNED
 from skillsign.domain.sidecar import certificate_names
 from skillsign.presentation.edges import Edges
 from skillsign.presentation.output import (
+    VerifyRow,
     error_lines,
     format_files_to_sign,
     format_inspect_output,
@@ -309,7 +311,7 @@ def sign(ctx: click.Context, file: str, *, force: bool = False) -> None:
         sys.exit(e.exit_code)
 
     sidecar_path_str = str(sidecar_path)
-    signer = sidecar_data["signer"]
+    signer = sidecar_data.signer
     _output(
         ctx,
         lambda: format_sign_output(str(skill_path), sidecar_path_str, signer),
@@ -317,7 +319,7 @@ def sign(ctx: click.Context, file: str, *, force: bool = False) -> None:
             "file": str(skill_path),
             "sidecar": sidecar_path_str,
             "signer": signer,
-            "files": [entry.path for entry in sidecar_data["files"]],
+            "files": [entry.path for entry in sidecar_data.files],
         },
     )
 
@@ -368,13 +370,13 @@ def verify(
         sys.exit(e.exit_code)
 
     worst_exit = 0
-    results: list[dict[str, Any]] = []
+    results: list[VerifyRow] = []
     text_lines: list[str] = []
 
     for file in expanded:
         skill_path = Path(file)
         try:
-            result, meta = verify_skill(
+            outcome = verify_skill(
                 skill_path,
                 edges=_edges(ctx),
                 expected_signer=expected_signer,
@@ -390,39 +392,31 @@ def verify(
             if _EXIT_SEVERITY[exit_code] > _EXIT_SEVERITY[worst_exit]:
                 worst_exit = exit_code
             results.append(
-                {
-                    "file": file,
-                    "result": "ERROR",
-                    "exit_code": exit_code,
-                    "signer": None,
-                    "issuer": None,
-                    "skill_id": None,
-                    "skill_version": None,
-                    "error": escape_path(message),
-                }
+                VerifyRow(file, "ERROR", exit_code, error=escape_path(message))
             )
             continue
 
+        result, details = outcome.result, outcome.details
         code = exit_code_for(result)
         if _EXIT_SEVERITY.get(code, 0) > _EXIT_SEVERITY.get(worst_exit, 0):
             worst_exit = code
-        text_lines.append(format_verification_output(file, result.value, meta))
+        text_lines.append(format_verification_output(file, result.value, details))
         results.append(
-            {
-                "file": file,
-                "result": result.value,
-                "exit_code": code,
-                "signer": meta.get("signer"),
-                "issuer": meta.get("issuer"),
-                "skill_id": meta.get("skill_id"),
-                "skill_version": meta.get("skill_version"),
-                "error": "\n".join(error_lines(meta)) or None,
-            }
+            VerifyRow(
+                file=file,
+                result=result.value,
+                exit_code=code,
+                signer=details.signer,
+                issuer=details.issuer,
+                skill_id=details.skill_id,
+                skill_version=details.skill_version,
+                error="\n".join(error_lines(details)) or None,
+            )
         )
 
     checked = len(text_lines)
     text_lines.append(f"{checked} {'file' if checked == 1 else 'files'} checked")
-    _output(ctx, lambda: "\n".join(text_lines), results)
+    _output(ctx, lambda: "\n".join(text_lines), [asdict(row) for row in results])
     sys.exit(worst_exit)
 
 
@@ -451,23 +445,23 @@ def inspect(ctx: click.Context, file: str) -> None:
         _error(ctx, f"Error: {e}")
         sys.exit(e.exit_code)
 
-    subject_cn, issuer_cn = certificate_names(data["certificate"])
+    subject_cn, issuer_cn = certificate_names(data.certificate)
     _output(
         ctx,
         lambda: format_inspect_output(file, data, subject_cn, issuer_cn),
         {
             "file": file,
             "signed": True,
-            "signer": data["signer"],
-            "skill_id": data["skill_id"],
-            "skill_version": data["skill_version"],
-            "timestamp": data["timestamp"],
-            "digest": data["digest"],
-            "rekor_log_id": data["rekor_log_id"],
-            "rekor_timestamp": data["rekor_timestamp"],
+            "signer": data.signer,
+            "skill_id": data.skill_id,
+            "skill_version": data.skill_version,
+            "timestamp": data.timestamp,
+            "digest": data.digest,
+            "rekor_log_id": data.rekor_log_id,
+            "rekor_timestamp": data.rekor_timestamp,
             "cert_subject_cn": subject_cn,
             "cert_issuer_cn": issuer_cn,
-            "files": [entry.path for entry in data.get("files", ())],
+            "files": [entry.path for entry in data.files],
         },
     )
 

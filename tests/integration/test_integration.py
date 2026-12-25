@@ -21,7 +21,8 @@ from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
 from skillsign.app import cli
 from skillsign.domain.digest import compute_skill_digest
-from skillsign.presentation.skills import read_sidecar, read_skill_tree
+from skillsign.presentation.skills import read_skill_tree
+from tests.adapters import read_sidecar
 from tests.conftest import (
     ISSUER,
     TEST_CA_CERT,

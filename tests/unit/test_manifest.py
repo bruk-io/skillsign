@@ -3,7 +3,7 @@
 import pytest
 
 from skillsign.domain.errors import SkillSignError
-from skillsign.presentation.skills import read_manifest
+from tests.adapters import read_manifest
 
 # --- Happy path ---
 

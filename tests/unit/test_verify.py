@@ -5,7 +5,6 @@ from typing import Any
 
 import pytest
 
-from skillsign.app import real_edges
 from skillsign.domain.errors import SkillSignError
 from skillsign.domain.skill_tree import RefusedEntry, SkillTree
 from skillsign.domain.verify import (
@@ -19,7 +18,7 @@ from skillsign.domain.verify import (
     judge_owner,
 )
 from skillsign.presentation.verify import as_trust
-from skillsign.presentation.verify import verify_skill as _verify_skill
+from tests.adapters import as_meta, as_sidecar, verify_skill
 from tests.conftest import (
     ISSUER,
     ISSUER_V1_OID,
@@ -34,11 +33,6 @@ from tests.conftest import (
     now_timestamp,
 )
 
-
-def verify_skill(*args, **kwargs):
-    return _verify_skill(*args, edges=real_edges(), **kwargs)
-
-
 _EXPECTED = ExpectedSigner(SIGNER_URL, ISSUER)
 _CONTENT = b"# My Skill\n\nDoes stuff.\n"
 _ROOT = FakeTrustedRoot()
@@ -52,10 +46,11 @@ def _verify(
     expected: ExpectedSigner = _EXPECTED,
 ) -> tuple[VerificationResult, dict[str, Any]]:
     tree = SkillTree(entries=(file_entry("SKILL.md", content),), refused=())
-    judged = judge(tree, sidecar, None, as_trust(trusted_root), expected)
+    typed = as_sidecar(sidecar)
+    judged = judge(tree, typed, None, as_trust(trusted_root), expected)
     if judged.entry is None:
-        return (judged.result, judged.meta)
-    return judge_owner(sidecar, judged.meta)
+        return as_meta(judged.outcome)
+    return as_meta(judge_owner(typed, judged.outcome.details))
 
 
 # ---------------------------------------------------------------------------

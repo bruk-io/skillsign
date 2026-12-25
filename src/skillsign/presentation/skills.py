@@ -9,7 +9,6 @@ import os
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
 
 from skillsign.domain import sidecar as sidecar_format
 from skillsign.domain import skill_tree as rules
@@ -20,8 +19,8 @@ from skillsign.domain.errors import (
     SkillSignError,
 )
 from skillsign.domain.files import select_skill_files
-from skillsign.domain.manifest import parse_manifest
-from skillsign.domain.sidecar import parse_sidecar, render_sidecar
+from skillsign.domain.manifest import Manifest, parse_manifest
+from skillsign.domain.sidecar import Sidecar, parse_sidecar, render_sidecar
 from skillsign.domain.skill_tree import RefusedEntry, SkillTree
 from skillsign.infra import files, manifest, sidecar, skill_tree
 from skillsign.infra.errors import InfraError, SidecarNotRegular, SidecarTooLarge
@@ -123,7 +122,7 @@ def read_skill_tree(skill_file: Path) -> SkillTree:
     )
 
 
-def read_sidecar(sidecar_path: Path) -> dict[str, Any]:
+def read_sidecar(sidecar_path: Path) -> Sidecar:
     """Read and validate a .skillsign sidecar file.
 
     It raises SidecarNotRegularError when it is a link or a special file.
@@ -138,7 +137,7 @@ def read_sidecar(sidecar_path: Path) -> dict[str, Any]:
     return parse_sidecar(raw, sidecar_path.name)
 
 
-def write_sidecar(sidecar_data: dict[str, Any], output_path: Path) -> None:
+def write_sidecar(sidecar_data: Sidecar, output_path: Path) -> None:
     """Write sidecar data to a .skillsign file atomically.
 
     It raises SkillSignError when the sidecar cannot be written.
@@ -157,8 +156,8 @@ def remove_sidecar(path: Path) -> None:
         sidecar.remove(path)
 
 
-def read_manifest(manifest_path: Path) -> tuple[str, str]:
-    """Read and validate skillsign.yaml, returning (skill_id, skill_version).
+def read_manifest(manifest_path: Path) -> Manifest:
+    """Read and validate skillsign.yaml, returning its Manifest.
 
     It raises SkillSignError when the manifest is missing, unreadable or invalid.
     """

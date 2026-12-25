@@ -17,9 +17,8 @@ from cryptography.hazmat.primitives.asymmetric.utils import Prehashed
 from cryptography.hazmat.primitives.hashes import SHA256
 from cryptography.hazmat.primitives.serialization import Encoding
 
-from skillsign.app import real_edges
-from skillsign.presentation.sign import sign_skill as _sign_skill
-from skillsign.presentation.skills import find_sidecar, write_sidecar
+from skillsign.presentation.skills import find_sidecar
+from tests.adapters import sign_skill, write_sidecar
 from tests.conftest import (
     SIGNER_URL,
     SKILL_ID,
@@ -31,11 +30,6 @@ from tests.conftest import (
     sign_set,
     write_sidecar_yaml,
 )
-
-
-def sign_skill(*args, **kwargs):
-    return _sign_skill(*args, edges=real_edges(), **kwargs)
-
 
 pytestmark = pytest.mark.integration
 

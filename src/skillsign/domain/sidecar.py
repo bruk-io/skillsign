@@ -13,6 +13,7 @@ import datetime
 import json
 import re
 from collections.abc import Sequence
+from dataclasses import dataclass, replace
 from typing import Any
 from urllib.parse import urlparse
 
@@ -102,6 +103,26 @@ _SIDECAR_SCHEMA = Map(
 )
 
 
+@dataclass(frozen=True)
+class Sidecar:
+    """The fields of a .skillsign file (Section 6.2)."""
+
+    version: int
+    skill_id: str
+    skill_version: str
+    signer: str
+    timestamp: str
+    digest: str
+    rekor_log_id: str
+    rekor_log_index: int
+    rekor_timestamp: str
+    rekor_set: str
+    certificate: str
+    signature: str
+    files: tuple[FileEntry, ...]
+    certificate_chain: str | None = None
+
+
 # --- Writer ---
 
 
@@ -127,7 +148,7 @@ def require_writable_skill_version(skill_version: str) -> None:
         )
 
 
-def render_sidecar(sidecar_data: dict[str, Any]) -> str:
+def render_sidecar(sidecar_data: Sidecar) -> str:
     """Return the text of a .skillsign YAML file for this sidecar data.
 
     Writes fields in the canonical order defined by Section 6.1:
@@ -151,28 +172,28 @@ def render_sidecar(sidecar_data: dict[str, Any]) -> str:
     return yaml_content
 
 
-def _build_yaml(data: dict[str, Any]) -> str:
+def _build_yaml(data: Sidecar) -> str:
     """Construct the YAML string for the sidecar in canonical field order."""
     lines: list[str] = []
 
     # Fields in canonical order per Section 6.1
-    _append_scalar(lines, "version", data["version"])
-    _append_scalar(lines, "skill_id", data["skill_id"])
-    _append_scalar(lines, "skill_version", data["skill_version"])
-    _append_scalar(lines, "signer", data["signer"])
-    _append_scalar(lines, "timestamp", data["timestamp"])
-    _append_scalar(lines, "digest", data["digest"])
-    _append_scalar(lines, "rekor_log_id", data["rekor_log_id"])
-    _append_scalar(lines, "rekor_log_index", data["rekor_log_index"])
-    _append_scalar(lines, "rekor_timestamp", data["rekor_timestamp"])
-    _append_scalar(lines, "rekor_set", data["rekor_set"])
-    _append_literal_block(lines, "certificate", data["certificate"])
+    _append_scalar(lines, "version", data.version)
+    _append_scalar(lines, "skill_id", data.skill_id)
+    _append_scalar(lines, "skill_version", data.skill_version)
+    _append_scalar(lines, "signer", data.signer)
+    _append_scalar(lines, "timestamp", data.timestamp)
+    _append_scalar(lines, "digest", data.digest)
+    _append_scalar(lines, "rekor_log_id", data.rekor_log_id)
+    _append_scalar(lines, "rekor_log_index", data.rekor_log_index)
+    _append_scalar(lines, "rekor_timestamp", data.rekor_timestamp)
+    _append_scalar(lines, "rekor_set", data.rekor_set)
+    _append_literal_block(lines, "certificate", data.certificate)
 
-    if "certificate_chain" in data and data["certificate_chain"]:
-        _append_literal_block(lines, "certificate_chain", data["certificate_chain"])
+    if data.certificate_chain:
+        _append_literal_block(lines, "certificate_chain", data.certificate_chain)
 
-    _append_scalar(lines, "signature", data["signature"])
-    _append_files(lines, data["files"])
+    _append_scalar(lines, "signature", data.signature)
+    _append_files(lines, data.files)
 
     return "\n".join(lines) + "\n"
 
@@ -515,7 +536,7 @@ def _require_written_certificates(pem: str, field_name: str) -> list[x509.Certif
     return certs
 
 
-def parse_sidecar(raw: bytes, sidecar_name: str) -> dict[str, Any]:
+def parse_sidecar(raw: bytes, sidecar_name: str) -> Sidecar:
     """Parse and validate the bytes of a .skillsign sidecar file per Section 6.2.
 
     Parse with YAML 1.2 semantics and Section 6.1 restrictions:
@@ -523,7 +544,7 @@ def parse_sidecar(raw: bytes, sidecar_name: str) -> dict[str, Any]:
     Validate all required fields, and require the bytes to be exactly what the
     writer makes of them. The size limit is checked where the file is read.
 
-    Returns a dict with all parsed and validated sidecar fields.
+    Returns every field, parsed and validated.
 
     It raises SidecarTooLargeError when it lists more files than a skill may
     have.
@@ -611,31 +632,33 @@ def parse_sidecar(raw: bytes, sidecar_name: str) -> dict[str, Any]:
 
     files = _parse_files(data["files"])
 
+    result = Sidecar(
+        version=version,
+        skill_id=skill_id,
+        skill_version=skill_version,
+        signer=data["signer"],
+        timestamp=data["timestamp"],
+        digest=data["digest"],
+        rekor_log_id=data["rekor_log_id"],
+        rekor_log_index=rekor_log_index,
+        rekor_timestamp=data["rekor_timestamp"],
+        rekor_set=data["rekor_set"],
+        certificate=data["certificate"],
+        signature=data["signature"],
+        files=files,
+        certificate_chain=cert_chain,
+    )
+
     # The values as parsed, so that nothing trimmed or reread can differ
+    as_parsed = replace(
+        result, skill_id=data["skill_id"], skill_version=data["skill_version"]
+    )
     try:
-        written = _build_yaml({**data, "files": files})
+        written = _build_yaml(as_parsed)
     except SkillSignError as e:
         raise MalformedSidecarError(str(e)) from e
     if written != text:
         raise MalformedSidecarError("sidecar is not exactly as sign writes it")
-
-    result: dict[str, Any] = {
-        "version": version,
-        "skill_id": skill_id,
-        "skill_version": skill_version,
-        "signer": data["signer"],
-        "timestamp": data["timestamp"],
-        "digest": data["digest"],
-        "rekor_log_id": data["rekor_log_id"],
-        "rekor_log_index": rekor_log_index,
-        "rekor_timestamp": data["rekor_timestamp"],
-        "rekor_set": data["rekor_set"],
-        "certificate": data["certificate"],
-        "signature": data["signature"],
-        "files": files,
-    }
-    if cert_chain is not None:
-        result["certificate_chain"] = cert_chain
 
     return result
 

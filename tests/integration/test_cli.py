@@ -13,6 +13,7 @@ from click.testing import CliRunner
 
 from skillsign.app import cli
 from skillsign.domain.errors import SkillSignError
+from tests.adapters import as_sidecar
 from tests.conftest import ISSUER, SIGNER_EMAIL, SIGNER_URL, FakeTrustedRoot
 from tests.integration.conftest import make_skill, setup_files, sign_to_disk
 
@@ -246,7 +247,10 @@ def test_quiet_sign_suppresses_output(runner: CliRunner) -> None:
             "files": (),
         }
         with (
-            patch("skillsign.presentation.sign.sign_skill", return_value=mock_sidecar),
+            patch(
+                "skillsign.presentation.sign.sign_skill",
+                return_value=as_sidecar(mock_sidecar),
+            ),
             patch("skillsign.presentation.skills.write_sidecar"),
         ):
             result = runner.invoke(cli, ["--quiet", "sign", str(skill_path)])

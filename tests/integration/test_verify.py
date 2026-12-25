@@ -19,14 +19,13 @@ from cryptography.hazmat.primitives.asymmetric.ec import ECDSA
 from cryptography.hazmat.primitives.asymmetric.utils import Prehashed
 from cryptography.hazmat.primitives.hashes import SHA256
 
-from skillsign.app import real_edges
 from skillsign.domain import skill_tree
 from skillsign.domain.digest import compute_skill_digest
 from skillsign.domain.errors import SkillSignError
-from skillsign.domain.log_entry import log_entry_from_sidecar
 from skillsign.domain.verify import ExpectedSigner, VerificationResult, exit_code_for
-from skillsign.presentation.skills import read_sidecar, read_skill_tree
-from skillsign.presentation.verify import verify_skill as _verify_skill
+from skillsign.infra.rekor import RekorRecord
+from skillsign.presentation.skills import read_skill_tree
+from tests.adapters import log_entry_from_sidecar, read_sidecar, verify_skill
 from tests.conftest import (
     ISSUER,
     SIGNER_EMAIL,
@@ -39,11 +38,6 @@ from tests.conftest import (
     write_sidecar_yaml,
 )
 from tests.integration.conftest import make_skill, setup_files, sign_to_disk
-
-
-def verify_skill(*args, **kwargs):
-    return _verify_skill(*args, edges=real_edges(), **kwargs)
-
 
 _EXPECTED = ExpectedSigner(SIGNER_URL, ISSUER)
 
@@ -245,6 +239,14 @@ def _rekor_entry(sidecar_path: Path) -> dict[str, Any]:
 
 
 def _strict(skill_path: Path, **rekor: Any) -> tuple[VerificationResult, dict]:
+    if isinstance(rekor.get("return_value"), dict):
+        answer = rekor["return_value"]
+        rekor["return_value"] = RekorRecord(
+            body=answer.get("body", ""),
+            integratedTime=answer.get("integratedTime"),
+            logID=answer.get("logID"),
+            logIndex=answer.get("logIndex"),
+        )
     with patch("skillsign.infra.rekor.query_rekor_entry", **rekor):
         return verify_skill(skill_path, expected_signer=_EXPECTED, strict=True)
 

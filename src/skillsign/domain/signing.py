@@ -1,17 +1,31 @@
 """The decisions of the signing algorithm, Section 7.2.1 of the SkillSign spec."""
 
 import base64
-from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any
 
 from cryptography import x509
 
 from skillsign.domain.digest import FileEntry, escape_path
 from skillsign.domain.errors import SkillSignError
+from skillsign.domain.manifest import Manifest
+from skillsign.domain.sidecar import Sidecar
 from skillsign.domain.skill_tree import SkillName, SkillTree
 
 _SIDECAR_VERSION = 2
+
+
+@dataclass(frozen=True)
+class SignedEntry:
+    """What the signing service answered for one digest."""
+
+    signature: bytes
+    certificate: str
+    certificate_chain: str | None
+    log_id: bytes
+    log_index: int
+    integrated_time: int
+    signed_entry_timestamp: bytes
 
 
 def require_skill_file_name(name: str, shown: str) -> None:
@@ -62,20 +76,13 @@ def entries_to_sign(
 
 
 def assemble_sidecar(
+    signed: SignedEntry,
     *,
-    signature: bytes,
-    certificate: str,
-    certificate_chain: str | None,
-    log_id: bytes,
-    log_index: int,
-    integrated_time: int,
-    signed_entry_timestamp: bytes,
-    skill_id: str,
-    skill_version: str,
+    manifest: Manifest,
     digest_bytes: bytes,
-    entries: Sequence[FileEntry],
+    entries: tuple[FileEntry, ...],
     timestamp: str,
-) -> dict[str, Any]:
+) -> Sidecar:
     """Build the sidecar fields of Section 6.2 from what signing returned.
 
     ``timestamp`` is the local clock's, and informational only.
@@ -84,39 +91,35 @@ def assemble_sidecar(
         SkillSignError: The Rekor log ID is not 64 hex characters.
     """
     # Signer: exact SAN from Fulcio certificate
-    signer = extract_san(x509.load_pem_x509_certificate(certificate.encode()))
+    signer = extract_san(x509.load_pem_x509_certificate(signed.certificate.encode()))
 
-    rekor_log_id = log_id.hex()
+    rekor_log_id = signed.log_id.hex()
     if len(rekor_log_id) != 64:
         raise SkillSignError(
             "rekor_log_id must be exactly 64 hex characters", exit_code=10
         )
 
     # rekor_timestamp: from integrated_time (unix timestamp) to ISO 8601 UTC
-    rekor_timestamp = datetime.fromtimestamp(integrated_time, tz=UTC).strftime(
+    rekor_timestamp = datetime.fromtimestamp(signed.integrated_time, tz=UTC).strftime(
         "%Y-%m-%dT%H:%M:%SZ"
     )
 
-    sidecar: dict[str, Any] = {
-        "version": _SIDECAR_VERSION,
-        "skill_id": skill_id,
-        "skill_version": skill_version,
-        "signer": signer,
-        "timestamp": timestamp,
-        "digest": f"sha256:{digest_bytes.hex()}",
-        "rekor_log_id": rekor_log_id,
-        "rekor_log_index": log_index,
-        "rekor_timestamp": rekor_timestamp,
-        "rekor_set": base64.b64encode(signed_entry_timestamp).decode("ascii"),
-        "certificate": certificate,
-        "signature": base64.b64encode(signature).decode("ascii"),
-        "files": entries,
-    }
-
-    if certificate_chain:
-        sidecar["certificate_chain"] = certificate_chain
-
-    return sidecar
+    return Sidecar(
+        version=_SIDECAR_VERSION,
+        skill_id=manifest.skill_id,
+        skill_version=manifest.skill_version,
+        signer=signer,
+        timestamp=timestamp,
+        digest=f"sha256:{digest_bytes.hex()}",
+        rekor_log_id=rekor_log_id,
+        rekor_log_index=signed.log_index,
+        rekor_timestamp=rekor_timestamp,
+        rekor_set=base64.b64encode(signed.signed_entry_timestamp).decode("ascii"),
+        certificate=signed.certificate,
+        signature=base64.b64encode(signed.signature).decode("ascii"),
+        files=entries,
+        certificate_chain=signed.certificate_chain or None,
+    )
 
 
 def extract_san(cert: x509.Certificate) -> str:
