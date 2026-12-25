@@ -1,5 +1,7 @@
 # Cycle 005
 
+Dated record: this note describes the project at the time it was written.
+
 ## Batch
 - Issues: #19 (C4 architecture fixes), #13 (auth login/status commands), #15 (integration test suite)
 - Agents: 1 implementation (team lead direct), 2 reviewers (code, c4)

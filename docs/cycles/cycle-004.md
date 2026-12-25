@@ -1,5 +1,7 @@
 # Cycle 004
 
+Dated record: this note describes the project at the time it was written.
+
 ## Batch
 - Issues: #10 (exit code mappings), #14 (TUF client stub), #17 (cert chain validation), #16 (QA verify workflow)
 - Agents: 1 implementation, 4 reviewers (code, crypto, c4, consistency)

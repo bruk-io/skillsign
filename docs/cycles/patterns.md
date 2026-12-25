@@ -1,5 +1,7 @@
 # Cross-Cycle Pattern Tracker
 
+Dated record: this note describes the project at the time it was written.
+
 Patterns follow a promotion path: Hypothesis (1 observation) → Confirmed (2-3 cycles) → Graduated (skill/rule/memory).
 
 ## Graduated

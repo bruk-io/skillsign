@@ -68,6 +68,8 @@ function cmd_check() {
     # Import the e2e tests without running them: nothing here can sign.
     env -u SKILLSIGN_E2E uv run pytest tests/e2e --collect-only -q
     make build
+    # The links of what was just built, which must be there
+    SKILLSIGN_DOCS_BUILT=1 uv run pytest tests/integration/test_docs.py
     smoke_built_wheel
     scripts/check-pins
 }

@@ -45,7 +45,7 @@ A `VERIFIED` result does not say that the signature still stands (none can be wi
 
 ## Architecture
 
-Explore the interactive [architecture diagrams](architecture/) built with [LikeC4](https://likec4.dev/).
+Explore the interactive [architecture diagrams](../architecture/) built with [LikeC4](https://likec4.dev/).
 
 ## Links
 

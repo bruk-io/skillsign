@@ -2,17 +2,22 @@
 
 Nothing here signs or reaches the network: each command is only parsed, and the
 sample output is compared with what the command prints for the test trust root.
+The links of the built pages are checked after ``make build``: without _build/
+that check skips, unless SKILLSIGN_DOCS_BUILT=1 says that there must be one.
 """
 
 import html
 import json
+import os
 import re
 import shlex
 import tomllib
 from collections.abc import Iterator
+from html.parser import HTMLParser
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
+from urllib.parse import unquote, urlsplit
 
 import click
 import pytest
@@ -32,6 +37,13 @@ PAGES = [
     *sorted((ROOT / "docs").glob("*.md")),
 ]
 MODELS = sorted((ROOT / "architecture").rglob("*.likec4"))
+BUILD = ROOT / "_build"
+# Links that name a path of the tree, or of the deployed build
+TREE_LINKS = (
+    "https://github.com/bruk-io/skillsign/blob/main/",
+    "https://github.com/bruk-io/skillsign/tree/main/",
+)
+BUILD_LINK = "https://skillsign.ai/latest/"
 PROJECT: dict[str, Any] = tomllib.loads((ROOT / "pyproject.toml").read_text())[
     "project"
 ]
@@ -342,3 +354,141 @@ def test_the_auth_login_samples_are_what_the_command_prints() -> None:
     assert samples
     for args, output in samples:
         assert run(args, identity_token=lambda: token) == output
+
+
+class _Links(HTMLParser):
+    """Collect what the tags of a page link to."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.found: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        for name, value in attrs:
+            if name in ("href", "src") and value:
+                self.found.append(value)
+
+
+def html_links(text: str) -> list[str]:
+    """Return the targets of a page's tags and of its scripted redirects."""
+    parser = _Links()
+    parser.feed(text)
+    return parser.found + re.findall(r"window\.location\.href\s*=\s*'([^']*)'", text)
+
+
+def markdown_links(text: str) -> list[str]:
+    """Return the targets of the links of a Markdown page."""
+    return re.findall(r"\]\(([^)\s]+)\)", text)
+
+
+def target_of(link: str, page: Path, *, build: Path) -> Path | None:
+    """Return the file a link needs, or None for a link that is not checked.
+
+    A directory stands for its index.html.
+    """
+    for prefix in TREE_LINKS:
+        if link.startswith(prefix):
+            return ROOT / unquote(urlsplit(link.removeprefix(prefix)).path)
+    if link.startswith(BUILD_LINK):
+        path = build / unquote(urlsplit(link.removeprefix(BUILD_LINK)).path)
+    else:
+        parts = urlsplit(link)
+        if parts.scheme or parts.netloc or not parts.path:
+            return None
+        relative = unquote(parts.path)
+        if relative.startswith("/latest/"):
+            path = build / relative.removeprefix("/latest/")
+        elif relative.startswith("/"):
+            # Served under a version's directory, so it leads nowhere
+            return build / "no such page" / relative.lstrip("/")
+        else:
+            path = page.parent / relative
+    return path / "index.html" if path.is_dir() else path
+
+
+def broken_links(page: Path, links: list[str], *, build: Path) -> list[str]:
+    """Return the links of a page that lead to nothing."""
+    return [
+        link
+        for link in links
+        if (target := target_of(link, page, build=build)) is not None
+        and not target.exists()
+    ]
+
+
+def require_build() -> None:
+    """Skip without a build, or fail where there has to be one."""
+    if BUILD.is_dir():
+        return
+    reason = f"{BUILD} does not exist: run make build"
+    if os.environ.get("SKILLSIGN_DOCS_BUILT") == "1":
+        pytest.fail(reason)
+    pytest.skip(reason)
+
+
+def test_every_link_in_the_built_pages_leads_somewhere() -> None:
+    require_build()
+    # The LikeC4 app's own files are not ours to check
+    pages = [
+        page
+        for page in BUILD.rglob("*.html")
+        if page.relative_to(BUILD).parts[0] != "architecture"
+    ]
+    broken = {
+        str(page.relative_to(BUILD)): found
+        for page in pages
+        if (found := broken_links(page, html_links(page.read_text()), build=BUILD))
+    }
+
+    assert pages
+    assert (BUILD / "architecture" / "index.html").is_file()
+    assert broken == {}
+
+
+def test_every_link_in_the_readme_leads_somewhere() -> None:
+    readme = ROOT / "README.md"
+    links = markdown_links(readme.read_text())
+    deployed = [link for link in links if link.startswith(BUILD_LINK)]
+    others = [link for link in links if link not in deployed]
+
+    assert deployed
+    assert broken_links(readme, others, build=BUILD) == []
+
+
+def test_every_link_in_the_readme_to_the_site_is_in_the_build() -> None:
+    require_build()
+    readme = ROOT / "README.md"
+
+    assert broken_links(readme, markdown_links(readme.read_text()), build=BUILD) == []
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        "missing.html",
+        "docs/",
+        "/getting-started.html",
+        "/latest/missing/",
+        "https://skillsign.ai/latest/missing/",
+        "https://github.com/bruk-io/skillsign/blob/main/missing.md",
+    ],
+)
+def test_a_link_that_leads_nowhere_is_found(link: str, tmp_path: Path) -> None:
+    page = tmp_path / "index.html"
+    page.write_text(f'<a href="{link}">x</a>')
+    (tmp_path / "docs").mkdir()
+
+    assert broken_links(page, html_links(page.read_text()), build=tmp_path) == [link]
+
+
+def test_the_links_that_lead_somewhere_pass(tmp_path: Path) -> None:
+    page = tmp_path / "index.html"
+    page.write_text(
+        '<a href="#top">x</a><a href="https://example.com/x">x</a>'
+        '<a href="docs/">x</a><a href="/latest/docs/#a">x</a>'
+        "<button onclick=\"window.location.href='docs/index.html'\">x</button>"
+    )
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "index.html").touch()
+
+    assert broken_links(page, html_links(page.read_text()), build=tmp_path) == []

@@ -1,5 +1,7 @@
 # Cycle 006 — Phase 1 Closeout
 
+Dated record: this note describes the project at the time it was written.
+
 ## Batch
 - Issues: #16 (QA verify workflow end-to-end with real Sigstore infrastructure)
 - Agents: 3 implementation (e2e-lib-tests, e2e-cli-tests, ci-verifier), 1 team lead
