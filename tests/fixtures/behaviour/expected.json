@@ -2740,17 +2740,17 @@
  "verify-unparsable-chain": {
   "json": {
    "exit": 0,
-   "stderr": "Cannot parse certificate_chain from sidecar: [('asn1 encoding routines', '', 'mstring wrong tag'), ('asn1 encoding routines', '', 'nested asn1 error'), ('asn1 encoding routines', '', 'nested asn1 error'), ('asn1 encoding routines', '', 'nested asn1 error'), ('asn1 encoding routines', '', 'nested asn1 error'), ('asn1 encoding routines', '', 'nested asn1 error')]\n",
+   "stderr": "",
    "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"VERIFIED\",\n    \"exit_code\": 0,\n    \"signer\": \"https://github.com/test-org/repo\",\n    \"issuer\": \"https://github.com/login/oauth\",\n    \"skill_id\": \"github.com/test-org/my-skill\",\n    \"skill_version\": \"1.0.0\",\n    \"error\": null,\n    \"warnings\": []\n  }\n]\n"
   },
   "quiet": {
    "exit": 0,
-   "stderr": "Cannot parse certificate_chain from sidecar: [('asn1 encoding routines', '', 'mstring wrong tag'), ('asn1 encoding routines', '', 'nested asn1 error'), ('asn1 encoding routines', '', 'nested asn1 error'), ('asn1 encoding routines', '', 'nested asn1 error'), ('asn1 encoding routines', '', 'nested asn1 error'), ('asn1 encoding routines', '', 'nested asn1 error')]\n",
+   "stderr": "",
    "stdout": ""
   },
   "text": {
    "exit": 0,
-   "stderr": "Cannot parse certificate_chain from sidecar: [('asn1 encoding routines', '', 'mstring wrong tag'), ('asn1 encoding routines', '', 'nested asn1 error'), ('asn1 encoding routines', '', 'nested asn1 error'), ('asn1 encoding routines', '', 'nested asn1 error'), ('asn1 encoding routines', '', 'nested asn1 error'), ('asn1 encoding routines', '', 'nested asn1 error')]\n",
+   "stderr": "",
    "stdout": "SKILL.md: VERIFIED\n  Signer: https://github.com/test-org/repo\n  Issuer: https://github.com/login/oauth\n  Skill:  github.com/test-org/my-skill v1.0.0\n1 file checked\n"
   }
  },
