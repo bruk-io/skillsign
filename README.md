@@ -20,14 +20,17 @@ uv run skillsign auth login
 # Sign a skill file (opens browser for GitHub OIDC)
 uv run skillsign sign ./SKILL.md
 
-# Verify it
-uv run skillsign verify ./SKILL.md
+# Verify it, stating who you expect to have signed it
+uv run skillsign verify \
+  --signer https://github.com/your-username \
+  --signer-issuer https://github.com/login/oauth \
+  ./SKILL.md
 ```
 
 ## What It Does
 
 - **`sign`** — Authenticates via GitHub OIDC, gets a short-lived Fulcio certificate, signs your SKILL.md, records the signature in Rekor, and writes a detached `.skillsign` sidecar
-- **`verify`** — Recomputes the file digest, checks the signature, validates the certificate chain, and confirms the signer's identity
+- **`verify`** — Recomputes the file digest, checks the signature, checks Rekor's signed timestamp, validates the certificate chain, and confirms the signer and issuer you expect
 - **`auth login`** — Interactive GitHub authentication via Sigstore's OIDC flow
 - **`auth status`** — Shows current authentication state
 
