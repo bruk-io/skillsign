@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# Fail when a workflow uses an action that is not pinned to a commit SHA, or a
+# container image that is not pinned to a digest. Local actions and workflows are
+# followed, and anything this cannot read is a failure. check_pins.py does the
+# reading. No network once the locked dependencies are installed.
+
+if [[ ${DEBUG-} =~ ^(1|yes|true)$ ]]; then
+    set -o xtrace
+fi
+# Only when run. A test can source the script to call its functions.
+if ! (return 0 2> /dev/null); then
+    set -Eeuo pipefail
+fi
+
+# shellcheck source=lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+
+function script_usage() {
+    cat << 'USAGE'
+usage: check-pins [-h] [-v] [--no-colour] [--cron] [workflow-dir]
+
+Checks that every uses entry in the *.yml and *.yaml files of workflow-dir
+(default .github/workflows) is pinned. Local ./ references are resolved from the
+current directory. Prints file:line for each failure and exits 1. A file that is
+not one YAML document, an alias, a uses entry not written as "uses: value" on one
+line, and a quoted string or flow collection that does not close on the line it
+opens all fail too. Needs uv and the locked dependencies.
+
+  -h, --help        print this help
+  -v, --verbose     say more about what is happening
+      --no-colour   print without colour
+      --cron        print nothing unless the run fails
+USAGE
+}
+
+function parse_params() {
+    workflow_dir=''
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            -h | --help)
+                script_usage
+                exit 0
+                ;;
+            -v | --verbose) verbose=true ;;
+            --no-colour | --no-color) no_colour=true ;;
+            --cron) cron=true ;;
+            -*)
+                script_usage >&2
+                script_exit "unknown argument: $1" 64
+                ;;
+            *)
+                [[ -z $workflow_dir ]] || script_exit 'only one directory' 64
+                workflow_dir="$1"
+                ;;
+        esac
+        shift
+    done
+    workflow_dir="${workflow_dir:-.github/workflows}"
+    workflow_dir="${workflow_dir%/}"
+}
+
+function main() {
+    trap 'script_trap_err "$?" "$LINENO" "$BASH_COMMAND"' ERR
+    trap script_trap_exit EXIT
+
+    script_init "$@"
+    parse_params "$@"
+    cron_init
+    colour_init
+
+    # The parser is a locked development dependency of this repository.
+    local root="${script_dir%/*}" flags=()
+    [[ -z ${verbose-} ]] || flags=(--verbose)
+    # The status is passed on: the failures are printed already.
+    uv run --quiet --locked --project "$root" python -I "$script_dir/check_pins.py" \
+        "$workflow_dir" ${flags[@]+"${flags[@]}"} || exit $?
+}
+
+if ! (return 0 2> /dev/null); then
+    main "$@"
+fi
