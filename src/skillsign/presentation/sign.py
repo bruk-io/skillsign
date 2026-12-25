@@ -16,13 +16,13 @@ from skillsign.domain.signing import (
 from skillsign.domain.skill_tree import find_skill_name
 from skillsign.infra import skill_tree
 from skillsign.presentation.edges import Edges
+from skillsign.presentation.errors import translated
 from skillsign.presentation.skills import (
     find_sidecar,
     read_manifest,
     read_skill_tree,
     shown,
     sidecar_exists,
-    translated,
 )
 
 

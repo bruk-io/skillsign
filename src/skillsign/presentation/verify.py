@@ -29,13 +29,13 @@ from skillsign.domain.verify import (
 )
 from skillsign.infra import files, rekor
 from skillsign.presentation.edges import Edges
+from skillsign.presentation.errors import translated
 from skillsign.presentation.skills import (
     find_sidecar,
     read_sidecar,
     read_skill_tree,
     shown,
     sidecar_exists,
-    translated,
 )
 
 # The name the warnings have always been logged under
