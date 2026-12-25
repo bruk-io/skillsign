@@ -1,29 +1,23 @@
 """The sequences that reading and writing a skill take.
 
-Each calls ``infra`` for what is on disk and ``domain`` for what it means, and
-turns an ``InfraError`` into the ``SkillSignError`` the user sees.
+Each calls ``infra`` for what is on disk and ``domain`` for what it means.
 """
 
-import contextlib
 import os
-from collections.abc import Iterator, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 from skillsign.domain import sidecar as sidecar_format
 from skillsign.domain import skill_tree as rules
 from skillsign.domain.digest import FileEntry, escape_path, is_valid_path
-from skillsign.domain.errors import (
-    SidecarNotRegularError,
-    SidecarTooLargeError,
-    SkillSignError,
-)
+from skillsign.domain.errors import SkillSignError
 from skillsign.domain.files import select_skill_files
 from skillsign.domain.manifest import Manifest, parse_manifest
 from skillsign.domain.sidecar import Sidecar, parse_sidecar, render_sidecar
 from skillsign.domain.skill_tree import RefusedEntry, SkillTree
 from skillsign.infra import files, manifest, sidecar, skill_tree
-from skillsign.infra.errors import InfraError, SidecarNotRegular, SidecarTooLarge
+from skillsign.presentation.errors import translated
 
 
 @dataclass(frozen=True)
@@ -36,25 +30,6 @@ class SidecarLocation:
 
     path: Path
     matches: tuple[str, ...]
-
-
-@contextlib.contextmanager
-def translated() -> Iterator[None]:
-    """Raise what ``infra`` refuses as the error the user sees.
-
-    Raises:
-        SidecarNotRegularError: A sidecar is a link or a special file.
-        SidecarTooLargeError: A sidecar is past the size limit.
-        SkillSignError: A source failed in another way.
-    """
-    try:
-        yield
-    except SidecarNotRegular as e:
-        raise SidecarNotRegularError(str(e), exit_code=e.exit_code) from e
-    except SidecarTooLarge as e:
-        raise SidecarTooLargeError(str(e), exit_code=e.exit_code) from e
-    except InfraError as e:
-        raise SkillSignError(str(e), exit_code=e.exit_code) from e
 
 
 def expand_paths(args: Sequence[str], **limits: int) -> list[str]:
