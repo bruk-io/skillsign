@@ -31,5 +31,8 @@ jobs:
       - name: Type check
         run: uv run mypy src/
 
+      - name: Architecture check
+        run: scripts/check-architecture
+
       - name: Test
         run: uv run pytest tests/ -v

@@ -14,8 +14,8 @@ from skillsign.domain.errors import (
     SkillSignError,
 )
 from skillsign.domain.sidecar import (
-    _append_literal_block,
-    _append_scalar,
+    _literal_block,
+    _scalar,
     _validate_base64,
     _validate_digest,
     _validate_pem,
@@ -36,6 +36,14 @@ _SAMPLE_CERT_PEM = (
     "MIIBxTCCAWqgAwIBAgIRAK1234567890ABCDEFGHIJKLMN\n"
     "-----END CERTIFICATE-----\n"
 )
+
+
+def _append_scalar(lines: list[str], key: str, value: object) -> None:
+    lines.append(_scalar(key, value))
+
+
+def _append_literal_block(lines: list[str], key: str, pem: str) -> None:
+    lines.extend(_literal_block(key, pem))
 
 
 _SAMPLE_SIDECAR: dict = {
