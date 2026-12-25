@@ -34,6 +34,15 @@ _COMMENT = re.compile(r"(?:^|[ \t]+)#.*")
 # What a plain YAML value cannot start with and still be read as written
 _INDICATORS = frozenset("[]{}&*!|>'\"%@`,?:-")
 _NULLS = frozenset({"", "~", "null", "Null", "NULL"})
+# Plain values that a YAML parser may turn into another text than the one written:
+# a number as 0x10 or 1.0, or a YAML 1.1 boolean
+_RETYPED = re.compile(
+    r"[+-]?(?:0[xXoObB][0-9a-fA-F_]+"
+    r"|(?:\.[0-9_]+|[0-9][0-9_]*(?::[0-5]?[0-9])*(?:\.[0-9_]*)?)(?:[eE][+-]?[0-9]+)?"
+    r"|\.(?:inf|Inf|INF|nan|NaN|NAN))"
+    r"|(?i:y|n|yes|no|on|off)"
+)
+_UTF16_MARKS = (b"\xff\xfe", b"\xfe\xff")
 
 
 @dataclass(frozen=True)
@@ -69,6 +78,24 @@ class FoundSkill:
     directory: str
     path: str
     name: FrontmatterName
+
+
+@dataclass(frozen=True)
+class FoundCommand:
+    """A ``.md`` file below the ``commands`` directory of a searched place.
+
+    ``relative`` is its path below ``commands``, with ``/``, and ``name`` the
+    frontmatter ``name`` it states.
+    """
+
+    place: str
+    relative: str
+    name: FrontmatterName
+
+    @property
+    def path(self) -> str:
+        """Return the path of the file."""
+        return f"{self.place}/commands/{self.relative}"
 
 
 @dataclass(frozen=True)
@@ -148,19 +175,24 @@ def search_places(
 
 
 def frontmatter_name(head: bytes) -> FrontmatterName:
-    """Return the ``name`` that the first bytes of a SKILL.md give the skill.
+    """Return the ``name`` that the first bytes of a markdown file state.
 
     Only a name written on one line, plain or quoted, is read. Anything that
-    could give a name in another way is unreadable.
+    could give a name in another way is unreadable, and so is a name that may
+    be read as another text: one that YAML may take for a number or a boolean,
+    or one with space around it or a character that does not print.
 
     Claude Code ends the block at the first ``---`` anywhere, also within a
     line, and counts more as whitespace than this does, U+FEFF among it. So
     dashes inside the block, and a first line that starts with them and holds
     more than ASCII whitespace besides, are unreadable.
     """
-    text = head.decode("utf-8", errors="surrogateescape").removeprefix("\ufeff")
-    first, *lines = _LINE_BREAK.split(text)
     unreadable = FrontmatterName(readable=False)
+    # Claude Code may read such a file as UTF-16, which this does not
+    if head.startswith(_UTF16_MARKS):
+        return unreadable
+    text = head.decode("utf-8", errors="surrogateescape").lstrip("\ufeff")
+    first, *lines = _LINE_BREAK.split(text)
     if not first.startswith("---"):
         return FrontmatterName()
     if first.rstrip(_ASCII_SPACE) != "---":
@@ -187,18 +219,19 @@ def frontmatter_name(head: bytes) -> FrontmatterName:
     for position, line in enumerate(block):
         if line[0] in " \t" or line == "-" or line.startswith("- "):
             continue
-        key = _TOP_LEVEL_KEY.fullmatch(line.rstrip())
+        key = _TOP_LEVEL_KEY.fullmatch(line.rstrip(" \t"))
         if key is None:
             return unreadable
         if key[1] == "name":
-            values.append((position, (key[2] or "").strip()))
+            values.append((position, (key[2] or "").strip(" \t")))
     if not values:
         return FrontmatterName()
     if len(values) > 1:
         return unreadable
     [(position, value)] = values
-    # An indented line after it would carry on the value
-    if position + 1 < len(block) and block[position + 1][0] in " \t":
+    # An indented line after it would carry on the value, and a "-" may start a
+    # list that is the value
+    if position + 1 < len(block) and block[position + 1][0] in " \t-":
         return unreadable
     return _scalar(value)
 
@@ -238,29 +271,32 @@ def decide_load(
     *,
     allow: Collection[str],
     searched: Sequence[FoundSkill],
-    command_files: Sequence[str],
+    commands: Sequence[FoundCommand],
 ) -> HookDecision:
     """Return whether a load may go ahead.
 
     ``results`` holds one entry for every skill that ``pick_skills`` picked.
     When there is one, a directory of exactly the requested name must be among
     them and every one must be VERIFIED: a match by frontmatter ``name`` alone
-    may not be what Claude Code loads. When there is none, only a name in
-    ``allow`` that nothing on disk can claim goes ahead.
+    may not be what Claude Code loads. No other skill may have a name that cannot
+    be read, and a command file that claims the name, or whose name cannot be
+    read, must be in the same place as such a directory. When there is no result,
+    only a name in ``allow`` that nothing on disk can claim goes ahead.
     """
     if results:
-        return _decide_found(load, results)
+        return _decide_found(load, results, searched=searched, commands=commands)
     reason = "no skill that can be verified has this name"
     if load.name not in allow:
         return _block(load, f"{reason}, and it is not allowed with --allow")
-    if claimed_by_command(command_files, load.name):
+    if any(_claims(command, load.name) for command in commands):
         return _block(load, f"{reason}, and --allow does not cover a command file")
     unreadable = [skill.path for skill in searched if not skill.name.readable]
+    unreadable += [each.path for each in commands if not each.name.readable]
     if unreadable:
         return _block(
             load,
-            f"{reason}, and --allow cannot be used while a skill's name is "
-            f"unreadable: {', '.join(unreadable)}",
+            f"{reason}, and --allow cannot be used while a name is unreadable: "
+            f"{', '.join(unreadable)}",
         )
     if load.typed and load.command_source not in _UNFILED_SOURCES:
         return _block(
@@ -271,11 +307,19 @@ def decide_load(
     return HookDecision(allowed=True)
 
 
-def _decide_found(load: SkillLoad, results: Sequence[SkillResult]) -> HookDecision:
+def _decide_found(
+    load: SkillLoad,
+    results: Sequence[SkillResult],
+    *,
+    searched: Sequence[FoundSkill],
+    commands: Sequence[FoundCommand],
+) -> HookDecision:
     """Return the decision for a name that skills on disk go by."""
-    exact = any(each.skill.directory == load.name for each in results)
+    exact = [each.skill for each in results if each.skill.directory == load.name]
     failed = any(each.result is not VerificationResult.VERIFIED for each in results)
     if exact and not failed:
+        if doubt := _doubt(load.name, results, searched, commands):
+            return _block(load, doubt)
         return HookDecision(allowed=True)
     found = "; ".join(
         f"{each.skill.path}: {each.result.value}"
@@ -289,6 +333,57 @@ def _decide_found(load: SkillLoad, results: Sequence[SkillResult]) -> HookDecisi
         load,
         "no skill in a directory of exactly this name, so Claude Code may load "
         f"another one. Directories that matched: {directories}. {found}",
+    )
+
+
+def _doubt(
+    name: str,
+    results: Sequence[SkillResult],
+    searched: Sequence[FoundSkill],
+    commands: Sequence[FoundCommand],
+) -> str | None:
+    """Return why Claude Code may load something beside the verified results.
+
+    ``results`` are all VERIFIED here. A skill whose name cannot be read may go
+    by the requested one, so it must be among them. Claude Code prefers a skill
+    to a command of its own place, but not to one of another place, which it may
+    load when the verified skill is one it has not loaded, as in a subdirectory.
+    """
+    judged = {each.skill for each in results}
+    unreadable = [
+        skill.path
+        for skill in searched
+        if not skill.name.readable and skill not in judged
+    ]
+    if unreadable:
+        return (
+            "the name of a skill that was not verified is unreadable, so it may "
+            f"be this one: {', '.join(unreadable)}"
+        )
+    places = {
+        str(PurePosixPath(each.skill.path).parents[2])
+        for each in results
+        if each.skill.directory == name
+    }
+    others = [
+        command.path
+        for command in commands
+        if command.place not in places
+        and (not command.name.readable or _claims(command, name))
+    ]
+    if others:
+        return (
+            "a command file that cannot be verified has or may have this name: "
+            f"{', '.join(others)}"
+        )
+    return None
+
+
+def _claims(command: FoundCommand, name: str) -> bool:
+    """Return True if a command file goes by the name, by its path or its own."""
+    stated = command.name.value
+    return claimed_by_command([command.relative], name) or (
+        stated is not None and _folded(stated) == _folded(name)
     )
 
 
@@ -361,14 +456,21 @@ def _absolute(path: str) -> PurePosixPath:
 
 def _scalar(value: str) -> FrontmatterName:
     """Return the name that the text after ``name:`` states."""
+    unreadable = FrontmatterName(readable=False)
     if quoted := _QUOTED.fullmatch(value):
-        return FrontmatterName(quoted[1] if quoted[1] is not None else quoted[2])
-    plain = _COMMENT.sub("", value).rstrip()
-    if plain in _NULLS:
-        return FrontmatterName()
-    if plain[0] in _INDICATORS or ": " in plain or plain.endswith(":"):
-        return FrontmatterName(readable=False)
-    return FrontmatterName(plain)
+        text = quoted[1] if quoted[1] is not None else quoted[2]
+    else:
+        text = _COMMENT.sub("", value).rstrip(" \t")
+        if text in _NULLS:
+            return FrontmatterName()
+        if text[0] in _INDICATORS or ": " in text or text.endswith(":"):
+            return unreadable
+        if _RETYPED.fullmatch(text):
+            return unreadable
+    # Claude Code may trim what this keeps
+    if text != text.strip() or not text.isprintable():
+        return unreadable
+    return FrontmatterName(text)
 
 
 def _folded(name: str) -> str:

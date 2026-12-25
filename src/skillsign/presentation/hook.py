@@ -9,6 +9,7 @@ from pathlib import Path
 
 from skillsign.domain.claude_code import (
     MAX_HEAD_SIZE,
+    FoundCommand,
     FoundSkill,
     HookDecision,
     SkillResult,
@@ -37,7 +38,7 @@ def judge_event(
         return HookDecision(allowed=True)
 
     skills: list[FoundSkill] = []
-    command_files: list[str] = []
+    commands: list[FoundCommand] = []
     with translated():
         places = search_places(
             cwd=load.cwd,
@@ -53,8 +54,12 @@ def judge_event(
                 FoundSkill(directory, path, frontmatter_name(head))
                 for directory, path, head in listed
             )
-            command_files.extend(
-                claude_code.command_files_in(os.path.join(place, "commands"))
+            files = claude_code.command_files_in(
+                os.path.join(place, "commands"), limit=MAX_HEAD_SIZE
+            )
+            commands.extend(
+                FoundCommand(place, relative, frontmatter_name(head))
+                for relative, head in files
             )
 
     results = []
@@ -63,6 +68,4 @@ def judge_event(
             Path(skill.path), edges=edges, trust=trust, offline=offline
         )
         results.append(SkillResult(skill, outcome.result, outcome.details.error))
-    return decide_load(
-        load, results, allow=allow, searched=skills, command_files=command_files
-    )
+    return decide_load(load, results, allow=allow, searched=skills, commands=commands)
