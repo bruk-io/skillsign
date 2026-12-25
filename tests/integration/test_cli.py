@@ -2,6 +2,8 @@
 
 import json
 import os
+import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -31,6 +33,39 @@ def tmp_skill_file() -> str:
     yield path
     if os.path.exists(path):
         os.unlink(path)
+
+
+# ---------------------------------------------------------------------------
+# A platform without the open flags, such as Windows, exits 10
+# ---------------------------------------------------------------------------
+
+# A process of its own, so the skillsign modules are imported without the flags
+_WITHOUT_OPEN_FLAGS = """
+import os
+del os.O_NOFOLLOW, os.O_NONBLOCK
+from skillsign.cli import cli
+cli()
+"""
+
+
+@pytest.mark.parametrize("command", ["sign", "verify", "inspect", "unsign"])
+def test_platform_without_open_flags_exits_10(tmp_path: Path, command: str) -> None:
+    skill_path, sidecar_path = setup_files(tmp_path)
+    before = sidecar_path.read_bytes()
+    options = _EXPECT if command == "verify" else []
+
+    result = subprocess.run(
+        [sys.executable, "-c", _WITHOUT_OPEN_FLAGS, command, *options, skill_path],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 10, result.stderr
+    assert "Windows is not supported" in result.stderr
+    assert "Traceback" not in result.stderr
+    assert result.stdout == ""
+    assert sidecar_path.read_bytes() == before
 
 
 # ---------------------------------------------------------------------------

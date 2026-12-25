@@ -65,6 +65,10 @@ class _SkillSignGroup(click.Group):
             sys.exit(EXIT_CLI_ERROR)
 
 
+# What sidecar.py and skill_tree.py open files with. Windows has neither.
+_REQUIRED_OPEN_FLAGS = ("O_NOFOLLOW", "O_NONBLOCK")
+
+
 class _FileCommand(click.Command):
     """Command that takes files, whose names must not be read as options.
 
@@ -99,6 +103,22 @@ class _FileCommand(click.Command):
                     ctx=ctx,
                 )
         return super().parse_args(ctx, args)
+
+    def invoke(self, ctx: click.Context) -> Any:
+        """Exit 10 where files cannot be opened safely, else run the command.
+
+        The check comes first because the modules that read a skill cannot even
+        be imported there.
+        """
+        if not all(hasattr(os, name) for name in _REQUIRED_OPEN_FLAGS):
+            _error(
+                ctx,
+                f"Error: skillsign {ctx.info_name} does not run on this platform. "
+                "Windows is not supported: it cannot open a file without following "
+                "a link",
+            )
+            sys.exit(EXIT_CLI_ERROR)
+        return super().invoke(ctx)
 
 
 def _only_once(
