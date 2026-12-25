@@ -87,18 +87,18 @@ Policy engine, CI integration, and the features that make SkillSign useful for o
 
 **Milestone:** `v0.2-planning`
 
-Features from Section 12 (Known Limitations) and Section 13 (Forward Compatibility) that require spec changes.
+Features from Section 12 (Known Limitations) of the specification that required a decision.
 
-| # | Deliverable | Spec ref | Notes |
-|---|-------------|----------|-------|
-| 38 | Co-signing support (signatures array) | Section 13 | Author + CI pipeline dual signatures |
-| 39 | Dedicated exit code for structural errors | Section 12 | Separate MALFORMED_SIDECAR from crypto failures |
-| 40 | `signer_repo` / `signer_ref` policy fields | Section 10.4 | Granular CI trust (branch/repo pinning) |
-| 41 | TOFU / signer pinning (M3) | Section 12 | Trust-on-first-use for recurring skills |
-| 42 | NFC Unicode normalization (M12) | Section 12 | Preprocessing step for canonical form |
-| 43 | Registry specification | Section 12 M1, M2 | Namespace ownership, sidecar rollback, version downgrade prevention |
-| 44 | Claude Code native integration | Section 12 M4 | Verify-before-load enforcement point |
-| 45 | Non-GitHub identity providers | Section 2 | Expand beyond GitHub OIDC |
+| # | Deliverable | Spec ref | Outcome |
+|---|-------------|----------|---------|
+| 38 | Co-signing support (signatures array) | Section 14 | **Dropped:** a second signature needs rules for how many signers must match, and nobody has asked for them. The sidecar is versioned, so it can be added later. |
+| 39 | Dedicated exit code for structural errors | Section 12 | **Dropped:** `MALFORMED_SIDECAR` stays exit `1`. A separate code would break a script that tests for exit `1`, and the result name already tells the cases apart. |
+| 40 | `signer_repo` / `signer_ref` policy fields | Section 10.1 | **Built.** |
+| 41 | TOFU / signer pinning (M3) | Section 12 | **Dropped:** it would report success for a signer nobody stated, which `trust-policy.R1` forbids. A committed policy file is the reviewable pin. |
+| 42 | NFC Unicode normalization (M12) | Section 12 | **Dropped:** it would let the bytes of a signed file change while the signature still verifies. |
+| 43 | Registry specification | Section 12 M1, M2 | **Specified:** [the registry draft](registry-spec.md). Nothing in it is implemented. |
+| 44 | Claude Code native integration | Section 9.4 | **Built** as hooks. |
+| 45 | Non-GitHub identity providers | Section 4.2 | **Dropped:** email identities from another provider already work when the signer and issuer are named. Other identity forms are not accepted, under `trusted-verification.R4`. |
 
 **Exit criteria:** v0.2 spec draft published. Breaking changes (if any) documented with migration path.
 
