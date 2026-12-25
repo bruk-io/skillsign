@@ -33,7 +33,7 @@ from skillsign.domain.verify import (
     sidecar_details,
     warn_offline,
 )
-from skillsign.infra import files, rekor
+from skillsign.infra import files, sigstore_trust
 from skillsign.presentation.edges import Edges
 from skillsign.presentation.errors import translated
 from skillsign.presentation.skills import (
@@ -55,7 +55,7 @@ def as_trust_root(root: Any) -> TrustRoot | None:
 
     def check_set(log_id: str, payload: bytes, signature: bytes) -> None:
         with translated():
-            rekor.verify_set(root, log_id, payload, signature)
+            sigstore_trust.verify_set(root, log_id, payload, signature)
 
     return TrustRoot(fulcio_certs=lambda: root.get_fulcio_certs(), check_set=check_set)
 

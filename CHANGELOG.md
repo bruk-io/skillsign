@@ -26,6 +26,8 @@ Changes since v0.2.0. Read "Breaking changes" before upgrading: skills signed wi
 - The certificate must name the signer and issuer you expect, or ones a policy allows.
 - Characters that could disguise output are escaped.
 
+- `sigstore` is required at exactly 4.6.0.
+
 ### Added
 
 - `--policy` and `--policy-digest`: trust policy files with `allow` and `deny` rules on signer, issuer, organisation, `skill_id`, source repository, ref and age. Unsigned files exit `3` under a policy, `--signer-org` included.
