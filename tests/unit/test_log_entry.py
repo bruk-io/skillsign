@@ -1,4 +1,4 @@
-"""Unit tests for rebuilding the Rekor log entry. No mocks, no I/O."""
+"""Unit tests for rebuilding the Rekor log entry. Plain values only, no I/O."""
 
 import base64
 import json
