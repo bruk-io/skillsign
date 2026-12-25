@@ -37,6 +37,6 @@ Explore the interactive [architecture diagrams](architecture/) built with [LikeC
 
 ## Links
 
-- [Specification](spec.md) — The full v0.1 draft specification
+- [Specification](spec.md) — The full v0.2 draft specification
 - [Roadmap](roadmap.md) — Development phases and deliverables
 - [GitHub](https://github.com/bruk-io/skillsign) — Source code

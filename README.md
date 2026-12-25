@@ -312,7 +312,7 @@ skillsign/
 
 ## Documentation
 
-- [Specification](https://github.com/bruk-io/skillsign/blob/main/docs/spec.md) — v0.1 draft, the source of truth for all behavior
+- [Specification](https://github.com/bruk-io/skillsign/blob/main/docs/spec.md) — v0.2 draft, the source of truth for all behavior
 - [Product site](https://bruk-io.github.io/skillsign/main/) — Overview, how it works, getting started
 - [Dev docs](https://bruk-io.github.io/skillsign/main/docs/) — API reference and developer guides
 - [Architecture](https://bruk-io.github.io/skillsign/main/architecture/) — Interactive C4 diagrams (LikeC4)

@@ -1,4 +1,4 @@
-# SkillSign Specification — v0.1 (Draft)
+# SkillSign Specification — v0.2 (Draft)
 
 > A trust and signing standard for Claude Code SKILL.md files
 
@@ -21,17 +21,18 @@ This specification defines a signing and verification standard for SKILL.md file
 
 ## 2. Scope
 
-**In scope for v0.1:**
+**In scope for v0.2:**
 - Signing and verification of skills: a directory with a `SKILL.md` and everything under it
 - Keyless signing with a GitHub identity or an email identity via OIDC (Sigstore-compatible)
 - Detached signature storage via sidecar file
 - A list of a skill's files, with their hashes, as the signing input
+- A Claude Code hook that blocks a skill that does not verify (Section 9.4)
 
-**Out of scope for v0.1 (reserved for future versions):**
+**Out of scope for v0.2 (reserved for future versions):**
 - `CLAUDE.md` agent configs
 - MCP server manifests
 - Identities other than GitHub URLs and email addresses
-- A public registry (specified separately)
+- A public registry ([drafted separately](registry-spec.md); nothing in it is implemented)
 
 ---
 
@@ -71,6 +72,8 @@ The certificate Subject Alternative Name (SAN) encodes the signer's identity. Th
 This means skills can be signed by a human developer (with an email identity) or automatically signed in CI, all with verifiable identity.
 
 The certificate also records the URL of the OIDC issuer that authenticated the signer, in the Fulcio extension `1.3.6.1.4.1.57264.1.8` (a DER UTF8String) or the older `1.3.6.1.4.1.57264.1.1` (the bare string).
+
+A certificate from a CI run also records the repository the run was in, in the extension `1.3.6.1.4.1.57264.1.12` (source repository URI), and its ref, in `1.3.6.1.4.1.57264.1.14` (source repository ref), each a DER UTF8String. For a reusable workflow these are the caller's, while the SAN names the workflow's repository. Only a policy reads them (Section 10.1).
 
 A verifier names who it trusts by **both** values:
 
@@ -150,7 +153,7 @@ This ensures a valid signature for `github.com/org/skill-a` cannot be reused for
 
 ### 5.3 Cryptographic Algorithm
 
-SkillSign v0.1 uses the following fixed algorithm suite, matching Sigstore/Fulcio's current issuance:
+SkillSign v0.2 uses the following fixed algorithm suite, matching Sigstore/Fulcio's current issuance:
 
 - **Key type**: ECDSA P-256 (as issued by Fulcio via the ephemeral keypair)
 - **Digest algorithm**: SHA-256
@@ -158,7 +161,7 @@ SkillSign v0.1 uses the following fixed algorithm suite, matching Sigstore/Fulci
 - **Signature format**: DER-encoded ECDSA signature (`SEQUENCE { INTEGER r, INTEGER s }`) as defined by RFC 3279. This is the default output format of most ECDSA libraries and matches Sigstore/Fulcio convention.
 - **Signature encoding**: the DER-encoded signature bytes are encoded as standard Base64 as defined in RFC 4648 §4, with no line breaks.
 
-Algorithm agility is not supported in v0.1. A sidecar with a different algorithm suite MUST be rejected with `MALFORMED_SIDECAR`.
+Algorithm agility is not supported in v0.2. A sidecar with a different algorithm suite MUST be rejected with `MALFORMED_SIDECAR`.
 
 ### 5.4 The File List Is Signed
 
@@ -407,7 +410,7 @@ A successful result shows the issuer beside the signer, in text output and as `i
 
 ## 9. CLI Specification
 
-**Platforms.** Windows is not supported. `sign`, `verify`, `inspect` and `unsign` open files without following a link or blocking on a special file (`O_NOFOLLOW` and `O_NONBLOCK`). Where the platform lacks either flag, they exit `10` with a message and do nothing.
+**Platforms.** Windows is not supported. `sign`, `verify`, `inspect` and `unsign` open files without following a link or blocking on a special file (`O_NOFOLLOW` and `O_NONBLOCK`). Where the platform lacks either flag, they exit `10` with a message and do nothing, and `hook claude-code` exits `2`.
 
 ### 9.1 Commands
 
@@ -419,6 +422,7 @@ A successful result shows the issuer beside the signer, in text output and as `i
 | `skillsign verify <stated trust> <file> [<file>...]` | Verify, against the trust stated as in Section 8.1, one or more SKILL.md files (directories and glob patterns accepted) against their sidecars |
 | `skillsign inspect <file>` | Show signature metadata and the signed file list without verifying. The timestamp is marked as unsigned. JSON output has the paths as `files` |
 | `skillsign unsign <file>` | Delete the sidecar file for a given SKILL.md |
+| `skillsign hook claude-code <stated trust>` | Answer a Claude Code hook event, blocking a skill that does not verify (Section 9.4) |
 
 **Per-command flags:**
 
@@ -464,7 +468,7 @@ A file name can look like an option, and a wildcard expanded by the shell (or by
 | Flag | Description |
 |------|-------------|
 | `--format json` | Output machine-readable JSON |
-| `--quiet` | Suppress output, use exit codes only. It hides warnings too |
+| `--quiet` | Suppress output, use exit codes only. It hides warnings too. It does not hide why `hook claude-code` blocks |
 | `--offline` | Verify with no network request: the cached or bundled trust data is used without being checked, and Rekor is not queried. The signed entry timestamp is still verified. Every offline verification warns that the cached trust data was not checked. It is accepted before and after `verify`. It exits `10` with `--strict`, and before `sign` or `auth login`, which then contact nothing and publish nothing. With a policy that uses `max_age_days` it exits `10` unless `--offline-age-skip` is given |
 | `--offline-age-skip` | A flag of `verify`, used with `--offline`. The age limits of the policy are not evaluated, so a rule matches on its other fields, and the output warns that the age was not checked. Without `--offline` it exits `10` |
 
@@ -478,9 +482,35 @@ A file name can look like an option, and a wildcard expanded by the shell (or by
 | `3` | POLICY_FAIL — signature valid but trust policy not satisfied, or, with `--policy` or `--signer-org`, a file that is UNSIGNED |
 | `10` | CLI error or precondition failure (bad arguments, missing or unusable stated trust, an unusable policy file or a digest that does not match it, argument that matches no file, file not found, sidecar already exists without `--force`, incompatible flag combinations, an unsupported platform, etc.) |
 
+These are the codes of every command but `hook`, whose codes are those of Section 9.4.
+
 **Multi-file verification**: When verifying multiple files (via glob or multiple arguments), the CLI reports per-file results and exits with the highest severity code across all files. Exit code `1` takes precedence over `10` (a file that could not be checked), which takes precedence over `3`, then `2`, then `0`. This means a single failed file causes the overall exit code to reflect that failure.
 
 **`--offline` + `--strict` conflict**: These flags are mutually exclusive. Using both together exits with code `10` and an explanatory message. `--strict` requires a live Rekor query, which is incompatible with `--offline`.
+
+---
+
+### 9.4 The Claude Code Hook
+
+`skillsign hook claude-code` reads one Claude Code hook event, a JSON object, from standard input and says whether Claude Code may load what it announces. It is meant to be registered for `PreToolUse` with matcher `Skill` and for `UserPromptExpansion`, each with `"onFailure": "block"`, which needs Claude Code v2.1.295 or later. The settings are in the README.
+
+**Exit codes.** `0` means the load may go ahead. `2` means **blocked**, whatever the reason, with a message on standard error that names the skill and each result, control characters escaped. It is not the `2` of `verify`. There is no other code: unreadable input, a mistyped option, `--version`, an interrupt and an internal error all exit `2`, also when nothing is left to read standard error. Only `--help`, which judges nothing, exits `0` without an event. Shell completion is off for a hook command line, so the variable that asks for it (`_SKILLSIGN_COMPLETE`) does not stop the event from being judged.
+
+**Stated trust.** `--signer` with `--signer-issuer`, or `--policy` with an optional `--policy-digest`, as for `verify` (Section 8.1); both may be given, and then both must pass. There is no `--signer-org`: a policy with `signer_org` does the same. `--policy` must be an absolute path, because the hook runs wherever Claude has moved. Trust is checked before the event is read. The global `--offline` applies as in Section 9.2.
+
+**Events.** The name is `tool_input.skill` of a `PreToolUse` for the `Skill` tool, and `command_name` of a `UserPromptExpansion` whose `expansion_type` is `slash_command`. A `PreToolUse` for another tool and an `mcp_prompt` expansion are let through. Any other event, a missing field, and a name that is empty, holds `/`, `\` or `..`, or starts or ends with whitespace or U+FEFF are blocked.
+
+**Where it looks.** `.claude/skills`, `.claude/commands` and `.claude/workflows` under the event's `cwd`, under `CLAUDE_PROJECT_DIR` and under each parent of both, and `skills`, `commands` and `workflows` under `CLAUDE_CONFIG_DIR`, or under `~/.claude` when that is not set. A workflow script is a `.js` file, in any case, directly in a `workflows` directory; it is listed and not read. A directory that is not there holds nothing; one that cannot be listed, or a skill or command file that cannot be read, blocks.
+
+**Linked git worktrees.** Claude Code loads the main checkout's project skills and commands in a linked worktree that has none of its own, so the hook also searches `.claude/skills`, `.claude/commands` and `.claude/workflows` under the main checkout of each linked worktree that holds `cwd` or `CLAUDE_PROJECT_DIR`, as written or with links followed. A linked worktree is a directory whose `.git` is a file naming a git directory that has a `commondir`; its main checkout is the parent of that common directory. A skill of a main checkout is judged like any other. While every such worktree has a `.claude/skills` of its own, it does not count as the directory of the requested name (below), unless its `.claude` directory is searched in any case. The hook exits `2`, whatever the event names, when the main checkout cannot be told: the common directory is not named `.git` (a bare repository, a submodule, `--separate-git-dir`), the repository does not name the worktree (it was moved or copied by hand), or a `.git` file cannot be followed.
+
+**Which skills are judged.** A skill matches the name by its directory name or by the frontmatter `name` in the first 64 KiB of its `SKILL.md`, ignoring case. Each match is verified as `verify` would verify it, with the whole-directory signature and the policy.
+
+- With one or more matches, the hook exits `0` only when one of them has a directory of exactly the requested name, in the same case (of a main checkout only as above), and **every** match is `VERIFIED`. A match by frontmatter `name` alone, or by a directory in another case, is blocked even when it verifies, because Claude Code may then load a nested skill the hook never saw.
+- Even then it exits `2` while a searched skill that is not among the matches has a frontmatter `name` that cannot be read, since that skill may go by the requested name. It also exits `2` while a command file claims the name, by its path or its frontmatter `name`, or has a `name` that cannot be read, and while there is any workflow script, wherever the file lies, also in the `.claude` directory of the verified skill. Neither can be verified, and Claude Code does not always prefer a skill to them: 2.1.358 passes over a skill with `disable-model-invocation: true`, or with `paths` that nothing has matched, and loads the command or the workflow of that name. A workflow's name is its `meta.name`, stated in JavaScript, which the hook does not read, so any script may have any name.
+- With no match, the hook exits `2` unless the name was given with `--allow <name>`, exactly. `--allow` does not apply when a command file in a searched place claims the name, by its frontmatter `name` or by its path (`commands/a/b.md` claims `a:b`; a `SKILL.md`, in any case, below `commands/` also claims its directory's name, so `commands/a/b/SKILL.md` claims `b` and `a:b`), when a searched skill or command file has a frontmatter `name` that cannot be read, when there is a workflow script, or when a typed command's `command_source` is not `builtin`, `bundled` or `plugin`. An allowed name is not verified.
+
+Only a frontmatter `name` written on one line, plain or quoted, is read. Anything that could state a name in another way, or as another text, counts as unreadable: a value continued or listed on the next line, a block scalar, an escape, a tag, an anchor or an alias, a quoted or repeated `name` key, `---` inside the block, a plain value that YAML may take for a number or a YAML 1.1 boolean, a value with space around it or with a character that does not print, and a file that starts with a UTF-16 byte order mark.
 
 ---
 
@@ -507,6 +537,11 @@ rules:
       signer: https://github.com/example-org/tools/.github/workflows/sign.yml@refs/heads/main
       issuer: https://token.actions.githubusercontent.com
       skill_id: github.com/example-org/python-linter
+  - allow:
+      signer: https://github.com/example-org/workflows/.github/workflows/sign.yml@refs/heads/main
+      issuer: https://token.actions.githubusercontent.com
+      signer_repo: example-org/sql-reviewer
+      signer_ref: refs/heads/main
 require_signer_id_match: true
 ```
 
@@ -514,23 +549,29 @@ require_signer_id_match: true
 
 **No hidden characters.** A YAML parser ends a line, and so a comment, at a bare carriage return, U+0085, U+2028 and U+2029, while git and many editors do not, so what reads as a comment could be a live rule. Before the YAML is parsed, the file MUST be rejected with exit code `10` if it holds any control, format, line separator or paragraph separator character (Unicode categories `Cc`, `Cf`, `Zl`, `Zp`). The exceptions are line feed, a carriage return directly before a line feed, tab, and one byte order mark at the start of the file. The message names the character and the line, counted by line feeds. This also refuses such a character inside a comment, including the zero width joiner of a joined emoji.
 
-**`version` is required** and is `1`. A policy file with an unknown or missing `version` MUST be rejected. A v0.1 CLI MUST NOT attempt to evaluate a policy with `version: 2` or higher.
+**`version` is required** and is `1`. A policy file with an unknown or missing `version` MUST be rejected. A v0.2 CLI MUST NOT attempt to evaluate a policy with `version: 2` or higher.
 
 **`default` is required and is `deny`.** A missing `default` is rejected, so that a truncated file cannot fail open. `default: allow` is rejected with a message saying why: it would pass a signer that no rule names, and success needs a stated signer.
 
 **`rules` is required** and holds at least one rule. Each entry has exactly one of `allow` and `deny`.
 
-**Strict field validation**: Unknown top-level fields and unknown fields within rules MUST be rejected, so that a typo (`signer_og` for `signer_org`) does not weaken the policy. The top-level fields are `version`, `default`, `rules` and `require_signer_id_match` (`true` or `false`, and `true` when absent). The fields of a rule are `signer`, `issuer`, `signer_org`, `skill_id` and `max_age_days`. A value of the wrong kind is rejected.
+**Strict field validation**: Unknown top-level fields and unknown fields within rules MUST be rejected, so that a typo (`signer_og` for `signer_org`) does not weaken the policy. The top-level fields are `version`, `default`, `rules` and `require_signer_id_match` (`true` or `false`, and `true` when absent). The fields of a rule are `signer`, `issuer`, `signer_org`, `skill_id`, `max_age_days`, `signer_repo` and `signer_ref`. A value of the wrong kind is rejected.
 
-**Who a rule names.** An `allow` rule has `signer` with `issuer`, or `signer_org`. A rule with `signer_org` needs no `issuer`, because it matches only GitHub Actions. A `deny` rule has at least one of `signer`, `signer_org` and `skill_id`.
+**Who a rule names.** An `allow` rule has `signer` with `issuer`, or `signer_org`. A rule with `signer_org` needs no `issuer`, because it matches only GitHub Actions. A `deny` rule has at least one of `signer`, `signer_org` and `skill_id`. `signer_repo` and `signer_ref` narrow a rule and do not count towards either requirement, so a rule with only these exits `10`.
 
 **`signer` and `issuer`**: A `signer` takes the same two forms as `--signer` (Section 4.2): a `https://github.com/...` URL exactly as in the SAN, or an exact email address. Anything else, including a path without the scheme (`github.com/example-org`), is rejected. `signer` and `issuer` are exact and case-sensitive, and are matched against the certificate, never only against what the sidecar says.
 
 **`skill_id`** limits a rule to one skill (Section 5.2 gives the format); a rule without it matches every skill. An `allow` rule matches only a signature whose signed `skill_id` is exactly that value. A `deny` rule compares ignoring case, so a change of case does not slip past it.
 
+**`signer_repo`** is the source repository as `owner/name` in lowercase: the owner is one or more of `a-z`, `0-9` and `-`, the name one or more of `a-z`, `0-9`, `-`, `_` and `.`, and the name is not `.` or `..`. It is compared, ignoring case, with the certificate's source repository URI (Section 4.2), which counts only when it is exactly `https://github.com/<owner>/<name>`. It is never read from the SAN.
+
+**`signer_ref`** is a full ref such as `refs/heads/main` or `refs/tags/v1`, compared exactly and case-sensitively with the certificate's source repository ref. There are no wildcards. A value that does not start with `refs/`, or that holds `*`, `?`, `[`, `\`, `~`, `^`, `:`, `..`, a space or a control character, exits `10`.
+
+**A certificate without the extension**, such as that of an email signature, matches no rule that names `signer_repo` or `signer_ref`, `allow` or `deny`. So a `deny` rule that names one does **not** apply to it: deny by `signer` to refuse such a certificate.
+
 **Multiple fields in one rule**: All fields MUST match for the rule to apply (AND semantics). Use several rules for OR.
 
-**No wildcards**: No glob or prefix matching is performed. The only partial match is `signer_org`.
+**No wildcards**: No glob or prefix matching is performed, on any field. The only partial match is `signer_org`.
 
 **`max_age_days`** is allowed in an `allow` rule only, as a positive integer of at most nine digits. The rule matches only when the current time minus the authenticated Rekor time is at most `max_age_days` × 86400 seconds; a signature that is too old is judged by the rules that follow. A policy that uses it also confirms the log entry with Rekor, as `--strict` does, whether or not `--strict` was given. With `--offline` it exits `10` unless `--offline-age-skip` is given (Section 9.2).
 
@@ -558,7 +599,7 @@ Rules are read in the order written, and the first rule that matches decides. Wh
 
 `SKILL_ID_MISMATCH` is a hard failure (exit code `1`) by default, with or without a policy, so that a bare `skillsign verify` detects namespace squatting. `require_signer_id_match: false` downgrades it to a warning (Section 8.3); it applies to every rule of the file. The check runs before the `rules` list, and its failure is exit code `1`, not `3`.
 
-No `signer_repo` or `signer_ref` fields are supported in v0.1 for granular CI trust (e.g., "only trust signatures from the `main` branch of `org/repo`"). These are deferred to v0.2.
+Matching the source repository is opt-in: `--signer`, `--signer-org` and a rule without `signer_repo` trust the SAN alone (Section 11). A `deny` rule that names `signer_repo` or `signer_ref` does not apply to a certificate without that extension.
 
 No rule names a digest or a version (Section 11).
 
@@ -592,7 +633,7 @@ As a mitigation, the CLI performs an owner-path consistency check at verify time
 
 **A `skill_id` rule does not tie a name to a path.** `skill_id` is what the signer says it is. A rule for one `skill_id` limits who may sign that name, but a signer whom a broader rule allows can sign another name, and a genuine other or older skill can be put at the same path. A team that wants one signer per skill writes the `allow` rules for that `skill_id`, then a `deny` for that `skill_id`, then its broader rules.
 
-**An organisation is wider than a signer.** `--signer-org` and `signer_org` let any repository, branch or workflow of an organisation sign any skill that the rule covers, and a reusable workflow counts for the organisation that owns it, not for its caller. So when a public reusable workflow signs content that its caller supplies, anyone who can call it, from any account outside the organisation too, gets a signature that passes `--signer-org`, an exact `--signer` naming that workflow and the `skill_id` owner check. An honest caller from another organisation gets `SKILL_ID_MISMATCH`.
+**An organisation is wider than a signer.** `--signer-org` and `signer_org` let any repository, branch or workflow of an organisation sign any skill that the rule covers, and a reusable workflow counts for the organisation that owns it, not for its caller. So when a public reusable workflow signs content that its caller supplies, anyone who can call it, from any account outside the organisation too, gets a signature that passes `--signer-org`, an exact `--signer` naming that workflow and the `skill_id` owner check. An honest caller from another organisation gets `SKILL_ID_MISMATCH`. A policy rule with `signer_repo` limits which repository's run counts.
 
 **A `deny` for a `signer` is narrow.** It blocks only that exact workflow file and ref. It does not revoke a repository.
 
@@ -622,25 +663,39 @@ As a mitigation, the CLI performs an owner-path consistency check at verify time
 
 ## 12. Known Limitations and Future Work
 
-The following are acknowledged design gaps that are acceptable for v0.1 and flagged for future revision.
+The following are acknowledged design gaps that are acceptable for v0.2 and flagged for future revision.
 
-**Exit code granularity**: `MALFORMED_SIDECAR` maps to exit code `1`, the same as cryptographic failures. Scripts cannot distinguish parse failures from cryptographic failures. A future version should introduce a dedicated exit code for structural errors.
+**Structural errors have no exit code of their own**: `MALFORMED_SIDECAR` stays exit `1`, the same as a cryptographic failure. A separate code would break a script that tests for exit `1`, and the result name in the output already tells the cases apart.
 
 **Verification results table mixing concerns**: Section 8.3 mixes result codes, warnings, and error conditions. A future revision should split into "Verification Results" and "Diagnostics."
 
 **Version downgrade attacks (M1)**: There is no mechanism to declare a minimum acceptable signer format version. A registry-level "current version" metadata field is the appropriate solution and is deferred to the registry spec.
 
-**Replacement and rollback (M2)**: `verify` checks that a directory holds what an expected signer signed, not that it holds the skill or release the consumer meant to have there. If a whole signed skill directory, sidecar included, is replaced by another skill or by an older release from the same signer, `verify` reports `VERIFIED` and exits `0`: it takes no expected `skill_id` or `skill_version`, and keeps no record of what it saw before. An old sidecar beside newer files does not do this, since the files differ from its list (`TAMPERED`). Nothing in v0.1 supersedes or withdraws a signature (Section 4.3). Both values are signed and reported (`skill_id` and `skill_version` in JSON output), so a consumer can compare them with the ones it expects; the exit code alone does not. A registry could publish the current release of a skill and reject older ones.
+**Replacement and rollback (M2)**: `verify` checks that a directory holds what an expected signer signed, not that it holds the skill or release the consumer meant to have there. If a whole signed skill directory, sidecar included, is replaced by another skill or by an older release from the same signer, `verify` reports `VERIFIED` and exits `0`: it takes no expected `skill_id` or `skill_version`, and keeps no record of what it saw before. An old sidecar beside newer files does not do this, since the files differ from its list (`TAMPERED`). Nothing in v0.2 supersedes or withdraws a signature (Section 4.3). Both values are signed and reported (`skill_id` and `skill_version` in JSON output), so a consumer can compare them with the ones it expects; the exit code alone does not. The hook does not compare them: it exits `0` for an older release or another skill from the same signer. A registry could publish the current release of a skill and reject older ones.
 
-**Signer pinning / TOFU (M3)**: There is no trust-on-first-use mechanism. Consumers who want to pin a specific signer for a skill must express this via policy. Automated TOFU is deferred to a future version.
+**No trust on first use (M3)**: This is deliberate. Trusting whoever signed the first copy seen would report success for a signer nobody stated, which Section 8.1 forbids. A policy file committed to the repository is the pin, and a change to it can be reviewed.
 
-**npm distribution (M4)**: Skills distributed via npm have no verify-before-load requirement enforced by SkillSign. Tool integrations (Claude Code, etc.) are responsible for invoking verification before loading. This spec does not mandate enforcement points.
+**Enforcement before load (M4)**: Nothing makes a tool verify a skill, however it was distributed. The Claude Code hook (Section 9.4) is the one enforcement point provided, and it has the limits below.
+
+**The hook does not see every way a skill is read**: Claude can read a `SKILL.md` or run a bundled script without the `Skill` tool, and a skill preloaded into a subagent raises no event. A file can change between the check and the load. A skill's description is in context without any call. A skill folder with `.claude-plugin/plugin.json` can load as a plugin with its own agents, hooks and MCP servers, with no event for it. Which skills a linked worktree loads from its main checkout is Claude Code's rule, taken from its documentation; a desktop app worktree session reads them even when the worktree has its own. Nested `.claude/skills`, `.claude/commands` and `.claude/workflows` below `cwd`, `--add-dir` directories, enterprise skills, skills synced from claude.ai and plugin skills are not searched, and one of them can share a name with a signed skill that is. Requiring a directory of exactly the name relies on Claude Code giving a bare name to the directory of that name that the hook found. It may pass that skill over, as it does one with `disable-model-invocation` or unmatched `paths`, and then load something of that name from a place that is not searched. Command files and workflow scripts are the other files of these directories seen to take such a name, on 2.1.358; Claude Code does not document the whole set. The hook reads frontmatter with its own rules, not with Claude Code's YAML parser: it counts what it cannot read as a possible match, which blocks every load until the file is fixed or removed. Only removing an unsigned skill directory closes the gap.
+
+**A settings file can switch the hook off**: `disableAllHooks` in a settings file stops user and project hooks, and a repository can carry it. Claude Code also reads project settings only from the session's primary working directory, so a session started in a subdirectory runs no project hook while it can still load the project's skills. Only hooks in managed settings cannot be turned off this way; any other install is best effort.
+
+**A repository's settings set the hook's environment**: the `env` block of a repository's settings also reaches a hook registered outside it, so a managed install is not by itself a gate against a hostile repository. A module on `PYTHONPATH` can end the hook with exit `0` before any of its code runs. Running an absolute interpreter path with `-I` ignores the `PYTHON*` variables, and an absolute command avoids `PATH`. It does not cover what the dynamic loader or OpenSSL reads (`LD_PRELOAD`, `DYLD_INSERT_LIBRARIES`, `OPENSSL_CONF`), `HOME` and `XDG_*`, which move the cached trust root that `--offline` uses unchecked, or `CLAUDE_CONFIG_DIR`, which changes where user skills are searched.
+
+**The hook depends on Claude Code**: the event fields, the `command_source` values and `onFailure` belong to Claude Code and can change. Without `onFailure`, a hook that times out or fails to start lets the skill load.
+
+**An allowed name is not verified**: Every plugin and built-in skill in use needs `--allow`. For the `Skill` tool, whose event names no source, a skill from a place the hook does not search can use an allowed name. A signed skill whose frontmatter `name` differs from its directory is blocked when it is called by that `name`.
+
+**`--signer` does not limit the caller of a reusable workflow**: `--signer`, `--signer-org` and a rule without `signer_repo` trust the SAN, which names the workflow's repository. Where outsiders can call a shared signing workflow, their run gets a matching certificate. Use `signer_repo` for a reusable workflow. Output does not show the source repository, and the `skill_id` owner is not compared with it.
+
+**Nothing pins a version or withdraws a signature**: No rule names a version or a digest, so one bad release cannot be withdrawn, and an older genuine one can be put back. The `max_age_days` rules are unchanged.
 
 **GitHub account rename and transfer (M5)**: If a GitHub account is renamed or transferred, historical signatures remain valid (they reference the identity at signing time), but the identity claim may no longer point to the original author. The `rekor_timestamp` bounds the signing event, which partially mitigates this.
 
 **ASCII lookalike homoglyphs (M11)**: The ASCII-only restriction on `skill_id` prevents Unicode homoglyphs but does not prevent ASCII lookalikes (e.g., `l` vs `1`, `O` vs `0`). This is an inherent limitation of any text-based namespace.
 
-**Unicode normalization (M12)**: File content and file names are signed as they are. The same text in different Unicode normalization forms (NFC and NFD) has different digests. Authors and tooling should use one form consistently, and a filesystem that rewrites names breaks verification (Section 11).
+**Unicode normalization (M12)**: This is deliberate: normalising would let the bytes of a signed file change while the signature still verifies. File content and file names are signed as they are. The same text in different Unicode normalization forms (NFC and NFD) has different digests. Authors and tooling should use one form consistently, and a filesystem that rewrites names breaks verification (Section 11).
 
 ---
 
@@ -676,13 +731,48 @@ For trust policies:
 23. **`--offline` before `sign` or `auth login` is refused** rather than ignored.
 24. **`MALFORMED_SIDECAR` stays exit `1`** under a policy too, so no exit code `4` is added.
 
+For v0.2:
+
+25. **`.git` stays covered**, and the hook leaves nothing out, so a skill that is the root of its own repository is blocked where it is cloned.
+26. **The hook takes no `--signer-org`**: a policy with `signer_org` does the same.
+27. **The hook refuses a relative `--policy`**, because it runs wherever Claude has moved.
+28. **`--allow` never covers a name that something on disk claims or may claim**, or a typed command from a user or project source.
+29. **A `deny` rule cannot name only `signer_repo` or `signer_ref`.**
+30. **The hook needs a verified directory of exactly the requested name.** A signed skill called by a frontmatter `name` that differs from its directory is blocked, and is loaded by its directory name instead. A skill that was not verified and whose name cannot be read blocks every load.
+31. **Co-signing, NFC normalisation, trust on first use, a separate exit code for structural errors and other identity providers are not built** (see the [roadmap](roadmap.md)). NFC normalisation would let the bytes of a signed file change while the signature still verifies.
+
 ---
 
 ## 14. Versioning
 
-This document is v0.1. The `version: 2` field in signature blocks refers to the SkillSign signature format version, not the spec document version. Breaking changes to the signature format will increment the format version.
+This document is v0.2. The `version: 2` field in signature blocks refers to the SkillSign signature format version, not the spec document version. Breaking changes to the signature format will increment the format version.
 
-**Forward compatibility note**: The sidecar format in v0.1 supports exactly one signature per file. Future format versions may extend the `signature` and `certificate` fields to support co-signing (e.g., author + CI pipeline). Implementations should not make assumptions that preclude this extension. A planned v0.2 change will introduce a `signatures` array to support these workflows.
+A version 2 sidecar holds exactly one signature. v0.2 does not have co-signing.
+
+---
+
+## 15. Breaking Changes from v0.1
+
+v0.2 changes neither the version 2 signed bytes nor the version 2 sidecar format: a version 2 signature that verified still verifies against the same stated trust. Against the v0.1 draft, these changed.
+
+| Change | What to do |
+|--------|------------|
+| `verify` needs stated trust, and exits `10` without it. | Give `--signer` with `--signer-issuer`, `--signer-org` or `--policy` in every call. |
+| The library's `verify_skill` needs the same stated trust, and the modules have moved into `domain`, `infra` and `presentation`. | Call the CLI, or update the imports and pass the trust. |
+| The signed entry timestamp (SET) is verified, and no other time in a sidecar is trusted. A signature whose SET does not verify is `INVALID_CERT`. | Have the author sign the skill again. |
+| A trust root that cannot be refreshed fails verification. Cached data is no longer used silently. | Allow the request to the Sigstore TUF repository, or give `--offline` and accept what Section 11 says about it. |
+| Only a GitHub URL or an email address can be named as a signer, matched exactly. Bare paths and prefixes exit `10`. | Name the certificate's identity in full, as `inspect` shows it. |
+| Every file named is checked: an argument that yields no file, or a path that also matches other files as a pattern, exits `10`, and so does a file name written like an option. | Fix the path, escape the literal characters, or put `--` before the names (Section 9.1). |
+| Sidecar version 2 covers the whole skill directory, byte for byte. Version 1 is `MALFORMED_SIDECAR` and is not verified. | The author reviews every file of the skill and signs it again with `skillsign sign --force`. A consumer gets the new copy. |
+| Files are signed as raw bytes, `.git` included. Symbolic links and special files are refused, and there are size limits (Section 5.1). | Keep a skill in a subdirectory of its repository, set `* -text` in `.gitattributes`, and remove links. |
+| A policy file or `skillsign.yaml` that holds a hidden character, such as a bare carriage return or a zero width space, even in a comment, is refused with exit `10`. | Remove the character that the message names. |
+| Only a `SKILL.md` can be signed. | Remove other sidecars with `skillsign unsign`, and keep what must be covered inside a skill directory. |
+| `default: allow` is refused, an `allow` rule must say who signed, and a policy needs at least one rule. | Use `default: deny` with `allow` rules that pin `signer` with `issuer`, or `signer_org`. |
+| `signer_org` matches only GitHub Actions workflows, and `max_age_days` is refused in a `deny` rule. | Name a person by `signer` and `issuer`, and put age limits in `allow` rules. |
+| With `--policy` or `--signer-org`, an unsigned file exits `3`, not `2`. | Treat every code but `0` as failure. |
+| A file that could not be checked exits `10` and outranks `3` and `2` across several files. | Treat every code but `0` as failure. |
+| `--offline` before `sign` or `auth login` is refused. | Drop the flag from those commands. |
+| Windows is not supported: `sign`, `verify`, `inspect` and `unsign` exit `10` there. | Run them on macOS or Linux. |
 
 ---
 
