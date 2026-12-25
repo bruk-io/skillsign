@@ -2,8 +2,9 @@
 
 Nothing here signs or reaches the network: each command is only parsed, and the
 sample output is compared with what the command prints for the test trust root.
-The links of the built pages are checked after ``make build``: without _build/
-that check skips, unless SKILLSIGN_DOCS_BUILT=1 says that there must be one.
+The links of the built pages are checked only when SKILLSIGN_DOCS_BUILT=1 says
+that _build/ was just built, as ./entrypoint check does after ``make build``. A
+_build/ left from an earlier build says nothing about the tree as it is now.
 """
 
 import html
@@ -417,13 +418,11 @@ def broken_links(page: Path, links: list[str], *, build: Path) -> list[str]:
 
 
 def require_build() -> None:
-    """Skip without a build, or fail where there has to be one."""
-    if BUILD.is_dir():
-        return
-    reason = f"{BUILD} does not exist: run make build"
-    if os.environ.get("SKILLSIGN_DOCS_BUILT") == "1":
-        pytest.fail(reason)
-    pytest.skip(reason)
+    """Skip unless a build was just made, and fail if it is not there."""
+    if os.environ.get("SKILLSIGN_DOCS_BUILT") != "1":
+        pytest.skip("SKILLSIGN_DOCS_BUILT=1 is not set: nothing says _build/ is new")
+    if not BUILD.is_dir():
+        pytest.fail(f"{BUILD} does not exist: run make build")
 
 
 def test_every_link_in_the_built_pages_leads_somewhere() -> None:
