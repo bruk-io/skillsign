@@ -2,8 +2,8 @@
 
 import pytest
 
-from skillsign.errors import SkillSignError
-from skillsign.manifest import read_manifest
+from skillsign.domain.errors import SkillSignError
+from skillsign.presentation.skills import read_manifest
 
 # --- Happy path ---
 

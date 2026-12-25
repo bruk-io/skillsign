@@ -4,14 +4,14 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from skillsign.auth import get_identity_token
-from skillsign.errors import SkillSignError
+from skillsign.infra.auth import get_identity_token
+from skillsign.infra.errors import InfraError
 
 # --- Happy path: ambient credential (CI) ---
 
 
-@patch("skillsign.auth.detect_credential")
-@patch("skillsign.auth.IdentityToken")
+@patch("skillsign.infra.auth.detect_credential")
+@patch("skillsign.infra.auth.IdentityToken")
 def test_ambient_credential_detected(
     mock_token_cls: MagicMock,
     mock_detect: MagicMock,
@@ -28,8 +28,8 @@ def test_ambient_credential_detected(
     mock_token_cls.assert_called_once_with("raw.jwt.token", client_id="sigstore")
 
 
-@patch("skillsign.auth.detect_credential")
-@patch("skillsign.auth.IdentityToken")
+@patch("skillsign.infra.auth.detect_credential")
+@patch("skillsign.infra.auth.IdentityToken")
 def test_ambient_credential_invalid_token(
     mock_token_cls: MagicMock,
     mock_detect: MagicMock,
@@ -38,7 +38,7 @@ def test_ambient_credential_invalid_token(
     mock_detect.return_value = "bad.jwt.token"
     mock_token_cls.side_effect = ValueError("invalid token")
 
-    with pytest.raises(SkillSignError, match="ambient OIDC") as exc_info:
+    with pytest.raises(InfraError, match="ambient OIDC") as exc_info:
         get_identity_token()
     assert exc_info.value.exit_code == 10
 
@@ -46,8 +46,8 @@ def test_ambient_credential_invalid_token(
 # --- Happy path: interactive flow ---
 
 
-@patch("skillsign.auth.detect_credential")
-@patch("skillsign.auth.Issuer")
+@patch("skillsign.infra.auth.detect_credential")
+@patch("skillsign.infra.auth.Issuer")
 def test_interactive_flow_when_no_ambient(
     mock_issuer_cls: MagicMock,
     mock_detect: MagicMock,
@@ -66,8 +66,8 @@ def test_interactive_flow_when_no_ambient(
     mock_issuer.identity_token.assert_called_once_with(client_id="sigstore")
 
 
-@patch("skillsign.auth.detect_credential")
-@patch("skillsign.auth.Issuer")
+@patch("skillsign.infra.auth.detect_credential")
+@patch("skillsign.infra.auth.Issuer")
 def test_interactive_flow_when_detect_raises(
     mock_issuer_cls: MagicMock,
     mock_detect: MagicMock,
@@ -87,8 +87,8 @@ def test_interactive_flow_when_detect_raises(
 # --- Error paths ---
 
 
-@patch("skillsign.auth.detect_credential")
-@patch("skillsign.auth.Issuer")
+@patch("skillsign.infra.auth.detect_credential")
+@patch("skillsign.infra.auth.Issuer")
 def test_issuer_connection_failure(
     mock_issuer_cls: MagicMock,
     mock_detect: MagicMock,
@@ -97,13 +97,13 @@ def test_issuer_connection_failure(
     mock_detect.return_value = None
     mock_issuer_cls.side_effect = ConnectionError("cannot reach issuer")
 
-    with pytest.raises(SkillSignError, match="OIDC issuer") as exc_info:
+    with pytest.raises(InfraError, match="OIDC issuer") as exc_info:
         get_identity_token()
     assert exc_info.value.exit_code == 10
 
 
-@patch("skillsign.auth.detect_credential")
-@patch("skillsign.auth.Issuer")
+@patch("skillsign.infra.auth.detect_credential")
+@patch("skillsign.infra.auth.Issuer")
 def test_interactive_auth_failure(
     mock_issuer_cls: MagicMock,
     mock_detect: MagicMock,
@@ -114,6 +114,6 @@ def test_interactive_auth_failure(
     mock_issuer_cls.return_value = mock_issuer
     mock_issuer.identity_token.side_effect = RuntimeError("user cancelled")
 
-    with pytest.raises(SkillSignError, match="authentication failed") as exc_info:
+    with pytest.raises(InfraError, match="authentication failed") as exc_info:
         get_identity_token()
     assert exc_info.value.exit_code == 10

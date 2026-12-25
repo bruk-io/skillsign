@@ -17,9 +17,9 @@ from cryptography.hazmat.primitives.asymmetric.utils import Prehashed
 from cryptography.hazmat.primitives.hashes import SHA256
 from cryptography.hazmat.primitives.serialization import Encoding
 
-from skillsign.sidecar import write_sidecar
-from skillsign.signing import sign_skill
-from skillsign.skill_tree import find_sidecar
+from skillsign.app import real_edges
+from skillsign.presentation.sign import sign_skill as _sign_skill
+from skillsign.presentation.skills import find_sidecar, write_sidecar
 from tests.conftest import (
     SIGNER_URL,
     SKILL_ID,
@@ -31,6 +31,11 @@ from tests.conftest import (
     sign_set,
     write_sidecar_yaml,
 )
+
+
+def sign_skill(*args, **kwargs):
+    return _sign_skill(*args, edges=real_edges(), **kwargs)
+
 
 pytestmark = pytest.mark.integration
 
@@ -89,12 +94,13 @@ def sigstore() -> Iterator[MagicMock]:
     context = MagicMock()
     context.signer.return_value.__enter__.return_value = _FakeSigner()
     with (
-        patch("skillsign.signing.get_identity_token") as token,
-        patch("skillsign.signing.ClientTrustConfig"),
+        patch("skillsign.infra.auth.get_identity_token") as token,
+        patch("skillsign.infra.signer.ClientTrustConfig"),
         patch(
-            "skillsign.signing.SigningContext.from_trust_config", return_value=context
+            "skillsign.infra.signer.SigningContext.from_trust_config",
+            return_value=context,
         ),
-        patch("skillsign.verify._get_trusted_root", return_value=FakeTrustedRoot()),
+        patch("skillsign.infra.tuf.get_trusted_root", return_value=FakeTrustedRoot()),
     ):
         yield token
 

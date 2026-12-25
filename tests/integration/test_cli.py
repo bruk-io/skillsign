@@ -11,8 +11,8 @@ from unittest.mock import MagicMock, patch
 import pytest
 from click.testing import CliRunner
 
-from skillsign.cli import cli
-from skillsign.errors import SkillSignError
+from skillsign.app import cli
+from skillsign.domain.errors import SkillSignError
 from tests.conftest import ISSUER, SIGNER_EMAIL, SIGNER_URL, FakeTrustedRoot
 from tests.integration.conftest import make_skill, setup_files, sign_to_disk
 
@@ -43,7 +43,7 @@ def tmp_skill_file() -> str:
 _WITHOUT_OPEN_FLAGS = """
 import os
 del os.O_NOFOLLOW, os.O_NONBLOCK
-from skillsign.cli import cli
+from skillsign.app import cli
 cli()
 """
 
@@ -66,6 +66,58 @@ def test_platform_without_open_flags_exits_10(tmp_path: Path, command: str) -> N
     assert "Traceback" not in result.stderr
     assert result.stdout == ""
     assert sidecar_path.read_bytes() == before
+
+
+# The same platform, with a CI token that names a signer. The issuer is removed,
+# so that no test run can start a browser login.
+_AUTH_WITHOUT_OPEN_FLAGS = """
+import os
+del os.O_NOFOLLOW, os.O_NONBLOCK
+import types
+import sigstore.oidc
+
+class Token:
+    identity = "t@example.com"
+    federated_issuer = "https://issuer.example.com"
+
+    def __init__(self, raw, client_id):
+        pass
+
+    def in_validity_period(self):
+        return True
+
+sigstore.oidc.IdentityToken = Token
+sigstore.oidc.detect_credential = lambda client_id: "raw"
+sigstore.oidc.Issuer = None
+from skillsign.app import cli
+cli()
+"""
+
+
+@pytest.mark.parametrize("output_format", ["text", "json"])
+@pytest.mark.parametrize("command", ["login", "status"])
+def test_platform_without_open_flags_runs_auth(
+    command: str, output_format: str
+) -> None:
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            _AUTH_WITHOUT_OPEN_FLAGS,
+            "--format",
+            output_format,
+            "auth",
+            command,
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    assert "t@example.com" in result.stdout
+    assert "https://issuer.example.com" in result.stdout
 
 
 # ---------------------------------------------------------------------------
@@ -167,7 +219,7 @@ def test_auth_login_success(runner: CliRunner) -> None:
     mock_token.identity = "https://github.com/testuser"
     mock_token.federated_issuer = "https://accounts.google.com"
 
-    with patch("skillsign.auth.get_identity_token", return_value=mock_token):
+    with patch("skillsign.infra.auth.get_identity_token", return_value=mock_token):
         result = runner.invoke(cli, ["auth", "login"])
     assert result.exit_code == 0
     assert "https://github.com/testuser" in result.output
@@ -177,10 +229,10 @@ def test_auth_login_success(runner: CliRunner) -> None:
 def test_auth_login_failure(runner: CliRunner) -> None:
     from unittest.mock import patch
 
-    from skillsign.errors import SkillSignError
+    from skillsign.domain.errors import SkillSignError
 
     with patch(
-        "skillsign.auth.get_identity_token",
+        "skillsign.infra.auth.get_identity_token",
         side_effect=SkillSignError("OIDC failed", exit_code=10),
     ):
         result = runner.invoke(cli, ["auth", "login"])
@@ -191,7 +243,7 @@ def test_auth_login_failure(runner: CliRunner) -> None:
 def test_auth_status_no_ambient(runner: CliRunner) -> None:
     from unittest.mock import patch
 
-    with patch("skillsign.auth._detect_ambient_credential", return_value=None):
+    with patch("skillsign.infra.auth.detect_ambient_credential", return_value=None):
         result = runner.invoke(cli, ["auth", "status"])
     assert result.exit_code == 0
     assert "Not authenticated" in result.output
@@ -209,7 +261,7 @@ def test_auth_status_with_ambient(runner: CliRunner) -> None:
 
     with (
         patch(
-            "skillsign.auth._detect_ambient_credential",
+            "skillsign.infra.auth.detect_ambient_credential",
             return_value="fake.jwt.token",
         ),
         patch("sigstore.oidc.IdentityToken", return_value=mock_token),
@@ -246,8 +298,8 @@ def test_quiet_sign_suppresses_output(runner: CliRunner) -> None:
             "files": (),
         }
         with (
-            patch("skillsign.signing.sign_skill", return_value=mock_sidecar),
-            patch("skillsign.sidecar.write_sidecar"),
+            patch("skillsign.presentation.sign.sign_skill", return_value=mock_sidecar),
+            patch("skillsign.presentation.skills.write_sidecar"),
         ):
             result = runner.invoke(cli, ["--quiet", "sign", str(skill_path)])
 
@@ -273,7 +325,7 @@ def test_auth_status_expired_token(runner: CliRunner) -> None:
 
     with (
         patch(
-            "skillsign.auth._detect_ambient_credential",
+            "skillsign.infra.auth.detect_ambient_credential",
             return_value="fake.jwt.token",
         ),
         patch("sigstore.oidc.IdentityToken", return_value=mock_token),
@@ -394,7 +446,7 @@ def test_verify_recursive_glob(runner: CliRunner, tmp_path: Path) -> None:
 @pytest.fixture
 def trust_root():
     """Fake the edge: the Sigstore trust root."""
-    with patch("skillsign.verify._get_trusted_root", return_value=FakeTrustedRoot()):
+    with patch("skillsign.infra.tuf.get_trusted_root", return_value=FakeTrustedRoot()):
         yield
 
 
@@ -819,7 +871,9 @@ def test_unexpected_error_from_one_file_counts_as_exit_10(
 ) -> None:
     skill_path, _ = setup_files(tmp_path)
 
-    with patch("skillsign.verify.verify_skill", side_effect=RuntimeError("boom")):
+    with patch(
+        "skillsign.presentation.verify.verify_skill", side_effect=RuntimeError("boom")
+    ):
         result = runner.invoke(cli, ["verify", *_EXPECT, str(skill_path)])
 
     assert result.exit_code == 10
@@ -865,7 +919,7 @@ def test_verify_past_a_limit_names_the_limit(
 ) -> None:
     skill_file = make_skill(tmp_path)
     sign_to_disk(skill_file)
-    monkeypatch.setattr("skillsign.skill_tree._MAX_FILES", 2)
+    monkeypatch.setattr("skillsign.domain.skill_tree.MAX_FILES", 2)
 
     result = runner.invoke(cli, ["verify", *_EXPECT, str(skill_file)])
 

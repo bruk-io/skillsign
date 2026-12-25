@@ -6,9 +6,10 @@ identity layer: detecting ambient credentials (CI) or running the
 interactive browser-based OIDC flow.
 """
 
+import sigstore.oidc
 from sigstore.oidc import IdentityToken, Issuer, detect_credential
 
-from skillsign.errors import SkillSignError
+from skillsign.infra.errors import InfraError
 
 _SIGSTORE_OAUTH_ISSUER = "https://oauth2.sigstore.dev/auth"
 _SIGSTORE_CLIENT_ID = "sigstore"
@@ -23,23 +24,21 @@ def get_identity_token() -> IdentityToken:
     Returns an IdentityToken for use with SigningContext.signer().
 
     Raises:
-        SkillSignError: No identity token could be obtained.
+        InfraError: No identity token could be obtained.
     """
     # Try ambient credentials first (GitHub Actions OIDC)
-    raw_token = _detect_ambient_credential()
+    raw_token = detect_ambient_credential()
     if raw_token is not None:
         try:
             return IdentityToken(raw_token, client_id=_SIGSTORE_CLIENT_ID)
         except Exception as e:
-            raise SkillSignError(
-                f"Failed to process ambient OIDC token: {e}", exit_code=10
-            ) from e
+            raise InfraError(f"Failed to process ambient OIDC token: {e}", 10) from e
 
     # Fall back to interactive browser flow
     return _interactive_login()
 
 
-def _detect_ambient_credential() -> str | None:
+def detect_ambient_credential() -> str | None:
     """Detect ambient OIDC credential from CI environment.
 
     Returns the raw JWT string if found, None otherwise.
@@ -51,6 +50,11 @@ def _detect_ambient_credential() -> str | None:
         return None
 
 
+def read_token(raw_token: str) -> IdentityToken:
+    """Return the identity a raw token claims. Raises if it cannot be used."""
+    return sigstore.oidc.IdentityToken(raw_token, client_id=_SIGSTORE_CLIENT_ID)
+
+
 def _interactive_login() -> IdentityToken:
     """Run interactive browser-based OIDC flow.
 
@@ -58,16 +62,14 @@ def _interactive_login() -> IdentityToken:
     via Sigstore's OAuth flow.
 
     Raises:
-        SkillSignError: The issuer is unreachable or login fails.
+        InfraError: The issuer is unreachable or login fails.
     """
     try:
         issuer = Issuer(_SIGSTORE_OAUTH_ISSUER)
     except Exception as e:
-        raise SkillSignError(
-            f"Failed to connect to OIDC issuer: {e}", exit_code=10
-        ) from e
+        raise InfraError(f"Failed to connect to OIDC issuer: {e}", 10) from e
 
     try:
         return issuer.identity_token(client_id=_SIGSTORE_CLIENT_ID)
     except Exception as e:
-        raise SkillSignError(f"OIDC authentication failed: {e}", exit_code=10) from e
+        raise InfraError(f"OIDC authentication failed: {e}", 10) from e

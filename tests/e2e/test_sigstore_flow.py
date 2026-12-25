@@ -10,7 +10,9 @@ from pathlib import Path
 
 import pytest
 
-from skillsign.verify import ExpectedSigner, VerificationResult, verify_skill
+from skillsign.app import real_edges
+from skillsign.domain.verify import ExpectedSigner, VerificationResult
+from skillsign.presentation.verify import verify_skill as _verify_skill
 
 from .conftest import (
     SKILL_CONTENT,
@@ -19,6 +21,11 @@ from .conftest import (
     SignedArtifacts,
     setup_signed_copy,
 )
+
+
+def verify_skill(*args, **kwargs):
+    return _verify_skill(*args, edges=real_edges(), **kwargs)
+
 
 pytestmark = pytest.mark.e2e
 

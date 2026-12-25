@@ -14,7 +14,7 @@ dependencies = [
 ]
 
 [project.scripts]
-skillsign = "skillsign.cli:cli"
+skillsign = "skillsign.app:cli"
 
 [build-system]
 requires = ["setuptools==84.2.1"]

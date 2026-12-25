@@ -17,10 +17,17 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 from sigstore.models import ClientTrustConfig
 
-from skillsign import skill_tree
-from skillsign.errors import SkillSignError
-from skillsign.signing import _assemble_sidecar, sign_skill
+from skillsign.app import real_edges
+from skillsign.domain import skill_tree
+from skillsign.domain.errors import SkillSignError
+from skillsign.domain.signing import assemble_sidecar
+from skillsign.infra.signer import read_bundle
+from skillsign.presentation.sign import sign_skill as _sign_skill
 from tests.integration.conftest import make_skill, sign_to_disk
+
+
+def sign_skill(*args, **kwargs):
+    return _sign_skill(*args, edges=real_edges(), **kwargs)
 
 
 def _make_test_cert(
@@ -102,9 +109,9 @@ def _setup_skill_dir(
 # --- Happy path ---
 
 
-@patch("skillsign.signing.get_identity_token")
-@patch("skillsign.signing.ClientTrustConfig")
-@patch("skillsign.signing.SigningContext")
+@patch("skillsign.infra.auth.get_identity_token")
+@patch("skillsign.infra.signer.ClientTrustConfig")
+@patch("skillsign.infra.signer.SigningContext")
 def test_sign_skill_happy_path(
     mock_ctx_cls: MagicMock,
     mock_trust_cls: MagicMock,
@@ -145,9 +152,9 @@ def test_sign_skill_happy_path(
     base64.b64decode(result["signature"])
 
 
-@patch("skillsign.signing.get_identity_token")
-@patch("skillsign.signing.ClientTrustConfig")
-@patch("skillsign.signing.SigningContext")
+@patch("skillsign.infra.auth.get_identity_token")
+@patch("skillsign.infra.signer.ClientTrustConfig")
+@patch("skillsign.infra.signer.SigningContext")
 def test_digest_matches_expected(
     mock_ctx_cls: MagicMock,
     mock_trust_cls: MagicMock,
@@ -186,9 +193,9 @@ def test_digest_matches_expected(
     assert result["digest"] == f"sha256:{expected_hex}"
 
 
-@patch("skillsign.signing.get_identity_token")
-@patch("skillsign.signing.ClientTrustConfig")
-@patch("skillsign.signing.SigningContext")
+@patch("skillsign.infra.auth.get_identity_token")
+@patch("skillsign.infra.signer.ClientTrustConfig")
+@patch("skillsign.infra.signer.SigningContext")
 def test_hashed_input_passed_to_signer(
     mock_ctx_cls: MagicMock,
     mock_trust_cls: MagicMock,
@@ -265,7 +272,7 @@ def test_missing_skill_file(tmp_path: pytest.TempPathFactory) -> None:
     assert exc_info.value.exit_code == 10
 
 
-@patch("skillsign.signing.get_identity_token")
+@patch("skillsign.infra.auth.get_identity_token")
 def test_auth_failure(
     mock_get_token: MagicMock,
     tmp_path: pytest.TempPathFactory,
@@ -281,9 +288,9 @@ def test_auth_failure(
     assert exc_info.value.exit_code == 10
 
 
-@patch("skillsign.signing.get_identity_token")
-@patch("skillsign.signing.ClientTrustConfig")
-@patch("skillsign.signing.SigningContext")
+@patch("skillsign.infra.auth.get_identity_token")
+@patch("skillsign.infra.signer.ClientTrustConfig")
+@patch("skillsign.infra.signer.SigningContext")
 def test_signing_failure(
     mock_ctx_cls: MagicMock,
     mock_trust_cls: MagicMock,
@@ -306,9 +313,9 @@ def test_signing_failure(
     assert exc_info.value.exit_code == 10
 
 
-@patch("skillsign.signing.get_identity_token")
-@patch("skillsign.signing.ClientTrustConfig")
-@patch("skillsign.signing.SigningContext")
+@patch("skillsign.infra.auth.get_identity_token")
+@patch("skillsign.infra.signer.ClientTrustConfig")
+@patch("skillsign.infra.signer.SigningContext")
 def test_skill_file_is_signed_as_raw_bytes(
     mock_ctx_cls: MagicMock,
     mock_trust_cls: MagicMock,
@@ -333,9 +340,9 @@ def test_skill_file_is_signed_as_raw_bytes(
 # --- Email SAN tests ---
 
 
-@patch("skillsign.signing.get_identity_token")
-@patch("skillsign.signing.ClientTrustConfig")
-@patch("skillsign.signing.SigningContext")
+@patch("skillsign.infra.auth.get_identity_token")
+@patch("skillsign.infra.signer.ClientTrustConfig")
+@patch("skillsign.infra.signer.SigningContext")
 def test_sign_skill_with_email_san(
     mock_ctx_cls: MagicMock,
     mock_trust_cls: MagicMock,
@@ -363,9 +370,9 @@ def test_sign_skill_with_email_san(
     assert result["digest"].startswith("sha256:")
 
 
-@patch("skillsign.signing.get_identity_token")
-@patch("skillsign.signing.ClientTrustConfig")
-@patch("skillsign.signing.SigningContext")
+@patch("skillsign.infra.auth.get_identity_token")
+@patch("skillsign.infra.signer.ClientTrustConfig")
+@patch("skillsign.infra.signer.SigningContext")
 def test_sign_skill_uri_san_preferred_over_email(
     mock_ctx_cls: MagicMock,
     mock_trust_cls: MagicMock,
@@ -394,9 +401,14 @@ def test_sign_skill_uri_san_preferred_over_email(
     assert result["signer"] == "https://github.com/test-user"
 
 
+def _assemble_from(*, bundle, **fields):
+    """Assemble a sidecar from what the signer reads out of a bundle."""
+    return assemble_sidecar(**vars(read_bundle(bundle)), **fields)
+
+
 def test_extract_san_no_san_raises(tmp_path: pytest.TempPathFactory) -> None:
     """Certificate with no SAN extension raises SkillSignError."""
-    from skillsign.signing import _extract_san
+    from skillsign.domain.signing import extract_san as _extract_san
 
     cert = _make_test_cert(san_uri=None, san_email=None)
     with pytest.raises(SkillSignError, match="SAN URI or email"):
@@ -413,7 +425,7 @@ def test_assemble_sidecar_fixed_timestamp_is_deterministic() -> None:
     digest_bytes = b"\x01" * 32
 
     fixed_ts = "2024-01-01T00:00:00Z"
-    result1 = _assemble_sidecar(
+    result1 = _assemble_from(
         bundle=mock_bundle,
         skill_id="github.com/org/skill",
         skill_version="1.0.0",
@@ -421,7 +433,7 @@ def test_assemble_sidecar_fixed_timestamp_is_deterministic() -> None:
         entries=(),
         timestamp=fixed_ts,
     )
-    result2 = _assemble_sidecar(
+    result2 = _assemble_from(
         bundle=mock_bundle,
         skill_id="github.com/org/skill",
         skill_version="1.0.0",
@@ -435,35 +447,33 @@ def test_assemble_sidecar_fixed_timestamp_is_deterministic() -> None:
     assert result1 == result2
 
 
-def test_assemble_sidecar_no_timestamp_uses_datetime_now() -> None:
-    """_assemble_sidecar without a timestamp calls datetime.now()."""
-    cert = _make_test_cert()
-    mock_bundle = _make_mock_bundle(cert)
-    digest_bytes = b"\x02" * 32
+@patch("skillsign.infra.auth.get_identity_token")
+@patch("skillsign.infra.signer.ClientTrustConfig")
+@patch("skillsign.infra.signer.SigningContext")
+def test_sign_skill_takes_the_timestamp_from_datetime_now(
+    mock_ctx_cls: MagicMock,
+    mock_trust_cls: MagicMock,
+    mock_get_token: MagicMock,
+    tmp_path: pytest.TempPathFactory,
+) -> None:
+    """Signing stamps the sidecar with what datetime.now() says."""
+    skill_file, _, _ = _setup_skill_dir(tmp_path)
+    mock_signer = MagicMock()
+    mock_signer.sign_artifact.return_value = _make_mock_bundle(_make_test_cert())
+    mock_ctx = MagicMock()
+    mock_ctx.signer.return_value.__enter__ = MagicMock(return_value=mock_signer)
+    mock_ctx.signer.return_value.__exit__ = MagicMock(return_value=False)
+    mock_ctx_cls.from_trust_config.return_value = mock_ctx
 
     fixed_now = "2025-06-15T12:34:56Z"
 
     class _MockDatetime:
         @staticmethod
-        def now(tz: object = None) -> object:
-            class _DT:
-                def strftime(self, fmt: str) -> str:
-                    return fixed_now
+        def now(tz: object = None) -> datetime:
+            return datetime(2025, 6, 15, 12, 34, 56, tzinfo=UTC)
 
-            return _DT()
-
-        @staticmethod
-        def fromtimestamp(ts: float, tz: object = None) -> object:
-            return datetime.fromtimestamp(ts, tz=UTC)
-
-    with patch("skillsign.signing.datetime", _MockDatetime):
-        result = _assemble_sidecar(
-            bundle=mock_bundle,
-            skill_id="github.com/org/skill",
-            skill_version="1.0.0",
-            digest_bytes=digest_bytes,
-            entries=(),
-        )
+    with patch("skillsign.infra.clock.datetime", _MockDatetime):
+        result = sign_skill(skill_file)
 
     assert result["timestamp"] == fixed_now
 
@@ -534,10 +544,10 @@ def test_linked_sidecar_is_refused_even_with_force(tmp_path, sigstore) -> None:
 @pytest.mark.parametrize(
     ("limit", "value"),
     [
-        ("_MAX_FILES", 2),
-        ("_MAX_BYTES", 10),
-        ("_MAX_ENTRIES", 2),
-        ("_MAX_DEPTH", 0),
+        ("MAX_FILES", 2),
+        ("MAX_BYTES", 10),
+        ("MAX_ENTRIES", 2),
+        ("MAX_DEPTH", 0),
     ],
 )
 def test_skill_past_a_limit_is_not_signed(
@@ -552,7 +562,7 @@ def test_skill_past_a_limit_is_not_signed(
 def test_sidecar_past_the_size_limit_is_not_written(
     tmp_path, sigstore, monkeypatch
 ) -> None:
-    monkeypatch.setattr("skillsign.sidecar._MAX_SIDECAR_SIZE", 100)
+    monkeypatch.setattr("skillsign.domain.sidecar.MAX_SIDECAR_SIZE", 100)
     assert "512 KiB" in _sign_refused(make_skill(tmp_path))
 
 
@@ -595,7 +605,7 @@ def _trust_config_with_two_rekor_versions() -> ClientTrustConfig:
     )
 
 
-@patch("skillsign.signing.get_identity_token")
+@patch("skillsign.infra.auth.get_identity_token")
 def test_sign_uses_the_version_1_log(mock_get_token, tmp_path) -> None:
     skill_file = make_skill(tmp_path)
     used: list[str] = []
@@ -609,7 +619,7 @@ def test_sign_uses_the_version_1_log(mock_get_token, tmp_path) -> None:
 
     with (
         patch(
-            "skillsign.signing.ClientTrustConfig.production",
+            "skillsign.infra.signer.ClientTrustConfig.production",
             return_value=_trust_config_with_two_rekor_versions(),
         ),
         patch("sigstore.sign.SigningContext.signer", signer),
@@ -619,7 +629,7 @@ def test_sign_uses_the_version_1_log(mock_get_token, tmp_path) -> None:
     assert used == ["https://rekor-v1.invalid/api/v1"]
 
 
-@patch("skillsign.signing.get_identity_token")
+@patch("skillsign.infra.auth.get_identity_token")
 def test_version_that_would_not_read_back_is_refused_before_a_token(
     mock_get_token: MagicMock,
     tmp_path: pytest.TempPathFactory,

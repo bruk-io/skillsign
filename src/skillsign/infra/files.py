@@ -1,15 +1,14 @@
-"""Turn the arguments of ``verify`` into the list of files to check.
+"""Find the files that the arguments of ``verify`` name.
 
 Every argument must yield at least one file, so nothing that was named goes
-unchecked without an error.
+unchecked without an error. Which names in a directory count is passed in.
 """
 
 import os
 from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path, PurePath
 
-from skillsign.errors import SkillSignError
-from skillsign.exit_codes import EXIT_CLI_ERROR
+from skillsign.infra.errors import InfraError
 
 _GLOB_CHARS = frozenset("*?[")
 
@@ -18,11 +17,16 @@ _ESCAPE_HINT = "Write [[] for a literal [, [*] for * and [?] for ?"
 # How often one pattern may search a directory again through another link to it
 _MAX_REPEATS = 10_000
 
+# Picks the names to check, given whether the directory is the one named
+type _Select = Callable[[Sequence[str], bool], list[str]]
+
 # Says whether a walk descends from a directory into one of its subdirectories
 type _Follow = Callable[[str, str], bool]
 
 
-def expand_paths(args: Sequence[str], *, max_repeats: int = _MAX_REPEATS) -> list[str]:
+def expand_paths(
+    args: Sequence[str], *, select: _Select, max_repeats: int = _MAX_REPEATS
+) -> list[str]:
     """Return the files that the arguments name, in order and without repeats.
 
     An existing path is taken as named, even with ``*?[`` in it, unless it
@@ -41,44 +45,44 @@ def expand_paths(args: Sequence[str], *, max_repeats: int = _MAX_REPEATS) -> lis
     it as well, the argument has two readings and raises.
 
     Raises:
-        SkillSignError: An argument or a directory it matches yields no file, or
+        InfraError: An argument or a directory it matches yields no file, or
             an argument has two readings.
     """
     files: dict[str, None] = {}
     for arg in args:
-        found = _expand(arg, max_repeats)
+        found = _expand(arg, select, max_repeats)
         if not found:
-            raise SkillSignError(f"no files matched {arg!r}", exit_code=EXIT_CLI_ERROR)
+            raise InfraError(f"no files matched {arg!r}", 10)
         files.update(dict.fromkeys(found))
     return list(files)
 
 
-def _expand(arg: str, max_repeats: int) -> list[str]:
+def _expand(arg: str, select: _Select, max_repeats: int) -> list[str]:
     """Return the sorted files for one argument.
 
     Raises:
-        SkillSignError: A directory that a pattern matches holds no skill file.
+        InfraError: A directory that a pattern matches holds no skill file.
     """
     if os.path.exists(arg):
-        named = sorted(_skill_files(arg)) if os.path.isdir(arg) else [arg]
+        named = sorted(_skill_files(arg, select)) if os.path.isdir(arg) else [arg]
         if not _GLOB_CHARS.isdisjoint(arg):
-            _require_no_other_files(arg, named, max_repeats)
+            _require_no_other_files(arg, named, select, max_repeats)
         return named
     _require_no_broken_path(arg)
     if _GLOB_CHARS.isdisjoint(arg):
         return []
     literal = _count_literal_parts(PurePath(arg).parts)
-    found, empty = _pattern_files(arg, literal, max_repeats)
+    found, empty = _pattern_files(arg, literal, select, max_repeats)
     if empty:
-        raise SkillSignError(
+        raise InfraError(
             f"no skill file in {empty[0]!r}, which {arg!r} matches",
-            exit_code=EXIT_CLI_ERROR,
+            10,
         )
     return sorted(found)
 
 
 def _pattern_files(
-    pattern: str, literal: int, max_repeats: int
+    pattern: str, literal: int, select: _Select, max_repeats: int
 ) -> tuple[set[str], list[str]]:
     """Return what a pattern gives when its first parts are taken as typed.
 
@@ -92,7 +96,7 @@ def _pattern_files(
         if not os.path.isdir(match):
             found.add(match)
             continue
-        files = set(_skill_files(match))
+        files = set(_skill_files(match, select))
         found.update(files)
         if files:
             filled.add(PurePath(match))
@@ -101,21 +105,23 @@ def _pattern_files(
     return found, sorted(d for d in bare if filled.isdisjoint(PurePath(d).parents))
 
 
-def _require_no_other_files(arg: str, named: Sequence[str], max_repeats: int) -> None:
+def _require_no_other_files(
+    arg: str, named: Sequence[str], select: _Select, max_repeats: int
+) -> None:
     """Refuse an existing path that, read as a pattern, matches other files too.
 
     Raises:
-        SkillSignError: There is such a file.
+        InfraError: There is such a file.
     """
     typed = {PurePath(path) for path in named}
     for literal in _readings(PurePath(arg).parts):
-        matched, _ = _pattern_files(arg, literal, max_repeats)
+        matched, _ = _pattern_files(arg, literal, select, max_repeats)
         others = sorted(path for path in matched if PurePath(path) not in typed)
         if others:
-            raise SkillSignError(
+            raise InfraError(
                 f"cannot tell what {arg!r} means: there is a path of that name, "
                 f"and as a pattern it also matches {others[0]!r}. {_ESCAPE_HINT}",
-                exit_code=EXIT_CLI_ERROR,
+                10,
             )
 
 
@@ -140,7 +146,7 @@ def _require_no_broken_path(arg: str) -> None:
     Such a path must not be read as a pattern, which could match other files.
 
     Raises:
-        SkillSignError: A part of the path is a link to nothing, or cannot be
+        InfraError: A part of the path is a link to nothing, or cannot be
             inspected.
     """
     parts = PurePath(arg).parts
@@ -153,9 +159,9 @@ def _require_no_broken_path(arg: str) -> None:
         except OSError as e:
             _refuse(e)
         if os.path.islink(path) and not os.path.exists(path):
-            raise SkillSignError(
+            raise InfraError(
                 f"cannot read {path}: it is a link that leads nowhere",
-                exit_code=EXIT_CLI_ERROR,
+                10,
             )
 
 
@@ -178,7 +184,7 @@ def _require_one_reading(above: Sequence[str], part: str) -> None:
     """Refuse an existing directory name that also matches another directory.
 
     Raises:
-        SkillSignError: There is such a directory, or ``above`` cannot be listed.
+        InfraError: There is such a directory, or ``above`` cannot be listed.
     """
     parent = os.path.join(*above) if above else os.curdir
     try:
@@ -192,27 +198,18 @@ def _require_one_reading(above: Sequence[str], part: str) -> None:
             and PurePath(name).full_match(part, case_sensitive=False)
             and os.path.isdir(other)
         ):
-            raise SkillSignError(
+            raise InfraError(
                 f"cannot tell what {part!r} means: a directory has that name, and "
                 f"as a pattern it also matches {other!r}. {_ESCAPE_HINT}",
-                exit_code=EXIT_CLI_ERROR,
+                10,
             )
 
 
-def _skill_files(directory: str) -> Iterator[str]:
-    """Yield every ``SKILL.md`` at any depth, and a directory's loose files.
-
-    The loose files are the other ``*.md`` files directly in ``directory``. They
-    are yielded only when it holds no ``SKILL.md``: with one, it is a skill, and
-    its signature covers them. A loose file cannot be signed, so it is reported.
-    """
+def _skill_files(directory: str, select: _Select) -> Iterator[str]:
+    """Yield the files to check at any depth below ``directory``."""
     for parent, _, names in _walk(directory, _each_directory_once(directory)):
-        # casefold, as lower() keeps U+017F, which macOS reads as an "s"
-        folded = [name.casefold() for name in names]
-        loose = parent == directory and "skill.md" not in folded
-        for name, lowered in zip(names, folded, strict=True):
-            if lowered == "skill.md" or (loose and lowered.endswith(".md")):
-                yield os.path.join(parent, name)
+        for name in select(names, parent == directory):
+            yield os.path.join(parent, name)
 
 
 def _matches(pattern: str, literal: int, max_repeats: int) -> Iterator[str]:
@@ -226,7 +223,7 @@ def _matches(pattern: str, literal: int, max_repeats: int) -> Iterator[str]:
     directory is searched, not only the first one found.
 
     Raises:
-        SkillSignError: Links lead back to the same directories too many times.
+        InfraError: Links lead back to the same directories too many times.
     """
     parts = PurePath(pattern).parts
     wildcards = (
@@ -251,10 +248,10 @@ def _matches(pattern: str, literal: int, max_repeats: int) -> Iterator[str]:
         repeats += real in searched
         searched.add(real)
         if repeats > max_repeats:
-            raise SkillSignError(
+            raise InfraError(
                 f"cannot search {pattern!r}: too many links lead to the same "
                 "directories",
-                exit_code=EXIT_CLI_ERROR,
+                10,
             )
         relative = Path(parent).relative_to(base)
         candidates = subdirectories if directories_only else [*subdirectories, *names]
@@ -342,8 +339,11 @@ def _refuse(error: OSError) -> None:
     """Fail on a part of a tree that cannot be searched.
 
     Raises:
-        SkillSignError: Always.
+        InfraError: Always.
     """
-    raise SkillSignError(
-        f"cannot search {error.filename}: {error.strerror}", exit_code=EXIT_CLI_ERROR
-    ) from error
+    raise InfraError(f"cannot search {error.filename}: {error.strerror}", 10) from error
+
+
+def exists(path: Path) -> bool:
+    """Return True if there is an entry of any kind at ``path``, a link too."""
+    return os.path.lexists(path)

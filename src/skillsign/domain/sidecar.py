@@ -1,7 +1,7 @@
-"""Sidecar reader and writer per Sections 6.1-6.2 of the SkillSign spec.
+"""Sidecar format per Sections 6.1-6.2 of the SkillSign spec.
 
-Writer: Assembles sidecar dict into YAML and writes atomically.
-Reader: Parses .skillsign files with strict YAML restrictions and field validation.
+Writer: Assembles a sidecar dict into the text of a .skillsign file.
+Reader: Parses that text with strict YAML restrictions and field validation.
 
 The bytes of a sidecar are not signed, so the reader accepts only the exact
 layout that the writer produces.
@@ -10,14 +10,9 @@ layout that the writer produces.
 import base64
 import contextlib
 import datetime
-import errno
 import json
-import os
 import re
-import stat
-import tempfile
 from collections.abc import Sequence
-from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
@@ -26,16 +21,15 @@ from cryptography.hazmat.primitives.serialization import Encoding
 from strictyaml import Int, Map, Seq, Str, load
 from strictyaml import Optional as StrictOptional
 
-from skillsign.digest import (
+from skillsign.domain.digest import (
     FileEntry,
     escape_path,
     is_valid_path,
     validate_skill_id,
     validate_skill_version,
 )
-from skillsign.errors import (
+from skillsign.domain.errors import (
     MalformedSidecarError,
-    SidecarNotRegularError,
     SidecarTooLargeError,
     SkillSignError,
 )
@@ -43,14 +37,13 @@ from skillsign.errors import (
 # --- Constants ---
 
 _SIDECAR_VERSION = 2
-_MAX_SIDECAR_SIZE = 512 * 1024
+MAX_SIDECAR_SIZE = 512 * 1024
 _MAX_SIGNER_URL_LENGTH = 2048
 _MAX_FILES = 1_000
 _MAX_PEM_LINES = 200
 _HEX64_PATTERN = re.compile(r"[0-9a-f]{64}")
 _DIGEST_PATTERN = re.compile(r"sha256:[0-9a-f]{64}")
 _TIMESTAMP_PATTERN = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z")
-_OPEN_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
 
 # What the layout check accepts, one line at a time
 _VERSION_LINE = re.compile(rb"^version: ([0-9]+)\r*$", re.MULTILINE)
@@ -134,8 +127,8 @@ def require_writable_skill_version(skill_version: str) -> None:
         )
 
 
-def write_sidecar(sidecar_data: dict[str, Any], output_path: Path) -> None:
-    """Write sidecar data to a .skillsign YAML file atomically.
+def render_sidecar(sidecar_data: dict[str, Any]) -> str:
+    """Return the text of a .skillsign YAML file for this sidecar data.
 
     Writes fields in the canonical order defined by Section 6.1:
     version, skill_id, skill_version, signer, timestamp, digest,
@@ -147,38 +140,15 @@ def write_sidecar(sidecar_data: dict[str, Any], output_path: Path) -> None:
     fields are plain scalars on a single line.
 
     Raises:
-        SkillSignError: The sidecar cannot be written.
+        SkillSignError: The sidecar would be too large.
     """
     yaml_content = _build_yaml(sidecar_data)
     size = len(yaml_content.encode("utf-8"))
-    if size > _MAX_SIDECAR_SIZE:
+    if size > MAX_SIDECAR_SIZE:
         raise SkillSignError(
             f"Sidecar would be {size} bytes, over the 512 KiB limit", exit_code=10
         )
-
-    tmp_path: Path | None = None
-    try:
-        dir_path = output_path.parent
-        fd, tmp_str = tempfile.mkstemp(dir=dir_path, suffix=".skillsign.tmp")
-        tmp_path = Path(tmp_str)
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8", newline="") as f:
-                f.write(yaml_content)
-        except BaseException:
-            # fdopen takes ownership of fd; if it fails, fd may still be open
-            with contextlib.suppress(OSError):
-                os.close(fd)
-            raise
-        tmp_path.rename(output_path)
-        tmp_path = None
-    except SkillSignError:
-        raise
-    except OSError as e:
-        raise SkillSignError(f"Failed to write sidecar: {e}", exit_code=10) from e
-    finally:
-        if tmp_path is not None:
-            with contextlib.suppress(OSError):
-                tmp_path.unlink()
+    return yaml_content
 
 
 def _build_yaml(data: dict[str, Any]) -> str:
@@ -417,40 +387,6 @@ def _validate_pem(value: str, field_name: str) -> None:
         raise MalformedSidecarError(f"{field_name} must contain PEM CERTIFICATE footer")
 
 
-def _read_regular_file(path: Path) -> bytes:
-    """Return the first bytes of a regular file, one more than the size limit.
-
-    Nothing is read from a link or a special file, and nothing blocks on one.
-
-    Raises:
-        SidecarNotRegularError: The path is not a regular file.
-        SkillSignError: The file is missing or cannot be read.
-    """
-    refusal = f"sidecar is not a regular file: {escape_path(str(path))}"
-    try:
-        if not stat.S_ISREG(os.lstat(path).st_mode):
-            raise SidecarNotRegularError(refusal)
-        fd = os.open(path, _OPEN_FLAGS)
-        try:
-            if not stat.S_ISREG(os.fstat(fd).st_mode):
-                raise SidecarNotRegularError(refusal)
-            raw = bytearray()
-            while chunk := os.read(fd, _MAX_SIDECAR_SIZE + 1 - len(raw)):
-                raw += chunk
-        finally:
-            os.close(fd)
-    except FileNotFoundError as e:
-        raise SkillSignError(
-            f"Sidecar not found: {escape_path(str(path))}", exit_code=10
-        ) from e
-    except OSError as e:
-        # The file was replaced by a link since lstat
-        if e.errno == errno.ELOOP:
-            raise SidecarNotRegularError(refusal) from e
-        raise SkillSignError(f"Cannot read sidecar: {e.strerror}", exit_code=10) from e
-    return bytes(raw)
-
-
 def _require_current_version(raw: bytes, sidecar_name: str) -> None:
     """Read the version before anything else about a sidecar is judged.
 
@@ -579,29 +515,23 @@ def _require_written_certificates(pem: str, field_name: str) -> list[x509.Certif
     return certs
 
 
-def read_sidecar(sidecar_path: Path) -> dict[str, Any]:
-    """Read and validate a .skillsign sidecar file per Section 6.2.
+def parse_sidecar(raw: bytes, sidecar_name: str) -> dict[str, Any]:
+    """Parse and validate the bytes of a .skillsign sidecar file per Section 6.2.
 
     Parse with YAML 1.2 semantics and Section 6.1 restrictions:
-    no duplicate keys, no anchors/aliases, no tags, no multi-document streams,
-    max 512 KiB file size. Validate all required fields, and require the bytes
-    to be exactly what the writer makes of them.
+    no duplicate keys, no anchors/aliases, no tags, no multi-document streams.
+    Validate all required fields, and require the bytes to be exactly what the
+    writer makes of them. The size limit is checked where the file is read.
 
-    Returns a dict with all parsed and validated sidecar fields. A sidecar that
-    is a link or a special file is a SidecarNotRegularError, and one that is
-    missing or cannot be read is a SkillSignError with exit code 10.
+    Returns a dict with all parsed and validated sidecar fields.
+
+    It raises SidecarTooLargeError when it lists more files than a skill may
+    have.
 
     Raises:
-        SidecarTooLargeError: It is past the size or file limit.
         MalformedSidecarError: Its content is invalid.
     """
-    raw = _read_regular_file(sidecar_path)
-
-    # Size check (Section 6.1)
-    if len(raw) > _MAX_SIDECAR_SIZE:
-        raise SidecarTooLargeError("sidecar exceeds the 512 KiB size limit")
-
-    _require_current_version(raw, sidecar_path.name)
+    _require_current_version(raw, sidecar_name)
 
     # Decode as UTF-8
     try:
@@ -708,3 +638,25 @@ def read_sidecar(sidecar_path: Path) -> dict[str, Any]:
         result["certificate_chain"] = cert_chain
 
     return result
+
+
+def certificate_names(pem: str) -> tuple[str, str]:
+    """Extract subject CN and issuer CN from a PEM certificate.
+
+    Returns (subject_cn, issuer_cn). Falls back to "<unknown>" if the
+    attribute is absent.
+    """
+    cert = x509.load_pem_x509_certificate(pem.encode())
+    try:
+        subject_cn = cert.subject.get_attributes_for_oid(x509.oid.NameOID.COMMON_NAME)[
+            0
+        ].value
+    except IndexError:
+        subject_cn = "<unknown>"
+    try:
+        issuer_cn = cert.issuer.get_attributes_for_oid(x509.oid.NameOID.COMMON_NAME)[
+            0
+        ].value
+    except IndexError:
+        issuer_cn = "<unknown>"
+    return str(subject_cn), str(issuer_cn)
