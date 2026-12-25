@@ -158,3 +158,65 @@ def test_relative_pattern_keeps_relative_paths(
 def test_results_keep_argument_order_without_duplicates(tmp_path: Path) -> None:
     _touch(tmp_path, "a.md", "b.md")
     assert _expand(tmp_path, "b.md", "*.md") == ["b.md", "a.md"]
+
+
+def test_pattern_searches_a_linked_path_whose_target_does_not_match(
+    tmp_path: Path,
+) -> None:
+    _touch(tmp_path, "a1/SKILL.md", "zreal/SKILL.md")
+    (tmp_path / "a2").symlink_to(tmp_path / "zreal")
+    assert _expand(tmp_path, "a*/SKILL.md") == ["a1/SKILL.md", "a2/SKILL.md"]
+
+
+def test_recursive_pattern_searches_a_linked_path_below_a_matched_one(
+    tmp_path: Path,
+) -> None:
+    _touch(tmp_path, "skills/a/SKILL.md", "skills/b/deep/SKILL.md")
+    (tmp_path / "skills" / "a" / "link").symlink_to(tmp_path / "skills" / "b")
+    assert _expand(tmp_path, "skills/a*/**/SKILL.md") == [
+        "skills/a/SKILL.md",
+        "skills/a/link/deep/SKILL.md",
+    ]
+
+
+def test_recursive_pattern_ends_a_symlink_loop(tmp_path: Path) -> None:
+    _touch(tmp_path, "skills/own/SKILL.md")
+    (tmp_path / "skills" / "own" / "loop").symlink_to(tmp_path / "skills")
+    assert _expand(tmp_path, "skills/**/SKILL.md") == ["skills/own/SKILL.md"]
+
+
+def test_pattern_of_fixed_depth_goes_through_a_link_to_its_own_parent(
+    tmp_path: Path,
+) -> None:
+    _touch(tmp_path, "a1/SKILL.md")
+    (tmp_path / "a1" / "self").symlink_to(tmp_path / "a1")
+    assert _expand(tmp_path, "a*/self/SKILL.md") == ["a1/self/SKILL.md"]
+
+
+def test_pattern_over_too_many_linked_paths_raises(tmp_path: Path) -> None:
+    names = [f"d{i}" for i in range(8)]
+    _touch(tmp_path, *(f"{name}/SKILL.md" for name in names))
+    for name in names:
+        for other in names:
+            if other != name:
+                (tmp_path / name / f"to-{other}").symlink_to(tmp_path / other)
+    _assert_exit_10(tmp_path, "**/SKILL.md")
+
+
+@pytest.mark.parametrize("link", ["deploy[1]/SKILL.md", "deploy[1]"])
+def test_link_to_nothing_is_not_read_as_a_pattern(tmp_path: Path, link: str) -> None:
+    _touch(tmp_path, "deploy1/SKILL.md")
+    (tmp_path / link).parent.mkdir(exist_ok=True)
+    (tmp_path / link).symlink_to(tmp_path / "gone")
+    _assert_exit_10(tmp_path, "deploy[1]/SKILL.md")
+
+
+def test_path_behind_an_unsearchable_directory_is_not_read_as_a_pattern(
+    tmp_path: Path,
+) -> None:
+    _touch(tmp_path, "deploy[1]/SKILL.md", "deploy1/SKILL.md")
+    (tmp_path / "deploy[1]").chmod(0)
+    try:
+        _assert_exit_10(tmp_path, "deploy[1]/SKILL.md")
+    finally:
+        (tmp_path / "deploy[1]").chmod(0o755)
