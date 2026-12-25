@@ -664,6 +664,11 @@ class TestValidateSigner:
         with pytest.raises(SkillSignError, match="MALFORMED_SIDECAR.*port"):
             _validate_signer("https://github.com:443/org/repo")
 
+    @pytest.mark.parametrize("port", ["abc", "99999"])
+    def test_rejects_unreadable_port(self, port: str) -> None:
+        with pytest.raises(SkillSignError, match="MALFORMED_SIDECAR.*invalid"):
+            _validate_signer(f"https://github.com:{port}/org/repo")
+
     def test_rejects_too_long(self) -> None:
         long_path = "a" * 2030
         with pytest.raises(SkillSignError, match="MALFORMED_SIDECAR.*2048"):

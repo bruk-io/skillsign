@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -44,8 +45,15 @@ class _SkillSignGroup(click.Group):
                 standalone_mode=False,
                 **extra,
             )
-        except click.UsageError as exc:
+        # A group given no command: the message is its help text, over many lines
+        # and holding no input, so it is shown as it is. Click before 8.2 has no
+        # such exception.
+        except getattr(click.exceptions, "NoArgsIsHelpError", ()) as exc:
             exc.show()
+            sys.exit(EXIT_CLI_ERROR)
+        except click.UsageError as exc:
+            message = _printable(exc.format_message())
+            click.UsageError(message, ctx=exc.ctx).show()
             sys.exit(EXIT_CLI_ERROR)
         except click.exceptions.Exit as exc:
             sys.exit(exc.exit_code)
@@ -53,6 +61,67 @@ class _SkillSignGroup(click.Group):
             raise
         except click.Abort:
             sys.exit(EXIT_CLI_ERROR)
+
+
+def _printable(value: object) -> str:
+    """Return a value as text with every unprintable character escaped.
+
+    A file name or a sidecar field with a newline in it could otherwise print a
+    line of its own, such as one that says VERIFIED.
+    """
+    return "".join(
+        c if c.isprintable() else c.encode("unicode_escape").decode("ascii")
+        for c in str(value)
+    )
+
+
+class _FileCommand(click.Command):
+    """Command that takes files, whose names must not be read as options.
+
+    A wildcard expanded by the shell, or by Click on Windows, can yield a file
+    called ``--help`` or ``--signer=someone@example.com``.
+    """
+
+    def parse_args(self, ctx: click.Context, args: list[str]) -> list[str]:
+        """Refuse an existing path that would be read as an option or separator.
+
+        The first ``--`` is the separator, so a path of that name would be
+        dropped unchecked. A second ``--`` is read as that path, so the two
+        together are accepted.
+
+        Raises:
+            click.UsageError: There is such an argument.
+        """
+        for index, arg in enumerate(args):
+            if arg == "--":
+                if os.path.lexists(arg) and "--" not in args[index + 1 :]:
+                    raise click.UsageError(
+                        "'--' is a path here, so it would be taken for the "
+                        "separator and not checked. Write names as ./NAME, or "
+                        "quote the pattern",
+                        ctx=ctx,
+                    )
+                break
+            if arg.startswith("-") and os.path.lexists(arg):
+                raise click.UsageError(
+                    f"{arg!r} is both a path here and written like an option. "
+                    "Put -- before the file names, or write it as ./NAME",
+                    ctx=ctx,
+                )
+        return super().parse_args(ctx, args)
+
+
+def _only_once(
+    ctx: click.Context, param: click.Parameter, values: tuple[str, ...]
+) -> str:
+    """Return the one value of an option, so a later one cannot replace it.
+
+    Raises:
+        click.BadParameter: The option is given more than once.
+    """
+    if len(values) > 1:
+        raise click.BadParameter("give it only once", ctx=ctx, param=param)
+    return values[0]
 
 
 def _is_quiet(ctx: click.Context) -> bool:
@@ -75,9 +144,9 @@ def _output(ctx: click.Context, text_fn: Callable[[], str], json_obj: Any) -> No
 
 
 def _error(ctx: click.Context, message: str) -> None:
-    """Print an error to stderr unless --quiet is set."""
+    """Print an error to stderr, on one line, unless --quiet is set."""
     if not _is_quiet(ctx):
-        click.echo(message, err=True)
+        click.echo(_printable(message), err=True)
 
 
 @click.group(cls=_SkillSignGroup)
@@ -122,7 +191,10 @@ def login(ctx: click.Context) -> None:
 
     _output(
         ctx,
-        lambda: f"Authenticated as: {token.identity}\nIssuer: {token.federated_issuer}",
+        lambda: (
+            f"Authenticated as: {_printable(token.identity)}\n"
+            f"Issuer: {_printable(token.federated_issuer)}"
+        ),
         {"identity": token.identity, "issuer": token.federated_issuer},
     )
 
@@ -161,7 +233,8 @@ def status(ctx: click.Context) -> None:
         _output(
             ctx,
             lambda: (
-                f"Authenticated as: {token.identity}\nIssuer: {token.federated_issuer}"
+                f"Authenticated as: {_printable(token.identity)}\n"
+                f"Issuer: {_printable(token.federated_issuer)}"
             ),
             {
                 "authenticated": True,
@@ -183,7 +256,7 @@ def status(ctx: click.Context) -> None:
         )
 
 
-@cli.command()
+@cli.command(cls=_FileCommand)
 @click.argument("file", type=click.Path(exists=True))
 @click.option("--force", is_flag=True, help="Overwrite existing sidecar.")
 @click.pass_context
@@ -214,6 +287,8 @@ def _format_verification_output(
     file: str, result_value: str, meta: dict[str, Any]
 ) -> str:
     """Format a single file's verification result for display."""
+    file = _printable(file)
+    meta = {key: _printable(value) for key, value in meta.items()}
     if result_value == "VERIFIED":
         return (
             f"{file}: VERIFIED\n"
@@ -231,7 +306,11 @@ def _format_verification_output(
 
 def _format_sign_output(skill_path: str, sidecar_path: str, signer: str) -> str:
     """Format sign command output for display."""
-    return f"Signed: {skill_path}\nSidecar: {sidecar_path}\nSigner: {signer}"
+    return (
+        f"Signed: {_printable(skill_path)}\n"
+        f"Sidecar: {_printable(sidecar_path)}\n"
+        f"Signer: {_printable(signer)}"
+    )
 
 
 def _extract_cert_names(pem: str) -> tuple[str, str]:
@@ -260,6 +339,9 @@ def _format_inspect_output(
     file: str, data: dict[str, Any], subject_cn: str, issuer_cn: str
 ) -> str:
     """Format inspect metadata for display."""
+    file = _printable(file)
+    data = {key: _printable(value) for key, value in data.items()}
+    subject_cn, issuer_cn = _printable(subject_cn), _printable(issuer_cn)
     lines = [
         f"{file}: SIGNED",
         f"  Signer:           {data['signer']}",
@@ -275,17 +357,21 @@ def _format_inspect_output(
     return "\n".join(lines)
 
 
-@cli.command()
+@cli.command(cls=_FileCommand)
 @click.argument("files", nargs=-1, required=True, type=str)
 @click.option(
     "--signer",
     required=True,
+    multiple=True,
+    callback=_only_once,
     help="Identity you expect to have signed: a https://github.com/... URL or "
     "an email address.",
 )
 @click.option(
     "--signer-issuer",
     required=True,
+    multiple=True,
+    callback=_only_once,
     help="OIDC issuer you expect for that identity, as a URL.",
 )
 @click.option("--strict", is_flag=True, help="Live Rekor query to confirm log entry.")
@@ -368,7 +454,7 @@ def verify(
     sys.exit(worst_exit)
 
 
-@cli.command()
+@cli.command(cls=_FileCommand)
 @click.argument("file", type=click.Path(exists=True))
 @click.pass_context
 def inspect(ctx: click.Context, file: str) -> None:
@@ -381,7 +467,7 @@ def inspect(ctx: click.Context, file: str) -> None:
     if not sidecar_path.exists():
         _output(
             ctx,
-            lambda: f"{file}: UNSIGNED (no sidecar found)",
+            lambda: f"{_printable(file)}: UNSIGNED (no sidecar found)",
             {"file": file, "signed": False},
         )
         sys.exit(EXIT_UNSIGNED)
@@ -412,7 +498,7 @@ def inspect(ctx: click.Context, file: str) -> None:
     )
 
 
-@cli.command()
+@cli.command(cls=_FileCommand)
 @click.argument("file", type=click.Path(exists=True))
 @click.pass_context
 def unsign(ctx: click.Context, file: str) -> None:
@@ -423,7 +509,7 @@ def unsign(ctx: click.Context, file: str) -> None:
     if not sidecar_path.exists():
         _output(
             ctx,
-            lambda: f"{file}: no sidecar found",
+            lambda: f"{_printable(file)}: no sidecar found",
             {"file": file, "removed": False},
         )
         sys.exit(EXIT_UNSIGNED)
@@ -437,6 +523,6 @@ def unsign(ctx: click.Context, file: str) -> None:
     sidecar_path_str = str(sidecar_path)
     _output(
         ctx,
-        lambda: f"Removed: {sidecar_path_str}",
+        lambda: f"Removed: {_printable(sidecar_path_str)}",
         {"file": file, "removed": True},
     )

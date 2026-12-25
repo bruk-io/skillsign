@@ -210,7 +210,12 @@ def _validate_signer_url(signer: str) -> None:
     if parsed.username or parsed.password:
         raise MalformedSidecarError("signer URL must not contain userinfo")
 
-    if parsed.port is not None:
+    try:
+        port = parsed.port
+    except ValueError as e:
+        raise MalformedSidecarError(f"signer URL is invalid: {e}") from e
+
+    if port is not None:
         raise MalformedSidecarError("signer URL must not contain a port")
 
     if parsed.hostname != "github.com":
