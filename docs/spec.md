@@ -396,7 +396,7 @@ A successful result shows the issuer beside the signer, in text output and as `i
 
 1. A path that exists is checked as that path. A file called `deploy[1]/SKILL.md` is verified itself, not treated as a pattern.
 2. A directory gives every `*.md` file directly in it and every file named `SKILL.md` at any depth, ignoring case and including hidden and symlinked directories. Each real directory is searched once, and a symlink loop ends.
-3. Anything else containing `*`, `?` or `[` is a glob pattern, with `**` for any depth. It matches hidden directories and ignores case in every part from the first one with a wildcard: `**/*.md` finds `.claude/skills/x/SKILL.MD`. A matched directory is treated as in rule 2. Every path the pattern matches is checked, including a symlinked one that leads to files also reached another way, so one file may be checked under two paths. Under `**`, a link back to a directory already on the path is not entered. A pattern whose links lead back to the same directories too many times exits `10`.
+3. Anything else containing `*`, `?` or `[` is a glob pattern, with `**` for any depth. It matches hidden directories and ignores case in every part from the first one with a wildcard: `**/*.md` finds `.claude/skills/x/SKILL.MD`. A leading directory that exists as typed is searched as that directory, so `proj[1]/skills/**/*.md` looks in `proj[1]`. If its name, read as a pattern, also matches another directory beside it, such as `proj1`, the argument has two readings and exits `10`; writing `[[]` for a literal `[` (`[*]` for `*`, `[?]` for `?`) names the one directory. `**` is always a pattern. A matched directory is treated as in rule 2. Every path the pattern matches is checked, including a symlinked one that leads to files also reached another way, so one file may be checked under two paths. Under `**`, a link back to a directory already on the path is not entered. A pattern whose links lead back to the same directories too many times exits `10`.
 
 A path that cannot be followed, such as a link that leads nowhere, exits `10` and is never read as a pattern.
 
@@ -504,7 +504,10 @@ No `signer_repo` or `signer_ref` fields are supported in v0.1 for granular CI tr
 # .github/workflows/verify-skills.yml
 - name: Verify skills
   run: |
-    skillsign verify --policy .skillsign-policy.yaml ./skills/**/*.md --quiet
+    skillsign --quiet verify \
+      --signer https://github.com/my-org/my-repo/.github/workflows/sign.yml@refs/heads/main \
+      --signer-issuer https://token.actions.githubusercontent.com \
+      './skills/**/*.md'
 ```
 
 Note: the CLI performs its own glob expansion and does not rely on shell globbing. The pattern `./skills/**/*.md` is evaluated by the CLI using standard doublestar matching, consistent across shells and operating systems. Shell quoting of glob patterns is recommended to prevent the shell from pre-expanding them.

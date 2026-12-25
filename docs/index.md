@@ -17,8 +17,11 @@ uv tool install skillsign
 # Sign a skill (authenticates via GitHub OIDC)
 skillsign sign ./SKILL.md
 
-# Verify a skill
-skillsign verify ./SKILL.md
+# Verify it, stating who you expect to have signed it
+skillsign verify \
+  --signer you@example.com \
+  --signer-issuer https://github.com/login/oauth \
+  ./SKILL.md
 ```
 
 ## How It Works
