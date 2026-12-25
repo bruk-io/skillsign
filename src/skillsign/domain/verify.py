@@ -11,6 +11,7 @@ What the trust root holds, and what Rekor answers in strict mode, are passed in.
 
 import base64
 import datetime
+import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from enum import Enum
@@ -55,6 +56,15 @@ _PEM_CERT_END = "-----END CERTIFICATE-----"
 _ISSUER_V2_OID = x509.ObjectIdentifier("1.3.6.1.4.1.57264.1.8")
 _ISSUER_V1_OID = x509.ObjectIdentifier("1.3.6.1.4.1.57264.1.1")
 _DER_UTF8_STRING = 0x0C
+
+# Fulcio certificate extensions that say which repository and ref the signing
+# run had, each a DER UTF8String. They are the caller's, where the SAN of a
+# reusable workflow names the workflow's repository.
+_SOURCE_REPOSITORY_URI_OID = x509.ObjectIdentifier("1.3.6.1.4.1.57264.1.12")
+_SOURCE_REPOSITORY_REF_OID = x509.ObjectIdentifier("1.3.6.1.4.1.57264.1.14")
+_GITHUB_REPOSITORY_URI = re.compile(
+    r"https://github\.com/([A-Za-z0-9-]+/(?!\.\.?\Z)[A-Za-z0-9._-]+)"
+)
 
 
 def _split_pem_certs(pem_chain: str) -> list[str]:
@@ -170,11 +180,23 @@ class Outcome:
 
 
 @dataclass(frozen=True)
+class CertificateSource:
+    """The repository (``owner/name``) and ref that a certificate records.
+
+    Each is None where the certificate records nothing that can be used.
+    """
+
+    repository: str | None = None
+    ref: str | None = None
+
+
+@dataclass(frozen=True)
 class _Authenticated:
-    """The log entry and certificate issuer of a signature that passed."""
+    """The log entry, issuer and source of a signature that passed."""
 
     entry: LogEntry
     issuer: str | None
+    source: CertificateSource
 
 
 @dataclass(frozen=True)
@@ -183,12 +205,14 @@ class Judgement:
 
     ``entry`` is the authenticated log entry when every check so far passed, and
     None when the outcome is a failure. ``warnings`` are what the caller logs, as
-    a format string and its arguments.
+    a format string and its arguments. ``source`` is what the certificate records
+    of the run that signed, once every check has passed.
     """
 
     outcome: Outcome
     entry: LogEntry | None = None
     warnings: tuple[tuple[str, object], ...] = ()
+    source: CertificateSource = CertificateSource()
 
 
 def _verify_cert_chain(
@@ -360,8 +384,8 @@ def _authenticate(
     The list must produce the sidecar's digest, and the signature, signed entry
     timestamp, certificate chain and signer checks must pass over that digest.
 
-    Returns the authenticated log entry and certificate issuer, or a failure
-    tuple, and the warnings.
+    Returns the authenticated log entry with the certificate's issuer and source,
+    or a failure tuple, and the warnings.
     """
     # Step 4: Compute digest
     digest_bytes = compute_skill_digest(signed, sidecar.skill_id, sidecar.skill_version)
@@ -440,7 +464,10 @@ def _authenticate(
     if san_result is not None:
         return san_result, warnings
 
-    return _Authenticated(entry, certificate_issuer(cert)), warnings
+    authenticated = _Authenticated(
+        entry, certificate_issuer(cert), certificate_source(cert)
+    )
+    return authenticated, warnings
 
 
 def _difference_lines(
@@ -521,7 +548,7 @@ def judge(
         return Judgement(found_entry, warnings=warnings)
     details = replace(details, issuer=found_entry.issuer)
     verified = Outcome(VerificationResult.VERIFIED, details)
-    return Judgement(verified, found_entry.entry, warnings)
+    return Judgement(verified, found_entry.entry, warnings, found_entry.source)
 
 
 def judge_owner(
@@ -550,6 +577,7 @@ def judge_policy(
     entry: LogEntry,
     details: Details,
     *,
+    source: CertificateSource,
     now: datetime.datetime,
     check_age: bool,
 ) -> Outcome:
@@ -557,6 +585,7 @@ def judge_policy(
 
     ``entry`` is the authenticated log entry and ``details`` hold the issuer of
     the certificate, whose identity step 9 showed to be the sidecar's signer.
+    ``source`` is what that certificate records of the signing run.
     """
     decision = decide(
         policy,
@@ -568,6 +597,8 @@ def judge_policy(
         ),
         now=now,
         check_age=check_age,
+        source_repository=source.repository,
+        source_ref=source.ref,
     )
     if decision.age_skipped:
         warning = f"the max_age_days of policy rule {decision.rule} was not checked"
@@ -611,6 +642,32 @@ def certificate_issuer(cert: x509.Certificate) -> str | None:
         except UnicodeDecodeError:
             return None
     return None
+
+
+def certificate_source(cert: x509.Certificate) -> CertificateSource:
+    """Return the source repository and ref a Fulcio certificate records.
+
+    They come from their own extensions, never from the SAN. The repository
+    counts only for a URI that is exactly ``https://github.com/<owner>/<name>``.
+    """
+    uri = _extension_text(cert, _SOURCE_REPOSITORY_URI_OID)
+    found = None if uri is None else _GITHUB_REPOSITORY_URI.fullmatch(uri)
+    return CertificateSource(
+        repository=None if found is None else found[1],
+        ref=_extension_text(cert, _SOURCE_REPOSITORY_REF_OID),
+    )
+
+
+def _extension_text(cert: x509.Certificate, oid: x509.ObjectIdentifier) -> str | None:
+    """Return the text of a DER UTF8String extension, or None without one."""
+    try:
+        value = cert.extensions.get_extension_for_oid(oid).value
+        if not isinstance(value, x509.UnrecognizedExtension):
+            return None
+        content = _der_utf8_content(value.value)
+        return None if content is None else content.decode("utf-8")
+    except x509.ExtensionNotFound, UnicodeDecodeError:
+        return None
 
 
 def _der_utf8_content(der: bytes) -> bytes | None:
