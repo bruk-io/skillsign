@@ -28,3 +28,6 @@ _build/
 
 # Claude Code worktrees (duplicate architecture files cause likec4 validate failures)
 .claude/worktrees/
+
+# Node
+node_modules/
