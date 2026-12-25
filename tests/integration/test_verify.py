@@ -494,3 +494,64 @@ def test_skill_past_a_limit_is_tampered(
 def test_sidecar_past_the_size_limit_is_tampered(signed_skill: Path) -> None:
     (signed_skill.parent / "SKILL.md.skillsign").write_bytes(b"x" * 524_289)
     assert _verify(signed_skill)[0] == VerificationResult.TAMPERED
+
+
+# ---------------------------------------------------------------------------
+# A failed verification names the files, once the list is authenticated
+# ---------------------------------------------------------------------------
+
+
+def test_every_difference_is_named(signed_skill: Path) -> None:
+    root = signed_skill.parent
+    _append(signed_skill, b"x")
+    (root / "added.md").write_text("new")
+    (root / "scripts" / "run.sh").unlink()
+
+    _, meta = _verify(signed_skill)
+
+    assert meta["error"].splitlines()[1:] == [
+        "  changed: SKILL.md",
+        "  added: added.md",
+        "  removed: scripts/run.sh",
+    ]
+
+
+def test_replaced_entry_is_listed_once(signed_skill: Path) -> None:
+    script = signed_skill.parent / "scripts" / "run.sh"
+    script.unlink()
+    script.symlink_to("nothing")
+
+    _, meta = _verify(signed_skill)
+
+    assert meta["error"].splitlines()[1:] == [
+        "  changed: scripts/run.sh (symbolic link)"
+    ]
+
+
+def test_altered_list_names_no_file(signed_skill: Path) -> None:
+    script = signed_skill.parent / "scripts" / "run.sh"
+    sidecar_path = signed_skill.parent / "SKILL.md.skillsign"
+    old = hashlib.sha256(script.read_bytes()).hexdigest()
+    script.write_bytes(b"#!/bin/sh\necho evil\n")
+    new = hashlib.sha256(script.read_bytes()).hexdigest()
+    sidecar_path.write_text(sidecar_path.read_text().replace(old, new))
+    (signed_skill.parent / "decoy.md").write_text("harmless")
+
+    result, meta = _verify(signed_skill)
+
+    assert result == VerificationResult.TAMPERED
+    assert "cannot be authenticated" in meta["error"]
+    assert "decoy" not in meta["error"]
+    assert "run.sh" not in meta["error"]
+
+
+def test_another_signer_gets_no_file_names(signed_skill: Path) -> None:
+    (signed_skill.parent / "added.md").write_text("new")
+
+    result, meta = verify_skill(
+        signed_skill,
+        expected_signer=ExpectedSigner("https://github.com/other", ISSUER),
+    )
+
+    assert result == VerificationResult.TAMPERED
+    assert "added.md" not in meta["error"]
