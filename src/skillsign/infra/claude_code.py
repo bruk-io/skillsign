@@ -1,4 +1,4 @@
-"""Read what Claude Code could load a skill or command from.
+"""Read what Claude Code could load a skill, command or workflow from.
 
 A directory that is not there holds nothing. One that is there and cannot be
 listed, or a skill file that cannot be read, is an error: what it holds is not
@@ -136,6 +136,21 @@ def command_files_in(directory: str, *, limit: int) -> list[tuple[str, bytes]]:
                 head = _head(path, limit) if _is_there(path) else b""
                 found.append((os.path.relpath(path, directory), head))
     return sorted(found)
+
+
+def workflow_files_in(directory: str) -> list[str]:
+    """Return the paths of the ``.js`` files of a ``workflows`` directory.
+
+    Claude Code makes a command of each. It reads none below a subdirectory, and
+    the files are not read here. A directory that cannot be listed, or an entry
+    that cannot be told from a directory, ends this with InfraError.
+    """
+    paths = (
+        os.path.join(directory, name)
+        for name in _names(directory)
+        if name.lower().endswith(".js")
+    )
+    return [path for path in paths if not _is_directory(path)]
 
 
 def _pointed_at(directory: str, written: bytes) -> str:

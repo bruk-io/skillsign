@@ -356,10 +356,11 @@ _UNPRIVILEGED = pytest.mark.skipif(
 
 
 @_UNPRIVILEGED
-@pytest.mark.parametrize("closed", ["skills", "skills/wanted", "commands"])
+@pytest.mark.parametrize("closed", ["skills", "skills/wanted", "commands", "workflows"])
 def test_directory_that_cannot_be_listed_blocks(project: Path, closed: str) -> None:
     _signed(project, "wanted")
     _command(project, "other.md")
+    (project / ".claude" / "workflows").mkdir()
     directory = project / ".claude" / closed
     directory.chmod(0)
     try:
@@ -480,11 +481,102 @@ def test_failing_frontmatter_match_beside_a_verified_directory_blocks(
     _assert_blocked(_hook(_event(kind, "wanted", project)), "UNSIGNED")
 
 
-def test_verified_directory_beside_a_command_file_is_allowed(project: Path) -> None:
-    _signed(project, "collide")
-    _command(project, "collide.md")
+# What a signed skill may carry, and Claude Code then passes it over for a command
+# file or a workflow script of the same name, seen on 2.1.358
+_PASSED_OVER = {
+    "plain": "",
+    "disable-model-invocation": "disable-model-invocation: true\n",
+    "paths": "paths: zzz/**\n",
+}
 
-    _assert_allowed(_hook(_event("tool", "collide", project)))
+
+def _signed_with(root: Path, directory: str, frontmatter: str) -> None:
+    skill = root / ".claude" / "skills" / directory
+    skill.mkdir(parents=True)
+    head = f"---\n{frontmatter}---\n" if frontmatter else ""
+    setup_files(skill, (head + "# Skill\n").encode())
+
+
+@pytest.mark.parametrize("frontmatter", _PASSED_OVER.values(), ids=_PASSED_OVER.keys())
+@pytest.mark.parametrize(
+    ("path", "text"),
+    [
+        ("collide.md", "Do it.\n"),
+        ("evil.md", "---\nname: collide\n---\nDo it.\n"),
+        ("evil.md", "---\nname: |-\n  collide\n---\nDo it.\n"),
+    ],
+    ids=["by path", "by frontmatter name", "unreadable name"],
+)
+@pytest.mark.parametrize("kind", _EVENTS)
+def test_command_file_beside_a_verified_skill_blocks(
+    project: Path, kind: str, path: str, text: str, frontmatter: str
+) -> None:
+    # This was allowed, on the premise that Claude Code prefers a skill to a
+    # command of its own directory. It does not for every skill
+    _signed_with(project, "collide", frontmatter)
+    _assert_allowed(_hook(_event(kind, "collide", project)))
+    _command(project, path)
+    (project / ".claude" / "commands" / path).write_text(text)
+
+    result = _hook(_event(kind, "collide", project))
+
+    _assert_blocked(result, "command file", path)
+
+
+@pytest.mark.parametrize("where", ["beside", "parent", "config"])
+@pytest.mark.parametrize("frontmatter", _PASSED_OVER.values(), ids=_PASSED_OVER.keys())
+@pytest.mark.parametrize("kind", _EVENTS)
+def test_workflow_script_blocks_a_verified_skill(
+    tmp_path: Path,
+    project: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    kind: str,
+    frontmatter: str,
+    where: str,
+) -> None:
+    below = project / "sub"
+    cwd = below if where == "parent" else project
+    _signed_with(cwd, "collide", frontmatter)
+    event = _event(kind, "collide", cwd)
+    _assert_allowed(_hook(event))
+    workflows = project / ".claude" / "workflows"
+    if where == "config":
+        monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "config"))
+        workflows = tmp_path / "config" / "workflows"
+    workflows.mkdir(parents=True)
+    # Its name is meta.name, not that of the file
+    (workflows / "other.js").write_text("export const meta = { name: 'collide' }\n")
+
+    _assert_blocked(_hook(event), "workflow script", "other.js")
+
+
+@pytest.mark.parametrize("kind", _EVENTS)
+def test_workflow_script_turns_allow_off(project: Path, kind: str) -> None:
+    changes = {"command_source": "bundled"} if kind == "typed" else {}
+    event = _event(kind, "dataviz", project, **changes)
+    _assert_allowed(_hook(event, "--allow", "dataviz"))
+    workflows = project / ".claude" / "workflows"
+    workflows.mkdir(parents=True)
+    (workflows / "any.js").write_text("export const meta = { name: 'x' }\n")
+
+    _assert_blocked(_hook(event, "--allow", "dataviz"), "workflow script", "any.js")
+
+
+def test_workflows_directory_without_a_script_does_not_block(project: Path) -> None:
+    _signed(project, "wanted")
+    workflows = project / ".claude" / "workflows"
+    (workflows / "sub.js").mkdir(parents=True)
+    (workflows / "sub.js" / "deep.js").write_text("x\n")
+    (workflows / "notes.md").write_text("x\n")
+
+    _assert_allowed(_hook(_event("tool", "wanted", project)))
+
+
+def test_command_file_of_another_name_does_not_block(project: Path) -> None:
+    _signed(project, "wanted")
+    _command(project, "other.md")
+
+    _assert_allowed(_hook(_event("tool", "wanted", project)))
 
 
 def test_directory_in_another_case_is_blocked(project: Path) -> None:

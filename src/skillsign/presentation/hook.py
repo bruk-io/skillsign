@@ -42,6 +42,7 @@ def judge_event(
 
     skills: list[FoundSkill] = []
     commands: list[FoundCommand] = []
+    workflows: list[str] = []
     with translated():
         project_dir = claude_code.project_directory()
         home = claude_code.home_directory()
@@ -78,6 +79,9 @@ def judge_event(
                 FoundCommand(place, relative, frontmatter_name(head))
                 for relative, head in files
             )
+            workflows.extend(
+                claude_code.workflow_files_in(os.path.join(place, "workflows"))
+            )
 
     results = []
     for skill in pick_skills(skills, load.name):
@@ -85,7 +89,14 @@ def judge_event(
             Path(skill.path), edges=edges, trust=trust, offline=offline
         )
         results.append(SkillResult(skill, outcome.result, outcome.details.error))
-    return decide_load(load, results, allow=allow, searched=skills, commands=commands)
+    return decide_load(
+        load,
+        results,
+        allow=allow,
+        searched=skills,
+        commands=commands,
+        workflows=workflows,
+    )
 
 
 def _main_checkouts(cwd: str, project_dir: str | None) -> dict[str, bool]:
