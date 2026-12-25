@@ -15,6 +15,13 @@ The threat model includes:
 - **Supply chain compromise**: a transitive dependency in an npm skill package that has been taken over
 - **Runtime instruction injection**: a skill that pulls remote content at execution time to update its own instructions
 
+What this version does about each:
+
+- **Tampered skills**: verification reads the skill directory again and fails when it differs from the signed file list (Section 8.2 steps 3 to 6).
+- **Impersonation**: success needs a signer and issuer that the verifier names, or a policy does, matched against the certificate (Sections 8.1 and 8.2 step 9). It does not tie a `skill_id` to its owner for email signers (Section 11).
+- **Supply chain compromise**: protection is **not provided** for dependencies. A signature covers the files in one skill directory, and nothing that the skill installs or loads from elsewhere.
+- **Runtime instruction injection**: protection is **not provided**. Nothing inspects what a skill does, or covers content that it fetches when it runs.
+
 This specification defines a signing and verification standard for SKILL.md files that establishes authorship, integrity, and a chain of custody — without requiring authors to manage long-lived private keys.
 
 ---
@@ -41,9 +48,9 @@ This specification defines a signing and verification standard for SKILL.md file
 | Term | Definition |
 |------|------------|
 | **Artifact** | A skill: a directory that holds a `SKILL.md`, with every file under it, intended for distribution and consumption by Claude Code |
-| **Signer** | A GitHub user or organization that asserts authorship or endorsement of an artifact |
+| **Signer** | A person or CI workflow, named by a GitHub or email identity, that asserts authorship or endorsement of an artifact |
 | **Signature** | A cryptographic assertion that a specific signer produced or endorsed a specific artifact at a specific time |
-| **Certificate** | A short-lived X.509 certificate issued by Fulcio (Sigstore's CA) binding a signing key to a GitHub identity |
+| **Certificate** | A short-lived X.509 certificate issued by Fulcio (Sigstore's CA) binding a signing key to the signer's identity |
 | **Transparency Log** | An append-only, publicly auditable log (Rekor) recording all signatures |
 | **Manifest** | The list of a skill's covered files, each with its path, content hash and executable bit, used as signing input. It is not `skillsign.yaml`, the skill manifest of Section 7.3 |
 | **Sidecar** | The `SKILL.md.skillsign` file that holds a skill's signature and file list |
@@ -56,8 +63,8 @@ SkillSign uses **keyless signing via Sigstore**. Signers never manage long-lived
 
 ### 4.1 Flow
 
-1. The signer authenticates with GitHub via OIDC
-2. Sigstore's Fulcio CA issues a short-lived certificate (valid ~10 minutes) binding an ephemeral keypair to the signer's verified GitHub identity
+1. The signer authenticates via OIDC: a person signs in through Sigstore's Dex, with GitHub, Google or Microsoft for example, and a GitHub Actions job presents its own token
+2. Sigstore's Fulcio CA issues a short-lived certificate (valid ~10 minutes) binding an ephemeral keypair to the identity that was verified (Section 4.2)
 3. The signer uses the ephemeral key to sign the digest of the skill's manifest, `skill_id` and `skill_version` (Section 5)
 4. The signature and certificate are recorded in Rekor (Sigstore's transparency log)
 5. The ephemeral private key is discarded
@@ -82,7 +89,15 @@ A verifier names who it trusts by **both** values:
 
 ### 4.3 Revocation
 
-A signature cannot be withdrawn: a certificate's short life limits when its key can sign, but what was signed during it keeps verifying, and `verify` consults no revocation list or denylist. The transparency log provides an audit trail. Consumers can check Rekor directly or rely on a registry that indexes and monitors the log.
+A signature cannot be withdrawn. A certificate's short life limits when its key can sign, but what was signed during it keeps verifying, and `verify` consults no revocation list or denylist. Revocation is not built.
+
+What a consumer can do:
+
+- Add a `deny` rule to the trust policy (Section 10.1). It blocks a signer or a whole `skill_id`, not one signature.
+- Stop naming the signer in `--signer` or in the `allow` rules.
+- Remove the copy of the skill, or ask its author for a newly signed one and check its `skill_version`.
+
+The transparency log is an audit trail that a consumer can read directly. No registry that indexes or monitors it exists.
 
 ---
 
@@ -161,7 +176,7 @@ SkillSign v0.2 uses the following fixed algorithm suite, matching Sigstore/Fulci
 - **Signature format**: DER-encoded ECDSA signature (`SEQUENCE { INTEGER r, INTEGER s }`) as defined by RFC 3279. This is the default output format of most ECDSA libraries and matches Sigstore/Fulcio convention.
 - **Signature encoding**: the DER-encoded signature bytes are encoded as standard Base64 as defined in RFC 4648 §4, with no line breaks.
 
-Algorithm agility is not supported in v0.2. A sidecar with a different algorithm suite MUST be rejected with `MALFORMED_SIDECAR`.
+Algorithm agility is not supported in v0.2. A sidecar with a different algorithm suite MUST be rejected with `MALFORMED_SIDECAR` (see Section 16).
 
 ### 5.4 The File List Is Signed
 
@@ -270,19 +285,21 @@ examples:
 
 ### 7.1 Prerequisites
 
-- A GitHub account
+- An identity to sign with: an account that Sigstore's Dex can sign in (GitHub, Google or Microsoft, for example), or a GitHub Actions job with the `id-token: write` permission
 - The `skillsign` CLI (see Section 9)
 - A `skillsign.yaml` manifest in the same directory as the SKILL.md file (see Section 7.3)
 
 ### 7.2 Steps
 
 ```bash
-# Authenticate with GitHub (opens browser for OIDC flow)
+# Optional: check that signing in works (opens a browser outside CI)
 skillsign auth login
 
 # Sign a skill file (reads skill_id and skill_version from skillsign.yaml)
 skillsign sign ./SKILL.md
 ```
+
+No session is kept. `auth login` shows the identity it was given and discards the token, and `sign` asks for its own. In GitHub Actions both use the ambient credential of the job instead of a browser.
 
 ### 7.2.1 Signing Algorithm
 
@@ -316,21 +333,21 @@ skill_version: 1.2.0
 
 **Nested skills.** A skill may sit inside another skill's directory. Sign the inner one first: its sidecar is a file of the outer skill.
 
-If the skill already has a sidecar, the CLI exits with code `10` and requires an explicit `--force` flag to overwrite it. This prevents accidental re-signing of the same version with a different key, which would produce a confusingly different but valid sidecar.
+If the skill already has a sidecar, the CLI exits with code `10` and requires an explicit `--force` flag to overwrite it. The check does not read the sidecar, so it applies whatever `skill_version` that sidecar holds. It prevents accidental re-signing, which would produce a confusingly different but valid sidecar.
 
 ### 7.4 Signing Output
 
 Before it asks for a token, `sign` lists every covered path and their count on stderr, and warns about hidden ones (a part of the path starts with `.`). `--quiet` suppresses this. `--format json` output has the paths as `files`.
 
-On success, the CLI outputs:
+On success, the CLI outputs on stdout:
 
 ```
-✓ Signed by: user@example.com
-✓ Skill: github.com/example-org/python-linter@1.2.0
-✓ Certificate issued: 2025-03-01T14:22:00Z (expires 2025-03-01T14:32:00Z)
-✓ Rekor log entry: https://rekor.sigstore.dev/api/v1/log/entries/24296fb2...
-✓ Signature written to: SKILL.md.skillsign
+Signed: ./SKILL.md
+Sidecar: SKILL.md.skillsign
+Signer: user@example.com
 ```
+
+`--format json` prints an object with `file`, `sidecar`, `signer` and `files`. `inspect` shows the `skill_id`, `skill_version` and Rekor log ID and time that were written.
 
 ---
 
@@ -360,7 +377,7 @@ Verification reports success only against trust that the caller has stated, with
 2. `--signer-org <org>`, which stands for the GitHub Actions workflows of one organisation and so carries the Actions issuer itself;
 3. `--policy <file>`, whose `allow` rules each pin who signed (Section 10).
 
-`--policy` may be given with `--signer` and `--signer-issuer`, and then both must pass. `--signer-org` takes none of the other three. With no stated trust, with only one of `--signer` and `--signer-issuer` (also beside `--policy`), or with a `--signer` that is neither a GitHub URL nor an email address (Section 4.2), the CLI exits `10`, names the problem and reports no file as `VERIFIED`. The library entry point `verify_skill` cannot be called without stated trust either.
+`--policy` may be given with `--signer` and `--signer-issuer`, and then both must pass. `--signer-org` takes none of the other three. With no stated trust, with only one of `--signer` and `--signer-issuer` (also beside `--policy`), or with a `--signer` that is neither a GitHub URL nor an email address (Section 4.2), the CLI exits `10` and reports no file as `VERIFIED`, and it names the problem unless `--quiet` is given (Section 9.2). The library entry point `verify_skill` cannot be called without stated trust either.
 
 ### 8.2 Verification Algorithm
 
@@ -416,8 +433,8 @@ A successful result shows the issuer beside the signer, in text output and as `i
 
 | Command | Description |
 |---------|-------------|
-| `skillsign auth login` | Authenticate with GitHub via OIDC |
-| `skillsign auth status` | Show current authentication state |
+| `skillsign auth login` | Sign in via OIDC and show the identity and issuer. No session is kept (Section 7.2) |
+| `skillsign auth status` | Show the ambient CI credential, if there is one. It does not remember an `auth login`, so outside CI it reports `Not authenticated.` |
 | `skillsign sign <file>` | Sign the skill of a `SKILL.md`, writing a sidecar |
 | `skillsign verify <stated trust> <file> [<file>...]` | Verify, against the trust stated as in Section 8.1, one or more SKILL.md files (directories and glob patterns accepted) against their sidecars |
 | `skillsign inspect <file>` | Show signature metadata and the signed file list without verifying. The timestamp is marked as unsigned. JSON output has the paths as `files` |
@@ -444,8 +461,8 @@ A successful result shows the issuer beside the signer, in text output and as `i
 | `--policy-digest <sha256:hex>` | Refuse the policy file unless its bytes have this SHA-256 digest: `sha256:` and 64 lowercase hex characters. The file is read once, so the bytes hashed are the bytes parsed. A mismatch, a badly formed value or no `--policy` exits `10`. |
 | `--offline` | As the global flag (Section 9.2). |
 | `--offline-age-skip` | With `--offline`, leave the `max_age_days` of the policy unchecked (Section 9.2). |
-| `--emit-canonical` | Not yet built. After successful verification, output the verified `SKILL.md` bytes to stdout. This would let callers pipe verified content directly to a loader without a filesystem re-read, mitigating TOCTOU attacks where the file is swapped between verification and use (see Section 11). When this flag is active, all other output (verification status, warnings) is written to stderr. |
-| `--allow-id-mismatch` | Not yet built (`require_signer_id_match: false` covers it for policy users). Downgrade `SKILL_ID_MISMATCH` from a hard failure (exit code `1`) to an advisory warning. By default, the CLI fails when the `skill_id` owner path does not match the `signer` owner path. This flag is for cases where cross-owner signing is intentional (e.g., a third-party auditor signing another org's skill). |
+| `--emit-canonical` | **Planned, not built.** After successful verification, output the verified `SKILL.md` bytes to stdout. This would let callers pipe verified content directly to a loader without a filesystem re-read, mitigating TOCTOU attacks where the file is swapped between verification and use (see Section 11). When this flag is active, all other output (verification status, warnings) is written to stderr. |
+| `--allow-id-mismatch` | **Planned, not built** (`require_signer_id_match: false` covers it for policy users). It would downgrade `SKILL_ID_MISMATCH` from a hard failure (exit code `1`) to an advisory warning. By default, the CLI fails when the `skill_id` owner path does not match the `signer` owner path. The flag is meant for cases where cross-owner signing is intentional (e.g., a third-party auditor signing another org's skill). |
 
 **Files named** (`verify`). Every argument must yield at least one file, so nothing named goes unchecked without an error. Each argument is taken in this order:
 
@@ -465,10 +482,12 @@ A file name can look like an option, and a wildcard expanded by the shell (or by
 
 ### 9.2 Global Flags
 
+A global flag goes before the command, as in `skillsign --format json verify ...`. After the command it is a usage error (exit `10`). `--offline` is the exception: `verify` also accepts it.
+
 | Flag | Description |
 |------|-------------|
 | `--format json` | Output machine-readable JSON |
-| `--quiet` | Suppress output, use exit codes only. It hides warnings too. It does not hide why `hook claude-code` blocks |
+| `--quiet` | Suppress what a command prints, so that only the exit code is left. It hides the warnings in results too. It does not hide an error found in reading the command line itself (an unknown or misplaced option or command, a missing argument, a value the argument parser rejects such as a `sign` path that does not exist, a repeated option of `verify`, or a path written like an option), a log line of the library such as an unavailable trust root, or why `hook claude-code` blocks. It does hide an error that a command reports itself, such as missing stated trust, an unusable policy file or an argument of `verify` that matches no file: only the exit code is left |
 | `--offline` | Verify with no network request: the cached or bundled trust data is used without being checked, and Rekor is not queried. The signed entry timestamp is still verified. Every offline verification warns that the cached trust data was not checked. It is accepted before and after `verify`. It exits `10` with `--strict`, and before `sign` or `auth login`, which then contact nothing and publish nothing. With a policy that uses `max_age_days` it exits `10` unless `--offline-age-skip` is given |
 | `--offline-age-skip` | A flag of `verify`, used with `--offline`. The age limits of the policy are not evaluated, so a rule matches on its other fields, and the output warns that the age was not checked. Without `--offline` it exits `10` |
 
@@ -671,7 +690,7 @@ The following are acknowledged design gaps that are acceptable for v0.2 and flag
 
 **Version downgrade attacks (M1)**: There is no mechanism to declare a minimum acceptable signer format version. A registry-level "current version" metadata field is the appropriate solution and is deferred to the registry spec.
 
-**Replacement and rollback (M2)**: `verify` checks that a directory holds what an expected signer signed, not that it holds the skill or release the consumer meant to have there. If a whole signed skill directory, sidecar included, is replaced by another skill or by an older release from the same signer, `verify` reports `VERIFIED` and exits `0`: it takes no expected `skill_id` or `skill_version`, and keeps no record of what it saw before. An old sidecar beside newer files does not do this, since the files differ from its list (`TAMPERED`). Nothing in v0.2 supersedes or withdraws a signature (Section 4.3). Both values are signed and reported (`skill_id` and `skill_version` in JSON output), so a consumer can compare them with the ones it expects; the exit code alone does not. The hook does not compare them: it exits `0` for an older release or another skill from the same signer. A registry could publish the current release of a skill and reject older ones.
+**Replacement and rollback (M2)**: `verify` checks that a directory holds what an expected signer signed, not that it holds the skill or release the consumer meant to have there. If a whole signed skill directory, sidecar included, is replaced by another skill or by an older release from the same signer, `verify` reports `VERIFIED` and exits `0`: it takes no expected `skill_id` or `skill_version`, and keeps no record of what it saw before. An old sidecar beside newer files does not do this, since the files differ from its list, which `verify` checks against the disk (`TAMPERED`, Section 8.2 step 3). Nothing in v0.2 supersedes or withdraws a signature (Section 4.3). Both values are signed and reported (`skill_id` and `skill_version` in JSON output), so a consumer can compare them with the ones it expects; the exit code alone does not. The hook does not compare them: it exits `0` for an older release or another skill from the same signer. A registry could publish the current release of a skill and reject older ones.
 
 **No trust on first use (M3)**: This is deliberate. Trusting whoever signed the first copy seen would report success for a signer nobody stated, which Section 8.1 forbids. A policy file committed to the repository is the pin, and a change to it can be reviewed.
 
@@ -776,13 +795,23 @@ v0.2 changes neither the version 2 signed bytes nor the version 2 sidecar format
 
 ---
 
+## 16. Differences from the reference implementation
+
+The reference implementation is the `skillsign` package. Where it does not follow a rule of this document, the rule stays and the difference is listed here.
+
+| Section | The specification requires | The code does |
+|---------|----------------------------|---------------|
+| 5.3 | A sidecar with a different algorithm suite is rejected with `MALFORMED_SIDECAR`. | A sidecar has no field that names an algorithm, so the suite is judged by what it holds. A certificate key that is not ECDSA P-256 is `INVALID_CERT`, and a signature that does not verify over the SHA-256 digest is `TAMPERED`. Both exit `1`, and neither is accepted. |
+
+---
+
 ## Appendix A: Why Not PGP/GPG?
 
-PGP is the obvious prior art but has well-documented usability failures. Key distribution requires a web of trust or keyserver infrastructure. Key revocation is unreliable. Expired keys cause confusion. The burden on signers to manage long-lived private keys results in poor key hygiene in practice. Sigstore's keyless model solves all of these by tying identity to an existing, well-maintained IdP (GitHub) and eliminating long-lived keys entirely.
+PGP is the obvious prior art but has well-documented usability failures. Key distribution requires a web of trust or keyserver infrastructure. Key revocation is unreliable. Expired keys cause confusion. The burden on signers to manage long-lived private keys results in poor key hygiene in practice. Sigstore's keyless model ties identity to an existing, well-maintained IdP and eliminates long-lived keys, which removes key distribution and expired keys as problems. It does not give SkillSign revocation (Section 4.3).
 
 ## Appendix B: Relationship to Sigstore
 
-SkillSign is not a fork of Sigstore — it uses Sigstore's public infrastructure (Fulcio CA, Rekor log) as its trust backbone. The SkillSign-specific contribution is the manifest of a skill's files, the detached sidecar signature format, and the skill-specific CLI and tooling. This means SkillSign signatures can be independently verified by anyone using raw Sigstore tooling, and the transparency log is not controlled by SkillSign.
+SkillSign is not a fork of Sigstore — it uses Sigstore's public infrastructure (Fulcio CA, Rekor log) as its trust backbone. The SkillSign-specific contribution is the manifest of a skill's files, the detached sidecar signature format, and the skill-specific CLI and tooling. The transparency log is not controlled by SkillSign, and the signature, certificate and log entry of a sidecar are standard Sigstore material. Verifying a sidecar with raw Sigstore tooling is **not provided**: a sidecar is not a Sigstore bundle, the signed digest is that of Section 5.2, and no tool or procedure outside SkillSign is supplied to rebuild either.
 
 ---
 
