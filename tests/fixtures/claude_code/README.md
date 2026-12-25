@@ -48,6 +48,16 @@ and typed. The skill still loaded by its directory name. Separately, typed
 `/clash-skill` in a session started in `sub/` loaded the nested skill, not the
 top-level one.
 
+## A frontmatter name that reaches a nested skill
+
+**Observed by the security review** of the planned hook, on Claude Code
+2.1.358, not in the capture run above. The project had
+`.claude/skills/dir-name` with `name: front-name`, and
+`sub/.claude/skills/front-name`. After a `Read` of a file under `sub/`, the
+`Skill` tool call `front-name` loaded the **nested** skill, with no `sub:`
+prefix. A hook that accepts the top-level skill because its frontmatter `name`
+matches would check one file while another loads.
+
 ## Cases with no typed event
 
 - Typed `/context`, a built-in command that runs locally, raised no event.
