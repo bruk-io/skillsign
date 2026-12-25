@@ -18,12 +18,12 @@ from cryptography.hazmat.primitives.asymmetric.ec import ECDSA
 from cryptography.hazmat.primitives.asymmetric.utils import Prehashed
 from cryptography.hazmat.primitives.hashes import SHA256
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
-from sigstore._internal.trust import Keyring, KeyringPurpose, RekorKeyring
-from sigstore_models.common import v1 as common_v1
+from sigstore.models import TrustedRoot
 
 from skillsign.domain.digest import FileEntry, compute_skill_digest
 from skillsign.domain.log_entry import set_payload
 from tests.adapters import log_entry_from_sidecar
+from tests.sigstore_material import log_id, public_der, trusted_root, with_sct
 
 SIGNER_URL = "https://github.com/test-org/repo"
 SIGNER_EMAIL = "testuser@gmail.com"
@@ -43,7 +43,7 @@ def now_timestamp(offset: timedelta = timedelta()) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Test trust root: a certificate authority and a Rekor key
+# Test trust root: a certificate authority, a Rekor key and a CT key
 # ---------------------------------------------------------------------------
 
 
@@ -60,6 +60,20 @@ def make_ca() -> tuple[x509.Certificate, ec.EllipticCurvePrivateKey]:
         .not_valid_before(datetime.now(UTC) - timedelta(days=3650))
         .not_valid_after(datetime.now(UTC) + timedelta(days=3650))
         .add_extension(x509.BasicConstraints(ca=True, path_length=None), critical=True)
+        .add_extension(
+            x509.KeyUsage(
+                digital_signature=False,
+                content_commitment=False,
+                key_encipherment=False,
+                data_encipherment=False,
+                key_agreement=False,
+                key_cert_sign=True,
+                crl_sign=True,
+                encipher_only=False,
+                decipher_only=False,
+            ),
+            critical=True,
+        )
         .sign(key, hashes.SHA256())
     )
     return cert, key
@@ -67,29 +81,20 @@ def make_ca() -> tuple[x509.Certificate, ec.EllipticCurvePrivateKey]:
 
 TEST_CA_CERT, TEST_CA_KEY = make_ca()
 TEST_REKOR_KEY = ec.generate_private_key(ec.SECP256R1())
-_REKOR_DER = TEST_REKOR_KEY.public_key().public_bytes(
-    serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo
-)
-_digest = hashes.Hash(hashes.SHA256())
-_digest.update(_REKOR_DER)
-TEST_LOG_ID = _digest.finalize().hex()
+TEST_CT_KEY = ec.generate_private_key(ec.SECP256R1())
+_REKOR_DER = public_der(TEST_REKOR_KEY.public_key())
+TEST_LOG_ID = log_id(_REKOR_DER).hex()
+
+_SINCE_ALWAYS = {"start": "2000-01-01T00:00:00Z"}
 
 
-class FakeTrustedRoot:
-    """A trust root holding the test CA and the test Rekor key."""
-
-    def __init__(self, ca_cert: x509.Certificate = TEST_CA_CERT) -> None:
-        self.ca_cert = ca_cert
-
-    def get_fulcio_certs(self) -> list[x509.Certificate]:
-        return [self.ca_cert]
-
-    def rekor_keyring(self, purpose: KeyringPurpose) -> RekorKeyring:
-        public_key = common_v1.PublicKey(
-            raw_bytes=base64.b64encode(_REKOR_DER),
-            key_details=common_v1.PublicKeyDetails.PKIX_ECDSA_P256_SHA_256,
-        )
-        return RekorKeyring(Keyring([public_key]))
+def make_trust_root(ca_cert: x509.Certificate = TEST_CA_CERT) -> TrustedRoot:
+    """Return a trust root of one CA, the test Rekor key and the test CT key."""
+    return trusted_root(
+        authorities=[([ca_cert], _SINCE_ALWAYS)],
+        rekor_keys=[(_REKOR_DER, _SINCE_ALWAYS)],
+        ct_keys=[(public_der(TEST_CT_KEY.public_key()), _SINCE_ALWAYS)],
+    )
 
 
 def sign_set(sidecar: dict) -> str:
@@ -116,12 +121,14 @@ def make_test_cert(
     not_after: datetime | None = None,
     source_repository_uri: str | None = None,
     source_ref: str | None = None,
+    ct_key: ec.EllipticCurvePrivateKey | None = TEST_CT_KEY,
 ) -> tuple[x509.Certificate, ec.EllipticCurvePrivateKey]:
     """Create a P-256 test certificate issued by the test CA.
 
     Returns (cert, private_key). Supports both URI and email SANs, optional
     code signing EKU, an optional OIDC issuer extension and validity window, and
-    the extensions for the source repository and ref.
+    the extensions for the source repository and ref. It carries an SCT signed
+    with ct_key, or none when that is None.
     """
     if key is None:
         key = ec.generate_private_key(ec.SECP256R1())
@@ -175,6 +182,8 @@ def make_test_cert(
                 x509.UnrecognizedExtension(oid, value), critical=False
             )
     cert = builder.sign(TEST_CA_KEY, hashes.SHA256())
+    if ct_key is not None:
+        cert = with_sct(cert, TEST_CA_KEY, ct_key)
     return cert, key
 
 

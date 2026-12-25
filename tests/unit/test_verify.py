@@ -47,12 +47,12 @@ from tests.unit.material import (
     SIGNER_URL,
     SKILL_ID,
     SOURCE_CERT,
-    FixedTrustedRoot,
     file_entry,
+    fixed_trust_root,
 )
 
 _EXPECTED = ExpectedSigner(SIGNER_URL, ISSUER)
-_ROOT = FixedTrustedRoot()
+_ROOT = fixed_trust_root()
 
 
 def _verify(
@@ -318,7 +318,7 @@ def test_no_trust_root_is_invalid_cert() -> None:
 
 def test_certificate_from_another_ca_is_invalid_cert() -> None:
     sidecar = DEFAULT_SIDECAR
-    result, meta = _verify(sidecar, trusted_root=FixedTrustedRoot(OTHER_CA_CERT))
+    result, meta = _verify(sidecar, trusted_root=fixed_trust_root(OTHER_CA_CERT))
     assert result == VerificationResult.INVALID_CERT
     assert "chain" in meta["error"].lower()
 

@@ -4,14 +4,15 @@ They were made once from a throwaway certificate authority and log key; no
 private key is kept.
 """
 
+import base64
 import hashlib
 from typing import Any
 
 from cryptography import x509
-from sigstore._internal.trust import Keyring, KeyringPurpose, RekorKeyring
-from sigstore_models.common import v1 as common_v1
+from sigstore.models import TrustedRoot
 
 from skillsign.domain.digest import FileEntry
+from tests.sigstore_material import trusted_root
 
 SIGNER_URL = "https://github.com/test-org/repo"
 SIGNER_EMAIL = "testuser@gmail.com"
@@ -162,29 +163,36 @@ BARE_SOURCE_CERT = (
 )
 CA_CERT = (
     "-----BEGIN CERTIFICATE-----\n"
-    "MIIBRjCB7aADAgECAhRXzURmybrQvE3IL9O8QEfFLobWwDAKBggqhkjOPQQDAjAZ\n"
+    "MIIBVjCB/aADAgECAhRfd1tZmWEP8slSR7oHGytp+alEajAKBggqhkjOPQQDAjAZ\n"
     "MRcwFQYDVQQDDA5UZXN0IEZ1bGNpbyBDQTAeFw0yMDAxMDEwMDAwMDBaFw00MDAx\n"
     "MDEwMDAwMDBaMBkxFzAVBgNVBAMMDlRlc3QgRnVsY2lvIENBMFkwEwYHKoZIzj0C\n"
-    "AQYIKoZIzj0DAQcDQgAEkZHy03LKtvY82IzBvkWgyJvffMT6OnoRNOGxlf0+5mdV\n"
-    "Ph1ZkRM9cjl8FIMiw1eoLqkkXmFyegfGMv+HW1/DWqMTMBEwDwYDVR0TAQH/BAUw\n"
-    "AwEB/zAKBggqhkjOPQQDAgNIADBFAiEAnV4FDoD2K1xsi1KPzHvYzQpOW1SrtfE9\n"
-    "Xyv3gFqyBh0CIBAG+NxIJ68ytC/+H6bq93u3U9AJbuAKPwHsq1GL7pvm\n"
+    "AQYIKoZIzj0DAQcDQgAEICjK/iilyzHTwVmAXf0+N7D1nTwoa47ZXRYQsON68ZHU\n"
+    "DFl3TKH8mRcMSVippvn4MhfpzVkp5uhPKlSVWRmI5qMjMCEwDwYDVR0TAQH/BAUw\n"
+    "AwEB/zAOBgNVHQ8BAf8EBAMCAQYwCgYIKoZIzj0EAwIDSAAwRQIgN6CSE9628l6U\n"
+    "zTLSv4mOM3W5iHx+UJjAE+i3P7TqQr0CIQDqIYRZLiHdjF6O5HSVxNceUtq8nxZV\n"
+    "jWePtKSoy/1Gmw==\n"
     "-----END CERTIFICATE-----\n"
 )
 OTHER_CA_CERT = (
     "-----BEGIN CERTIFICATE-----\n"
-    "MIIBRjCB7aADAgECAhQI/t6QKUnpZxG9SfKsxExjfHIF7jAKBggqhkjOPQQDAjAZ\n"
+    "MIIBVTCB/aADAgECAhRz0rV+DoAD+kwgyBpQTDaFGH9RtTAKBggqhkjOPQQDAjAZ\n"
     "MRcwFQYDVQQDDA5UZXN0IEZ1bGNpbyBDQTAeFw0yMDAxMDEwMDAwMDBaFw00MDAx\n"
     "MDEwMDAwMDBaMBkxFzAVBgNVBAMMDlRlc3QgRnVsY2lvIENBMFkwEwYHKoZIzj0C\n"
-    "AQYIKoZIzj0DAQcDQgAEurEas/B4FgmjMGweLX+NWRm06VEaYaCDiG++7u3WygRl\n"
-    "Bk0ZMLGb+jFGut0X3+7qyMzovaUSJvF/FNe54zCbk6MTMBEwDwYDVR0TAQH/BAUw\n"
-    "AwEB/zAKBggqhkjOPQQDAgNIADBFAiB3HlKrQ0YfKNf9OWCHIhNRtn/P/RVnZOsj\n"
-    "J+u7JUEObgIhAOY9tM4bAqWsxpgI24Cjfsj7B2b/nJcDza4GsyouJhip\n"
+    "AQYIKoZIzj0DAQcDQgAEBDaKXz6ci8Yx4OhF5o4SG1+crehT/IVuELbo60C/Luzh\n"
+    "4oGDttO7zv4tLMfuO3xmPhowbggnSHWpG5TFYWC/e6MjMCEwDwYDVR0TAQH/BAUw\n"
+    "AwEB/zAOBgNVHQ8BAf8EBAMCAQYwCgYIKoZIzj0EAwIDRwAwRAIgQHXCuecwEh6g\n"
+    "jXxQZOU8BJ+mvgJiDCISr/mCTVyEmM0CIDP7vLu/DgOQ5ikY5sftfnB1+fLUlNjr\n"
+    "lLrNuQfDki37\n"
     "-----END CERTIFICATE-----\n"
 )
 _REKOR_PUBLIC_KEY = (
-    "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEHjcGTJX1PMKmc7Mv+MZjH7o59hmc"
-    "Gjd0oP/21TvZ+5JJhnOnZWwrvkURMzqPDWf+fWWmwFCINCtLWjvLF71AUw=="
+    "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEkX0Hcbqv5agxMeOcZF/RDHOVelZcYHA0"
+    "tqI6REJ9pPy2Pt9Q3MRvEim7/mouHygGxOH2et3AyJRg95NynYA/LQ=="
+)
+
+_CT_PUBLIC_KEY = (
+    "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE6E0oKBvfZzFKaWml5PyKR1Av8OiTysDf"
+    "K08XrFyrxyQP9zyB6WqleJC9V/PUjfC4vXjcCriHJL/IPURiyfzegA=="
 )
 
 
@@ -193,21 +201,15 @@ def file_entry(path: str, content: bytes) -> FileEntry:
     return FileEntry(path, hashlib.sha256(content).hexdigest(), executable=False)
 
 
-class FixedTrustedRoot:
-    """A trust root holding one certificate authority and the test log key."""
-
-    def __init__(self, ca_pem: str = CA_CERT) -> None:
-        self.ca_cert = x509.load_pem_x509_certificate(ca_pem.encode())
-
-    def get_fulcio_certs(self) -> list[x509.Certificate]:
-        return [self.ca_cert]
-
-    def rekor_keyring(self, purpose: KeyringPurpose) -> RekorKeyring:
-        public_key = common_v1.PublicKey(
-            raw_bytes=_REKOR_PUBLIC_KEY.encode(),
-            key_details=common_v1.PublicKeyDetails.PKIX_ECDSA_P256_SHA_256,
-        )
-        return RekorKeyring(Keyring([public_key]))
+def fixed_trust_root(ca_pem: str = CA_CERT) -> TrustedRoot:
+    """Return a trust root of one certificate authority and the test log keys."""
+    since = {"start": "2000-01-01T00:00:00Z"}
+    ca = x509.load_pem_x509_certificate(ca_pem.encode())
+    return trusted_root(
+        authorities=[([ca], since)],
+        rekor_keys=[(base64.b64decode(_REKOR_PUBLIC_KEY), since)],
+        ct_keys=[(base64.b64decode(_CT_PUBLIC_KEY), since)],
+    )
 
 
 # Signed sidecars of CONTENT as SKILL.md, without their list of files
@@ -221,31 +223,34 @@ DEFAULT_SIDECAR: dict[str, Any] = {
         "sha256:d4e74b93db5cb34b18e537caca0fdacb7e55fc672169c390bddd5360b9db228b"
     ),
     "rekor_log_id": (
-        "9ebb7bff8f24158050666d866cec47dc6782cc80aabe22dbf57be441c3be55a4"
+        "044ccb7debb4c03a519f8b7ed5fb3f14cbeb1a0870daf7fdebe08676c400bc3d"
     ),
     "rekor_log_index": 12345,
     "rekor_timestamp": "2026-01-01T00:30:00Z",
     "certificate": (
         "-----BEGIN CERTIFICATE-----\n"
-        "MIIByjCCAXGgAwIBAgIUbUvsksWMSKQt2IgDlHGxWzzvchIwCgYIKoZIzj0EAwIw\n"
+        "MIICWzCCAgGgAwIBAgIUHdc607Mqcq/4xg53WE9zdk7qia0wCgYIKoZIzj0EAwIw\n"
         "GTEXMBUGA1UEAwwOVGVzdCBGdWxjaW8gQ0EwHhcNMjYwMTAxMDAwMDAwWhcNMjYw\n"
         "MTAxMDEwMDAwWjAZMRcwFQYDVQQDDA5Ta2lsbFNpZ24gVGVzdDBZMBMGByqGSM49\n"
-        "AgEGCCqGSM49AwEHA0IABJBvQ1Rqkt6IPI3MWCgUtaJdyfOc7NFwzfltn8W2yNzP\n"
-        "bc6XROHMkn7dtpnkrvecKMjC4yG393D9yLwM2oo6kpijgZYwgZMwHwYDVR0jBBgw\n"
-        "FoAUQB2HbOr9y4XaSedntjaPnvnJ0HgwKwYDVR0RBCQwIoYgaHR0cHM6Ly9naXRo\n"
-        "dWIuY29tL3Rlc3Qtb3JnL3JlcG8wEwYDVR0lBAwwCgYIKwYBBQUHAwMwLgYKKwYB\n"
-        "BAGDvzABCAQgDB5odHRwczovL2dpdGh1Yi5jb20vbG9naW4vb2F1dGgwCgYIKoZI\n"
-        "zj0EAwIDRwAwRAIgEH/wt/GpBR0mEtwdQ4tGdbykAJQsXqBNHWnotjk+HbkCIGrx\n"
-        "wAjaq9/56NcysxU5qjBwvSaSE/WeE1xyNsURds6z\n"
+        "AgEGCCqGSM49AwEHA0IABJGognKs7yathJP1VN9418rI1dFv9LIeCubtpiTGQsiu\n"
+        "ikuSjkXsDXKC2tfKv4OZdhUR6K6dVeIPtWr6OTP8ZkqjggElMIIBITAfBgNVHSME\n"
+        "GDAWgBREwe9A+qPoUgYavpZXx+cguBZgvjArBgNVHREEJDAihiBodHRwczovL2dp\n"
+        "dGh1Yi5jb20vdGVzdC1vcmcvcmVwbzATBgNVHSUEDDAKBggrBgEFBQcDAzAuBgor\n"
+        "BgEEAYO/MAEIBCAMHmh0dHBzOi8vZ2l0aHViLmNvbS9sb2dpbi9vYXV0aDCBiwYK\n"
+        "KwYBBAHWeQIEAgR9BHsAeQB3AL4G4z0i2g23YE1R0Pnaxnapt/qEqZUlxs4VvquO\n"
+        "uIU1AAABm3baqAAAAAQDAEgwRgIhAJ7/G/Z31PHRNEavB1GN4FpO/aN3wjZk1ty8\n"
+        "tamATmDTAiEArgoENQ6eUa3lgIS+SrBVDUZCZM31hLxL0ACj2RqfLyUwCgYIKoZI\n"
+        "zj0EAwIDSAAwRQIhAOJfywCI0v9QHmlylw4ZjkUmu+a7TNohUve6mlHf6I0BAiA5\n"
+        "s5ZORYPQRPd7zo1jflHyGll5Y6rx2Qrnpcug1Eovzw==\n"
         "-----END CERTIFICATE-----\n"
     ),
     "signature": (
-        "MEUCIFferucPAsx0rKMeA1Wgm9CyYydrJ2sBJnP6qjV7tc7UAiEAgP44TGbbfEYQLWz9"
-        "ln+Q0ChMIXOU2mYhdLxRDib9hEo="
+        "MEQCIEhO9NgYd5uRPZirPH1bgunlXp6NqyBH9RZYJtcFx+opAiAGRfN8TW0/uPkcN53A"
+        "Tfmj2bVRx1ntJtsDsmdEfZyGAw=="
     ),
     "rekor_set": (
-        "MEYCIQC/tDS2oQU7kNMfk13x9CYwEA1Z4k3RrAOWHGR7Ny4kMQIhAMPQfGztgFCbzKJg"
-        "4EHiut22cHYl6yn5mfbfeovje748"
+        "MEQCIFG3Q0NunezsVj5y3SbAUeaHukXsWSfu6vOT+NGDH56iAiAWX58g/EBDIN5Q9YC7"
+        "w6hz54+YzC/C9NvmmTCrvVLJVA=="
     ),
     "files": (file_entry("SKILL.md", CONTENT),),
 }
@@ -259,31 +264,34 @@ EMAIL_SIGNER_SIDECAR: dict[str, Any] = {
         "sha256:d4e74b93db5cb34b18e537caca0fdacb7e55fc672169c390bddd5360b9db228b"
     ),
     "rekor_log_id": (
-        "9ebb7bff8f24158050666d866cec47dc6782cc80aabe22dbf57be441c3be55a4"
+        "044ccb7debb4c03a519f8b7ed5fb3f14cbeb1a0870daf7fdebe08676c400bc3d"
     ),
     "rekor_log_index": 12345,
     "rekor_timestamp": "2026-01-01T00:30:00Z",
     "certificate": (
         "-----BEGIN CERTIFICATE-----\n"
-        "MIIBvjCCAWOgAwIBAgIUbKsNcxXQ0nwH4lG+DODhyLpYrSgwCgYIKoZIzj0EAwIw\n"
+        "MIICSzCCAfGgAwIBAgIUFJ+cSsQiP8fCZu9FUQCkvPcjLiQwCgYIKoZIzj0EAwIw\n"
         "GTEXMBUGA1UEAwwOVGVzdCBGdWxjaW8gQ0EwHhcNMjYwMTAxMDAwMDAwWhcNMjYw\n"
         "MTAxMDEwMDAwWjAZMRcwFQYDVQQDDA5Ta2lsbFNpZ24gVGVzdDBZMBMGByqGSM49\n"
-        "AgEGCCqGSM49AwEHA0IABGKy4sq79dnWGl1lBPY6WvtiEeDdzo+Alc2xO9/MLh2t\n"
-        "jCwdP2aOBS4MlJWF8DEUFmMOGiYVet5TaBTFImB8opCjgYgwgYUwHwYDVR0jBBgw\n"
-        "FoAUQB2HbOr9y4XaSedntjaPnvnJ0HgwHQYDVR0RBBYwFIESdGVzdHVzZXJAZ21h\n"
-        "aWwuY29tMBMGA1UdJQQMMAoGCCsGAQUFBwMDMC4GCisGAQQBg78wAQgEIAweaHR0\n"
-        "cHM6Ly9naXRodWIuY29tL2xvZ2luL29hdXRoMAoGCCqGSM49BAMCA0kAMEYCIQCg\n"
-        "YRq/Rx8bYYlE3jWwGgaQtrQsekdquaU3CXgR71UtQQIhAOZ4bfMnqJsb0MCPfPQ6\n"
-        "u97VKemx7CSTe2aTcapSSHR4\n"
+        "AgEGCCqGSM49AwEHA0IABLJ37KHmeKDKdOjQQbx/rxSRXZn1bvKbI+5F/Twbr8A6\n"
+        "ECnu/eqahRrnK+kZQCcQVDe2LHnn8Z5dnSWoepC4I7SjggEVMIIBETAfBgNVHSME\n"
+        "GDAWgBREwe9A+qPoUgYavpZXx+cguBZgvjAdBgNVHREEFjAUgRJ0ZXN0dXNlckBn\n"
+        "bWFpbC5jb20wEwYDVR0lBAwwCgYIKwYBBQUHAwMwLgYKKwYBBAGDvzABCAQgDB5o\n"
+        "dHRwczovL2dpdGh1Yi5jb20vbG9naW4vb2F1dGgwgYkGCisGAQQB1nkCBAIEewR5\n"
+        "AHcAdQC+BuM9ItoNt2BNUdD52sZ2qbf6hKmVJcbOFb6rjriFNQAAAZt22qgAAAAE\n"
+        "AwBGMEQCIH0uHAi1QhRq0Ur1GFRxvDMXgBRjSOnjP2XmxqdLrcaZAiBTSm3zDZ1j\n"
+        "CWFQ/hxdcksH7E8CgeZzuZ8P+JiTZF79XzAKBggqhkjOPQQDAgNIADBFAiAnqA/h\n"
+        "FBANBoeJgpnF20LB9zjpA+l9BTGqKsaWHnoDPAIhAKHF1/7qaDhiok5uXJPwaMXD\n"
+        "HnlAbFC+c2g2tKAfg3hf\n"
         "-----END CERTIFICATE-----\n"
     ),
     "signature": (
-        "MEUCIBdDhG8Jrp66wJi8I3ur+BR0ZUpNZvqR2OLYjFpmvasjAiEAxtQ4LXcy6SMp9Vwc"
-        "b3wKBJjAtkZYIHGK+LiTIHkJlsw="
+        "MEYCIQChpYjm/nakGCSyMaH+a6SZkljC6+51b6BaTYEi37QX/wIhAOAvnMYv502j7JOI"
+        "BOazMh2l2G8FLil4nHl+6EbWs0Co"
     ),
     "rekor_set": (
-        "MEUCIA8Dpmk4g3HggcSoejcs6f8lSod+g7qUGukRPhWEvracAiEAiRhSpKoM12ckKpK7"
-        "Ikv/SII2f/jWQsho5t/hOD0W9MQ="
+        "MEUCIBBlbKOKSMHVtQq2HSt1Q4nk4aZBFIMdkS/1XW1+7q0MAiEA1RXEqq4K8c5cHVcI"
+        "ZGOcSvP1SPzworYbi48BaqCST+s="
     ),
     "files": (file_entry("SKILL.md", CONTENT),),
 }
@@ -297,30 +305,33 @@ NO_ISSUER_SIDECAR: dict[str, Any] = {
         "sha256:d4e74b93db5cb34b18e537caca0fdacb7e55fc672169c390bddd5360b9db228b"
     ),
     "rekor_log_id": (
-        "9ebb7bff8f24158050666d866cec47dc6782cc80aabe22dbf57be441c3be55a4"
+        "044ccb7debb4c03a519f8b7ed5fb3f14cbeb1a0870daf7fdebe08676c400bc3d"
     ),
     "rekor_log_index": 12345,
     "rekor_timestamp": "2026-01-01T00:30:00Z",
     "certificate": (
         "-----BEGIN CERTIFICATE-----\n"
-        "MIIBmTCCAT+gAwIBAgIUOJjnLKjI5HDbJqo8hZ1HhRMYuTEwCgYIKoZIzj0EAwIw\n"
+        "MIICJzCCAc6gAwIBAgIUAbEwnZN3t2nIRpn1XDA6boHBqpEwCgYIKoZIzj0EAwIw\n"
         "GTEXMBUGA1UEAwwOVGVzdCBGdWxjaW8gQ0EwHhcNMjYwMTAxMDAwMDAwWhcNMjYw\n"
         "MTAxMDEwMDAwWjAZMRcwFQYDVQQDDA5Ta2lsbFNpZ24gVGVzdDBZMBMGByqGSM49\n"
-        "AgEGCCqGSM49AwEHA0IABDAYCwvCA+Uj+gqtoVOZPVNduzK8cLK/igQSh4ifhMwO\n"
-        "Zdo3OcyVHwYg6TqWD3YspKAyG4FTgNZ7ZkdrPLq1nn+jZTBjMB8GA1UdIwQYMBaA\n"
-        "FEAdh2zq/cuF2knnZ7Y2j575ydB4MCsGA1UdEQQkMCKGIGh0dHBzOi8vZ2l0aHVi\n"
-        "LmNvbS90ZXN0LW9yZy9yZXBvMBMGA1UdJQQMMAoGCCsGAQUFBwMDMAoGCCqGSM49\n"
-        "BAMCA0gAMEUCIQDvNxpa0LB3/0/vdBMp6ccZLwl9mNQ7JY3fWlo7GRcOIwIgZ5kb\n"
-        "+/+ttAGOVHd2XUC7E4ayy/bdAUa6OO/+2AGyugQ=\n"
+        "AgEGCCqGSM49AwEHA0IABPA68Bs06mx1Kxb3623v5FWSfusILRDZfFZq/FqJRptm\n"
+        "rwsBRYlHnmeJnl5TYqD+PwVBlugm4hWBZhLtdU9XfyqjgfMwgfAwHwYDVR0jBBgw\n"
+        "FoAURMHvQPqj6FIGGr6WV8fnILgWYL4wKwYDVR0RBCQwIoYgaHR0cHM6Ly9naXRo\n"
+        "dWIuY29tL3Rlc3Qtb3JnL3JlcG8wEwYDVR0lBAwwCgYIKwYBBQUHAwMwgYoGCisG\n"
+        "AQQB1nkCBAIEfAR6AHgAdgC+BuM9ItoNt2BNUdD52sZ2qbf6hKmVJcbOFb6rjriF\n"
+        "NQAAAZt22qgAAAAEAwBHMEUCIQCK4Mm06OZswBI5IJlYV7NcTw2xs0X0sFiFiwg3\n"
+        "SJ/+jAIgeLMEPp2wBeH1rSXuVz76/JL55SduyAJdA5l/mD+3b6AwCgYIKoZIzj0E\n"
+        "AwIDRwAwRAIgQn82ZEUzrh5nbT1deDJazyHUIumffv6mgPOV/kefVHMCICgUqTaX\n"
+        "UfCJrlrWs2wryQQCySJ/GBnOqWrJd3tUE4i0\n"
         "-----END CERTIFICATE-----\n"
     ),
     "signature": (
-        "MEQCIH+XzgcVEHh/v3NQzI+bXcWH+OS4YNBYZL7KbTLsDMxMAiBed8bHfu2hEP+tWPC5"
-        "qGRwZ5/GtAFMpgqiLhreMsvU+A=="
+        "MEYCIQC/31cobBhDynfCfs4S89wVI+DW21X/cMqu3NNaO8znmgIhAMP6EsMLo0CVFpbd"
+        "/rI/lb2wK8FnBVw9LOcPwoy+Xjw8"
     ),
     "rekor_set": (
-        "MEQCICD2yH8KGRbY3pt99O2i3aFIuX2p0PyUO+5ChX3JYK1RAiAjGhXC8IC1CioPb5lD"
-        "o7rQaAiFDhpXaUh3kCgub3NnfA=="
+        "MEQCIDgrCybS427Ez4Hh4VOC96Q92v5yEzFrhQah/BmUTFBnAiAN175Uyh7pquxi98cd"
+        "hqU6jQ9iPWrruf57IPmu6X7C5Q=="
     ),
     "files": (file_entry("SKILL.md", CONTENT),),
 }
@@ -334,22 +345,25 @@ CORRUPT_SIGNATURE_SIDECAR: dict[str, Any] = {
         "sha256:d4e74b93db5cb34b18e537caca0fdacb7e55fc672169c390bddd5360b9db228b"
     ),
     "rekor_log_id": (
-        "9ebb7bff8f24158050666d866cec47dc6782cc80aabe22dbf57be441c3be55a4"
+        "044ccb7debb4c03a519f8b7ed5fb3f14cbeb1a0870daf7fdebe08676c400bc3d"
     ),
     "rekor_log_index": 12345,
     "rekor_timestamp": "2026-01-01T00:30:00Z",
     "certificate": (
         "-----BEGIN CERTIFICATE-----\n"
-        "MIIBzDCCAXGgAwIBAgIUSD7y+N2ThSTp6lPZWvMPtnVI5f4wCgYIKoZIzj0EAwIw\n"
+        "MIICXDCCAgGgAwIBAgIUGbkVS3UK8zuS6aF7A7RAf+lqZ2kwCgYIKoZIzj0EAwIw\n"
         "GTEXMBUGA1UEAwwOVGVzdCBGdWxjaW8gQ0EwHhcNMjYwMTAxMDAwMDAwWhcNMjYw\n"
         "MTAxMDEwMDAwWjAZMRcwFQYDVQQDDA5Ta2lsbFNpZ24gVGVzdDBZMBMGByqGSM49\n"
-        "AgEGCCqGSM49AwEHA0IABEnAUPZrcuhc9eWberk1wHpDq4wctnEcl1CTHBzujUq1\n"
-        "bPTyg2iSUiK4DLHecCPMbknMsNwZAk+H2uEVqaRVH1yjgZYwgZMwHwYDVR0jBBgw\n"
-        "FoAUQB2HbOr9y4XaSedntjaPnvnJ0HgwKwYDVR0RBCQwIoYgaHR0cHM6Ly9naXRo\n"
-        "dWIuY29tL3Rlc3Qtb3JnL3JlcG8wEwYDVR0lBAwwCgYIKwYBBQUHAwMwLgYKKwYB\n"
-        "BAGDvzABCAQgDB5odHRwczovL2dpdGh1Yi5jb20vbG9naW4vb2F1dGgwCgYIKoZI\n"
-        "zj0EAwIDSQAwRgIhAOwl3TZJKjh5jlXjIkh5BIQW41h5++LpFPMNSTOd6UyvAiEA\n"
-        "2Bbx7Lyz2RBNagXM4UIePG3BHJnChLZX+uWu0cNe04c=\n"
+        "AgEGCCqGSM49AwEHA0IABNWYrHB2cXFxpCKcAcnofiZY3F7NXUgStf+DXoRvh4Z4\n"
+        "mVmJQ4Do0jlBu2GBAPR1WaZyzUBR0nYIGR1ueVjTnXqjggElMIIBITAfBgNVHSME\n"
+        "GDAWgBREwe9A+qPoUgYavpZXx+cguBZgvjArBgNVHREEJDAihiBodHRwczovL2dp\n"
+        "dGh1Yi5jb20vdGVzdC1vcmcvcmVwbzATBgNVHSUEDDAKBggrBgEFBQcDAzAuBgor\n"
+        "BgEEAYO/MAEIBCAMHmh0dHBzOi8vZ2l0aHViLmNvbS9sb2dpbi9vYXV0aDCBiwYK\n"
+        "KwYBBAHWeQIEAgR9BHsAeQB3AL4G4z0i2g23YE1R0Pnaxnapt/qEqZUlxs4VvquO\n"
+        "uIU1AAABm3baqAAAAAQDAEgwRgIhALPmUmRDRRKYlQZYm5s3A8m7UQADNcoi8hlv\n"
+        "nuQ/yiPVAiEAl0SNc5D2sTIrL3e/f5UFO1kM93w0SeGh9f19ycrm0MMwCgYIKoZI\n"
+        "zj0EAwIDSQAwRgIhANZBI2nGz3Eb/3RrDNcOz+IOhbBsWw3G8GP0br/JzMd3AiEA\n"
+        "jDYcJDQw2XFheKWKyyJxafJrWd3hkrGg5ZKXz586sxM=\n"
         "-----END CERTIFICATE-----\n"
     ),
     "signature": (
@@ -357,8 +371,8 @@ CORRUPT_SIGNATURE_SIDECAR: dict[str, Any] = {
         "AAAAAAAAAAAAAAAAAA=="
     ),
     "rekor_set": (
-        "MEQCIBkOUrO0n+vVlYdJgLHUou+l+TOG9L6HVc0tb8dmzOXfAiAi/eHkiqNZMJwVZdm0"
-        "F6Hua3zeZ9/lunEmU2cN2FLjBQ=="
+        "MEQCIAf38nYoVwV+cqX0F3qjBOlEAMN/DZp9KBSvQVbgTW+aAiBJIugJ0NLoet/Elm6z"
+        "wgFFAIu86ENPsrTL/xYKlAoOVQ=="
     ),
     "files": (file_entry("SKILL.md", CONTENT),),
 }
@@ -372,31 +386,34 @@ NO_EKU_SIDECAR: dict[str, Any] = {
         "sha256:d4e74b93db5cb34b18e537caca0fdacb7e55fc672169c390bddd5360b9db228b"
     ),
     "rekor_log_id": (
-        "9ebb7bff8f24158050666d866cec47dc6782cc80aabe22dbf57be441c3be55a4"
+        "044ccb7debb4c03a519f8b7ed5fb3f14cbeb1a0870daf7fdebe08676c400bc3d"
     ),
     "rekor_log_index": 12345,
     "rekor_timestamp": "2026-01-01T00:30:00Z",
     "certificate": (
         "-----BEGIN CERTIFICATE-----\n"
-        "MIIBtjCCAVugAwIBAgIUKEV5wc/7JazXgYNvTZGs4wBu0qUwCgYIKoZIzj0EAwIw\n"
+        "MIICRTCCAeqgAwIBAgIUL3zwqjgQVu8VIuhmDyuZKdp2RHgwCgYIKoZIzj0EAwIw\n"
         "GTEXMBUGA1UEAwwOVGVzdCBGdWxjaW8gQ0EwHhcNMjYwMTAxMDAwMDAwWhcNMjYw\n"
         "MTAxMDEwMDAwWjAZMRcwFQYDVQQDDA5Ta2lsbFNpZ24gVGVzdDBZMBMGByqGSM49\n"
-        "AgEGCCqGSM49AwEHA0IABIW9pwR4LYX5ZUj8jWDwW9ia2yEnMKIthq0WnbpM7ro9\n"
-        "vcOx3T9xa2hnZVAOL1PKVoHLz6X14xEdPKSNm25MPCyjgYAwfjAfBgNVHSMEGDAW\n"
-        "gBRAHYds6v3LhdpJ52e2No+e+cnQeDArBgNVHREEJDAihiBodHRwczovL2dpdGh1\n"
-        "Yi5jb20vdGVzdC1vcmcvcmVwbzAuBgorBgEEAYO/MAEIBCAMHmh0dHBzOi8vZ2l0\n"
-        "aHViLmNvbS9sb2dpbi9vYXV0aDAKBggqhkjOPQQDAgNJADBGAiEA92KQLfxnlruY\n"
-        "SaOEUc4sWvueuFUFJ+JJfw+FYAXSffoCIQDNTPQQUnFEynkFZ3cNSkyCKfelBU9L\n"
-        "Kw8IEzRfnjpNCg==\n"
+        "AgEGCCqGSM49AwEHA0IABDYu6pOWG6+Npt1Zy/cx3FBfKb8lylfU8cmRMrN2qT19\n"
+        "uKXULJGK1HRFBasOyWdWV0AaPe8LGPeBUbUXMmiB8OujggEOMIIBCjAfBgNVHSME\n"
+        "GDAWgBREwe9A+qPoUgYavpZXx+cguBZgvjArBgNVHREEJDAihiBodHRwczovL2dp\n"
+        "dGh1Yi5jb20vdGVzdC1vcmcvcmVwbzAuBgorBgEEAYO/MAEIBCAMHmh0dHBzOi8v\n"
+        "Z2l0aHViLmNvbS9sb2dpbi9vYXV0aDCBiQYKKwYBBAHWeQIEAgR7BHkAdwB1AL4G\n"
+        "4z0i2g23YE1R0Pnaxnapt/qEqZUlxs4VvquOuIU1AAABm3baqAAAAAQDAEYwRAIg\n"
+        "bamB3AEusDvdB6Zznsy9U630M1+0Vc09gs4nw3ldqJ8CIBy/1seEnWFjaC+lHRXw\n"
+        "2xLd7CWsotDnBJB+AuNBTFJvMAoGCCqGSM49BAMCA0kAMEYCIQDkItCEWg5OvdC2\n"
+        "yp+pWEVVWam0cjWFc+uim286oYS8EgIhAK0WPXSznznulEIGp4RlJl4YeLiF0Gvh\n"
+        "D7ONpLXkfjnI\n"
         "-----END CERTIFICATE-----\n"
     ),
     "signature": (
-        "MEQCIFGOITHCpQqQEVI7g8diclx0C/fTuGUgifNOS0NfhuWmAiAjaDHYUzQYcmv35BzV"
-        "zLWLoqBC0uS8V1169cXs++opDg=="
+        "MEUCIQDDj9FgoaC4t63F1FgAOOdhl9PFO+mAeyb/bdzthBhmyQIgLozrstBCh3KPpAjZ"
+        "teOWjNowuf5pVlcP6PBsUFrBOEU="
     ),
     "rekor_set": (
-        "MEYCIQDKVucrcgE33+8/izHKOUfcvE+frIZOx5hADRvEqEje9gIhAJsQA/bR9CT297jk"
-        "aKT/7Wnu8gV7WKHztLBQO2pvxDNB"
+        "MEUCIQCtTh27lDEuNqtxaNZY6pyJbzt91NKPHr5WmMSTeAof/wIgRA5hV9qhricn0W01"
+        "rdaJ2UrvnmEsRdCcn0X43/56LXk="
     ),
     "files": (file_entry("SKILL.md", CONTENT),),
 }
@@ -410,31 +427,34 @@ OTHER_OWNER_SIDECAR: dict[str, Any] = {
         "sha256:0b4815cab02d5a177fc5bba27e6d240fb89210fe315a838359060e572710de9a"
     ),
     "rekor_log_id": (
-        "9ebb7bff8f24158050666d866cec47dc6782cc80aabe22dbf57be441c3be55a4"
+        "044ccb7debb4c03a519f8b7ed5fb3f14cbeb1a0870daf7fdebe08676c400bc3d"
     ),
     "rekor_log_index": 12345,
     "rekor_timestamp": "2026-01-01T00:30:00Z",
     "certificate": (
         "-----BEGIN CERTIFICATE-----\n"
-        "MIIByzCCAXGgAwIBAgIUMLeqCRsSu38X2crEiQbFemXi65QwCgYIKoZIzj0EAwIw\n"
+        "MIICWTCCAgCgAwIBAgIUVzSE2jnJSx7PfsJzAp4z68TZMzAwCgYIKoZIzj0EAwIw\n"
         "GTEXMBUGA1UEAwwOVGVzdCBGdWxjaW8gQ0EwHhcNMjYwMTAxMDAwMDAwWhcNMjYw\n"
         "MTAxMDEwMDAwWjAZMRcwFQYDVQQDDA5Ta2lsbFNpZ24gVGVzdDBZMBMGByqGSM49\n"
-        "AgEGCCqGSM49AwEHA0IABNMYfIBQffraDLn/R2263wd7k6StggNuEJYuOKOnqqHM\n"
-        "B84iW3/t3ofXeigw50PTyQ6dvYhUzCQMWuiy0kOxccmjgZYwgZMwHwYDVR0jBBgw\n"
-        "FoAUQB2HbOr9y4XaSedntjaPnvnJ0HgwKwYDVR0RBCQwIoYgaHR0cHM6Ly9naXRo\n"
-        "dWIuY29tL3Rlc3Qtb3JnL3JlcG8wEwYDVR0lBAwwCgYIKwYBBQUHAwMwLgYKKwYB\n"
-        "BAGDvzABCAQgDB5odHRwczovL2dpdGh1Yi5jb20vbG9naW4vb2F1dGgwCgYIKoZI\n"
-        "zj0EAwIDSAAwRQIhAOKjQuTA7x6s+znAw8v30VhjH76VKZaKnMl2GctKXlQHAiA7\n"
-        "TYz+Q/ShcatzimVhMbuTwMY4YN47zuvDbyeAQiELzw==\n"
+        "AgEGCCqGSM49AwEHA0IABP/Q74pxxe/txpkGwTN/gLJT6SK7vdj1p/KGCEFaMIkW\n"
+        "iFiPxA3aj52vGVcAoliku3vaUFIUFfcx869elZLL/SmjggEkMIIBIDAfBgNVHSME\n"
+        "GDAWgBREwe9A+qPoUgYavpZXx+cguBZgvjArBgNVHREEJDAihiBodHRwczovL2dp\n"
+        "dGh1Yi5jb20vdGVzdC1vcmcvcmVwbzATBgNVHSUEDDAKBggrBgEFBQcDAzAuBgor\n"
+        "BgEEAYO/MAEIBCAMHmh0dHBzOi8vZ2l0aHViLmNvbS9sb2dpbi9vYXV0aDCBigYK\n"
+        "KwYBBAHWeQIEAgR8BHoAeAB2AL4G4z0i2g23YE1R0Pnaxnapt/qEqZUlxs4VvquO\n"
+        "uIU1AAABm3baqAAAAAQDAEcwRQIhAJdzniS4im12R2tDwtfiFMzREEEfUcH3CHaK\n"
+        "j8Xe9gb9AiB3yxnKffdYOX4cpoYGDyGOu445PfZm3xvCK049iuR5XzAKBggqhkjO\n"
+        "PQQDAgNHADBEAiBRSZ7Lz9UyS7CY9kPVsDvWLvZEkiYsEDl6oK2+Bx5jGwIga/h6\n"
+        "v8ahvKYjcob0DURMtT/jHmPji0v2nTMu5vKQi34=\n"
         "-----END CERTIFICATE-----\n"
     ),
     "signature": (
-        "MEUCIHkMHrO7arvYwpT1TYYSLNXXY8/DpCE796Ve5OY6nqlBAiEAhOYB8fx6PYs/WnGT"
-        "M/4Wvp0sMn0TRL2oVO3rw+nZ8Zc="
+        "MEYCIQCjJHEUakoOz13l0eSJ11mwKqriNCnt0uhEuo2Zd0He2AIhAIxCf28ryVAsll4l"
+        "qNmOx5d3Pz7/ekRRRK1UxdJs/Moc"
     ),
     "rekor_set": (
-        "MEUCIQCag/pIgMdZ4s5JjweCQ4Ekk+a45k3Sfjt6CGDgbmpRtwIgbu3wVpFA8RugWOKX"
-        "chb9do2AQJsSZ7KHQtIlfnamXII="
+        "MEUCIFQwaV58NpuwrV/FtkgZd2lqxYgoIUDwDI6U5Uf/dMReAiEA1JMZcK73EMBd56Px"
+        "IPsomeSKQ+3+7z1vmAAtcxHfPFw="
     ),
     "files": (file_entry("SKILL.md", CONTENT),),
 }
@@ -448,31 +468,34 @@ OWNER_IN_OTHER_CASE_SIDECAR: dict[str, Any] = {
         "sha256:da70dd4272383dba08b64dc2cbfb19b0d49c33dfe1187679157f1c39e42c3f24"
     ),
     "rekor_log_id": (
-        "9ebb7bff8f24158050666d866cec47dc6782cc80aabe22dbf57be441c3be55a4"
+        "044ccb7debb4c03a519f8b7ed5fb3f14cbeb1a0870daf7fdebe08676c400bc3d"
     ),
     "rekor_log_index": 12345,
     "rekor_timestamp": "2026-01-01T00:30:00Z",
     "certificate": (
         "-----BEGIN CERTIFICATE-----\n"
-        "MIIByzCCAXGgAwIBAgIUf3Lcn1MXYa8KAgqVDeRLy0NrWWgwCgYIKoZIzj0EAwIw\n"
+        "MIICWjCCAgCgAwIBAgIUTNfP+L5poqlRVrsPhaF7wULWtjkwCgYIKoZIzj0EAwIw\n"
         "GTEXMBUGA1UEAwwOVGVzdCBGdWxjaW8gQ0EwHhcNMjYwMTAxMDAwMDAwWhcNMjYw\n"
         "MTAxMDEwMDAwWjAZMRcwFQYDVQQDDA5Ta2lsbFNpZ24gVGVzdDBZMBMGByqGSM49\n"
-        "AgEGCCqGSM49AwEHA0IABCqZ1gBzsbmWet+kXgrbcxGLI49aXclvYOuNnRz0dHju\n"
-        "dOxHffX5Ed7VgZ35vqRHJVy0/qrTni3QsgMKZrIBYDujgZYwgZMwHwYDVR0jBBgw\n"
-        "FoAUQB2HbOr9y4XaSedntjaPnvnJ0HgwKwYDVR0RBCQwIoYgaHR0cHM6Ly9naXRo\n"
-        "dWIuY29tL3Rlc3Qtb3JnL3JlcG8wEwYDVR0lBAwwCgYIKwYBBQUHAwMwLgYKKwYB\n"
-        "BAGDvzABCAQgDB5odHRwczovL2dpdGh1Yi5jb20vbG9naW4vb2F1dGgwCgYIKoZI\n"
-        "zj0EAwIDSAAwRQIhAO56X2D3fMrlXsBk2dcc0f79G8i30GcXwewwH461rS0tAiBU\n"
-        "FNMuvPvb04HmlnEqXvD0ZSmCZiluQzZL+t4IIPzQtQ==\n"
+        "AgEGCCqGSM49AwEHA0IABOkBtpFgEQFCUEJmXUM8GHLI3LwgH1Rq9CxfefCXGDMc\n"
+        "afugGxNOto4fsNGglMnLGQbBfyVMAjOpql53VMQWGVKjggEkMIIBIDAfBgNVHSME\n"
+        "GDAWgBREwe9A+qPoUgYavpZXx+cguBZgvjArBgNVHREEJDAihiBodHRwczovL2dp\n"
+        "dGh1Yi5jb20vdGVzdC1vcmcvcmVwbzATBgNVHSUEDDAKBggrBgEFBQcDAzAuBgor\n"
+        "BgEEAYO/MAEIBCAMHmh0dHBzOi8vZ2l0aHViLmNvbS9sb2dpbi9vYXV0aDCBigYK\n"
+        "KwYBBAHWeQIEAgR8BHoAeAB2AL4G4z0i2g23YE1R0Pnaxnapt/qEqZUlxs4VvquO\n"
+        "uIU1AAABm3baqAAAAAQDAEcwRQIgUABP72Z5sSD0L8O6SEk9FaKPswGHBrlY7p2h\n"
+        "PmQFdlcCIQD00x2mtzwiIdRI+rqf/GkvnOA6HCZKycaemmBWbhmH7zAKBggqhkjO\n"
+        "PQQDAgNIADBFAiEA4djEsZ/CZC1M9zwohUJgS80MiOXjTenaVBZTom1iCLMCIGai\n"
+        "Vqrl3nWU6+ea6IQh14lA1bfp78BcJucGBXSC5hT7\n"
         "-----END CERTIFICATE-----\n"
     ),
     "signature": (
-        "MEUCIQCtdWwS1SLeKdRRhZ5hVfAkxBYk1WiHO8ypZsJWFmW68QIgFBDnykFhboxN++ke"
-        "ISdCsw+KD7BAf1e14sgEIvrkwQc="
+        "MEQCIG0bgVq9jIW3A019206aJz6zSN5UCqG42cilWBW4ICiLAiAMeniUMJ7agA8vv+oG"
+        "TECtLVZ8SZZYwl8P6fxsJXSe6A=="
     ),
     "rekor_set": (
-        "MEQCIFO8oxMARCb9oDyMbKA1GblRy1zvqFDP1Rv1y+zHOItNAiBxqZIwCQ9/E9EBwbbZ"
-        "CaTRwfWj95B9YZqC6uCRy5E2hA=="
+        "MEUCIC7QyO+Bvvjap7tlb0qQeZFFu0jC35H7MUwFVGaVQfkiAiEAyOTSkgAUjzzJbZaT"
+        "8PG4KCVxvmZtf+Wd5nGm3kfNc2Y="
     ),
     "files": (file_entry("SKILL.md", CONTENT),),
 }
@@ -486,31 +509,34 @@ LOGGED_IN_EXPIRED_WINDOW_SIDECAR: dict[str, Any] = {
         "sha256:d4e74b93db5cb34b18e537caca0fdacb7e55fc672169c390bddd5360b9db228b"
     ),
     "rekor_log_id": (
-        "9ebb7bff8f24158050666d866cec47dc6782cc80aabe22dbf57be441c3be55a4"
+        "044ccb7debb4c03a519f8b7ed5fb3f14cbeb1a0870daf7fdebe08676c400bc3d"
     ),
     "rekor_log_index": 12345,
     "rekor_timestamp": "2026-01-01T00:05:00Z",
     "certificate": (
         "-----BEGIN CERTIFICATE-----\n"
-        "MIIBzDCCAXGgAwIBAgIUL3RHEz4bGsriwCGfV+ACjpKVvzIwCgYIKoZIzj0EAwIw\n"
+        "MIICXDCCAgGgAwIBAgIUTotKEMP/FbQJqFTdA9KvC9MVcA8wCgYIKoZIzj0EAwIw\n"
         "GTEXMBUGA1UEAwwOVGVzdCBGdWxjaW8gQ0EwHhcNMjYwMTAxMDAwMDAwWhcNMjYw\n"
         "MTAxMDAxMDAwWjAZMRcwFQYDVQQDDA5Ta2lsbFNpZ24gVGVzdDBZMBMGByqGSM49\n"
-        "AgEGCCqGSM49AwEHA0IABDrjZvW3aRwPwGSxyh5hoWY0nbBXP5xf47qygk7ZA7ZS\n"
-        "d+scRhf7ZU99bDSTzw5resOuYJihd1X9+wjjdeMkpaqjgZYwgZMwHwYDVR0jBBgw\n"
-        "FoAUQB2HbOr9y4XaSedntjaPnvnJ0HgwKwYDVR0RBCQwIoYgaHR0cHM6Ly9naXRo\n"
-        "dWIuY29tL3Rlc3Qtb3JnL3JlcG8wEwYDVR0lBAwwCgYIKwYBBQUHAwMwLgYKKwYB\n"
-        "BAGDvzABCAQgDB5odHRwczovL2dpdGh1Yi5jb20vbG9naW4vb2F1dGgwCgYIKoZI\n"
-        "zj0EAwIDSQAwRgIhANwiS2jEbFJV5KSmUeXqEOWrlV0ApFpJ/dckyaSp80reAiEA\n"
-        "oWYACQBsOnzQFpPaARPDEHCfFU9nHp3XAq6TbI7MQac=\n"
+        "AgEGCCqGSM49AwEHA0IABLX2FolZ6Ytb+j4xAqLLOFuUSHKg3851geN0EAjhOxuI\n"
+        "ESlR877fGqEWXxwg1RY+L5WrdqXcX+WPhCojm8vx6kKjggElMIIBITAfBgNVHSME\n"
+        "GDAWgBREwe9A+qPoUgYavpZXx+cguBZgvjArBgNVHREEJDAihiBodHRwczovL2dp\n"
+        "dGh1Yi5jb20vdGVzdC1vcmcvcmVwbzATBgNVHSUEDDAKBggrBgEFBQcDAzAuBgor\n"
+        "BgEEAYO/MAEIBCAMHmh0dHBzOi8vZ2l0aHViLmNvbS9sb2dpbi9vYXV0aDCBiwYK\n"
+        "KwYBBAHWeQIEAgR9BHsAeQB3AL4G4z0i2g23YE1R0Pnaxnapt/qEqZUlxs4VvquO\n"
+        "uIU1AAABm3baqAAAAAQDAEgwRgIhANgeKHj+0AlnxPfgfWTPd00P4Fo+Z9oyWHJ3\n"
+        "jmFRX5WxAiEAk5mlrgefpb3aiNYPdjyE6cQtizURZBJ87iYSpvkXDV8wCgYIKoZI\n"
+        "zj0EAwIDSQAwRgIhAM0hHmnaghNeorXrDx5/MDzEpZQKg1JBaAjotaD+Xub2AiEA\n"
+        "qR/BBJMTdKSF0Ay34apDXOr+UUG6m3AsKqSJXNCG39I=\n"
         "-----END CERTIFICATE-----\n"
     ),
     "signature": (
-        "MEYCIQCBuY07iRVQepE667QevIpwVz+oFhVzZWvCTJWikpfTdwIhAPkaPCFi2S9dXs4X"
-        "SlpslU8lxlhSCvH8IsPmIHCZMS+c"
+        "MEQCIEbrFeHECw0csYpg6fORuHx63KxjOC98Qi//Q3OWsJOhAiAsD4qaXeOXEJneO9kD"
+        "CwWn6IPiow+EbgNrYmOFviWJHA=="
     ),
     "rekor_set": (
-        "MEUCIQCDZ9f/GyHTtp5wAZqg+A2ZBhEIxkqrHePniX3fAsJOUgIgaJQ6cqx+REuPGGCU"
-        "15UL+UXEpiKTucZHeYvtcoc6IYE="
+        "MEQCIA6MvZKz5ZCHlKxfZKxMJ4aSzXVN8CHT5ZXFPCFfSnU9AiBQByE3+d35kSG64W3s"
+        "DE00hQw5uoXvHSI6YHXsP7drsw=="
     ),
     "files": (file_entry("SKILL.md", CONTENT),),
 }
@@ -524,31 +550,34 @@ LOGGED_AFTER_EXPIRY_SIDECAR: dict[str, Any] = {
         "sha256:d4e74b93db5cb34b18e537caca0fdacb7e55fc672169c390bddd5360b9db228b"
     ),
     "rekor_log_id": (
-        "9ebb7bff8f24158050666d866cec47dc6782cc80aabe22dbf57be441c3be55a4"
+        "044ccb7debb4c03a519f8b7ed5fb3f14cbeb1a0870daf7fdebe08676c400bc3d"
     ),
     "rekor_log_index": 12345,
     "rekor_timestamp": "2026-01-31T00:00:00Z",
     "certificate": (
         "-----BEGIN CERTIFICATE-----\n"
-        "MIIByzCCAXGgAwIBAgIUEzwH2zqJifmW2RBlYv22OsrcOeMwCgYIKoZIzj0EAwIw\n"
+        "MIICWzCCAgGgAwIBAgIUZhFv9Yhu9JOzZNBEH3Ibz4YQnwkwCgYIKoZIzj0EAwIw\n"
         "GTEXMBUGA1UEAwwOVGVzdCBGdWxjaW8gQ0EwHhcNMjYwMTAxMDAwMDAwWhcNMjYw\n"
         "MTAxMDAxMDAwWjAZMRcwFQYDVQQDDA5Ta2lsbFNpZ24gVGVzdDBZMBMGByqGSM49\n"
-        "AgEGCCqGSM49AwEHA0IABBlLYpC2iU5aVpHsMjHn4lqu2nV6X/IN2wwnjEZ1pOey\n"
-        "DzDtTp19wLtkV1wWk7tWeqxpCkJl1Pq6WO40wlhFUSejgZYwgZMwHwYDVR0jBBgw\n"
-        "FoAUQB2HbOr9y4XaSedntjaPnvnJ0HgwKwYDVR0RBCQwIoYgaHR0cHM6Ly9naXRo\n"
-        "dWIuY29tL3Rlc3Qtb3JnL3JlcG8wEwYDVR0lBAwwCgYIKwYBBQUHAwMwLgYKKwYB\n"
-        "BAGDvzABCAQgDB5odHRwczovL2dpdGh1Yi5jb20vbG9naW4vb2F1dGgwCgYIKoZI\n"
-        "zj0EAwIDSAAwRQIgaJbEc2ZiFk1SwVMwTl6CtJ3+kPzP/pos8cl0czU+BCMCIQDo\n"
-        "mcFelOlEBZ+JcQbu3TAmp5Fw0tMvZZKmYFMyU6DSDw==\n"
+        "AgEGCCqGSM49AwEHA0IABBAXK/EI13QBa9shdxsi/+LDRXH/rZ/4j0ZO1Vh/1rhp\n"
+        "g7SJ8GAg1W5m0qsKbCfNh7lPoyCYw4nUk+LBssmAQtCjggElMIIBITAfBgNVHSME\n"
+        "GDAWgBREwe9A+qPoUgYavpZXx+cguBZgvjArBgNVHREEJDAihiBodHRwczovL2dp\n"
+        "dGh1Yi5jb20vdGVzdC1vcmcvcmVwbzATBgNVHSUEDDAKBggrBgEFBQcDAzAuBgor\n"
+        "BgEEAYO/MAEIBCAMHmh0dHBzOi8vZ2l0aHViLmNvbS9sb2dpbi9vYXV0aDCBiwYK\n"
+        "KwYBBAHWeQIEAgR9BHsAeQB3AL4G4z0i2g23YE1R0Pnaxnapt/qEqZUlxs4VvquO\n"
+        "uIU1AAABm3baqAAAAAQDAEgwRgIhALXn8ADEpegEe7zA1197ZoE5UPMf9ECnHEVt\n"
+        "z6hA3RziAiEA+oUpkoBJcoGmiwxeeHNCx+yg21JdCDLoITJ9OYrNlEQwCgYIKoZI\n"
+        "zj0EAwIDSAAwRQIgUpOavQtILYX98zOk9QncJqi4kcatgaSHjq47yKA3IWUCIQC8\n"
+        "vR+hlQ8QjSiBwpEOzIMvsKnugN5PET2SVBLj/tNw2A==\n"
         "-----END CERTIFICATE-----\n"
     ),
     "signature": (
-        "MEYCIQCEgOyTWEIge9L3HQAluwmX+0tIGzNxpXhlVbs8S6TgfgIhALjhNZFQiqzJreyF"
-        "5y9WQSoURbgY66hP9DyA+2Fy8g4L"
+        "MEUCIQCCl4RGZxU4ihszqXusNmyvBBTjvVdFiZgz1jqrqFFJyQIgNlnS0QTuftgg+lv6"
+        "2ZDbi1FEoewscHrZor5H85PeCJ0="
     ),
     "rekor_set": (
-        "MEUCIHCqIkWXuZ7L4YYY+06XU3U8dr/GrtBMj5tcnZNWluNMAiEArZOPWVnx2rKx9wa7"
-        "ZBnjuymgsQPxZy+hQOziaHobrmA="
+        "MEUCIQCN9zR4irUFlKBJoGyXESVqWKDWmnaximOkZicLq5t3MwIgQUh5/Q3xzfv8BULM"
+        "UuWvGZIU+vhTSHLcvgZkVgpRAFo="
     ),
     "files": (file_entry("SKILL.md", CONTENT),),
 }
