@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Fail when a workflow uses an action that is not pinned to a commit SHA, or a
 # container image that is not pinned to a digest. Local actions and workflows are
-# followed, and a uses entry this cannot read is a failure. No network.
+# followed, and anything this cannot read is a failure. check_pins.py does the
+# reading. No network once the locked dependencies are installed.
 
 if [[ ${DEBUG-} =~ ^(1|yes|true)$ ]]; then
     set -o xtrace
@@ -20,10 +21,10 @@ usage: check-pins [-h] [-v] [--no-colour] [--cron] [workflow-dir]
 
 Checks that every uses entry in the *.yml and *.yaml files of workflow-dir
 (default .github/workflows) is pinned. Local ./ references are resolved from the
-current directory. Prints file:line for each failure and exits 1. A quoted string
-or flow collection must close on the line it opens, except in a block scalar.
-Forms that YAML readers disagree about also fail: "?" in a flow collection, a
-quote straight after a ":" there, and anchors or tags with punctuation in them.
+current directory. Prints file:line for each failure and exits 1. A file that is
+not one YAML document, an alias, a uses entry not written as "uses: value" on one
+line, and a quoted string or flow collection that does not close on the line it
+opens all fail too. Needs uv and the locked dependencies.
 
   -h, --help        print this help
   -v, --verbose     say more about what is happening
@@ -58,264 +59,6 @@ function parse_params() {
     workflow_dir="${workflow_dir%/}"
 }
 
-# DESC: Records and prints one failure.
-# ARGS: $1: file, $2: line number, $3: what is wrong
-function fail() {
-    printf '%s:%s: %s\n' "$1" "$2" "$3"
-    failures=1
-}
-
-# DESC: Says whether a line that is not a plain "uses: value" may still hold a
-#       uses key, such as in a flow mapping or behind a quoted or explicit key.
-# ARGS: $1: the line
-function hides_uses() {
-    local text="$1" found=1
-    # A trailing comment is dropped only when no quote could be holding the "#".
-    local comment="^([^\"']*[[:space:]])#"
-    local key="(^|[^A-Za-z0-9_-])uses[\"']?[[:space:]]*:"
-    local quoted="[\"']uses[\"'][[:space:]]*$"
-    local explicit="^[[:space:]]*(-[[:space:]]+)*[?]([[:space:]]|$)"
-    local explicit_uses="[?][[:space:]]*[\"']?uses"
-    # A double-quoted key with an escape in it could spell anything.
-    local escaped='"[^"]*\\[^"]*"[[:space:]]*:'
-    # An alias used as a key could stand for "uses".
-    local alias='(^|[[{,?-])[[:space:]]*[*][^[:space:]]+[[:space:]]*:'
-
-    if [[ $text =~ $comment ]]; then
-        text="${BASH_REMATCH[1]}"
-    fi
-
-    shopt -s nocasematch
-    if [[ $text =~ $key || $text =~ $quoted || $text =~ $explicit ||
-        $text =~ $explicit_uses || $text =~ $escaped || $text =~ $alias ]]; then
-        found=0
-    fi
-    shopt -u nocasematch
-    return "$found"
-}
-
-# DESC: Reads one line that is not inside a block scalar. The other checks judge
-#       each line alone, so nothing may carry over from one line to the next.
-#       YAML readers disagree about some forms, and those are not guessed at.
-# ARGS: $1: the line
-# OUTS: $unreadable: set when the line holds such a form
-#       $left_open: set when a quoted string or flow collection does not close
-#       $header: when the line opens a block scalar, the column that its content
-#       must be indented past, and otherwise -1
-function scan_line() {
-    local text="$1" quote='' depth=0 start=true i=0 c next
-    local prefix_pattern='^ *(-[[:space:]]+)*'
-    local indicators='^[-+0-9]*([[:space:]]+#.*)?[[:space:]]*$'
-    local prefix dash closed='' after_node token
-    # An anchor or a tag holding anything else may end early for some reader.
-    local property='^[&!][A-Za-z0-9_.!&/-]*$'
-    left_open=''
-    unreadable=''
-    header=-1
-
-    [[ $text =~ $prefix_pattern ]]
-    prefix="${BASH_REMATCH[0]}"
-    if [[ $text =~ ^---[[:space:]] ]]; then
-        i=3
-    fi
-
-    while ((i < ${#text})); do
-        c="${text:i:1}"
-        next="${text:i+1:1}"
-        # Set when a quoted string or flow collection ended just before this.
-        after_node="$closed"
-        if [[ $c != [[:space:]] ]]; then
-            closed=''
-        fi
-        if [[ -n $quote ]]; then
-            if [[ $quote == '"' && $c == \\ ]]; then
-                i=$((i + 1))
-            elif [[ $quote == "'" && $c == "'" && $next == "'" ]]; then
-                i=$((i + 1))
-            elif [[ $c == "$quote" ]]; then
-                quote=''
-                closed=true
-            fi
-        elif [[ $c == [[:space:]] ]]; then
-            :
-        elif [[ $c == '#' ]] && ((i == 0)); then
-            break
-        elif [[ $c == '#' && ${text:i-1:1} == [[:space:]] ]]; then
-            break
-        elif [[ -n $start && ($c == '"' || $c == "'") ]]; then
-            quote="$c"
-            start=''
-        elif [[ -n $start && ($c == '{' || $c == '[') ]]; then
-            depth=$((depth + 1))
-        elif [[ -n $start && ($c == '&' || $c == '!') ]]; then
-            # An anchor or a tag: the node itself is still to come.
-            token="$c"
-            while [[ -n ${text:i+1:1} && ${text:i+1:1} != [[:space:]] ]]; do
-                i=$((i + 1))
-                token+="${text:i:1}"
-            done
-            if [[ ! $token =~ $property ]]; then
-                unreadable=true
-                break
-            fi
-        elif [[ -n $start && ($c == '|' || $c == '>') && $depth -eq 0 &&
-            ${text:i+1} =~ $indicators ]]; then
-            if ((i == ${#prefix})) && [[ $prefix == *-* ]]; then
-                # "- |": the content is indented past the last dash.
-                dash="${prefix%-*}"
-                header=${#dash}
-            elif ((i == ${#prefix})); then
-                header=$i
-            else
-                header=${#prefix}
-            fi
-            break
-        elif [[ $depth -gt 0 && $c == '?' ]]; then
-            # A key indicator to some readers, part of a plain scalar to others.
-            unreadable=true
-            break
-        elif [[ -n $start && ($c == '-' || $c == '?') &&
-            (-z $next || $next == [[:space:]]) ]]; then
-            :
-        elif [[ $c == ':' && (-z $next || $next == [[:space:]]) ]]; then
-            start=true
-        elif [[ $depth -gt 0 && $c == ':' ]]; then
-            # In a flow collection "a:b" is one plain scalar, but '"a":b' is a
-            # key and its value.
-            if [[ -n $after_node || $next == [][,{}] ]]; then
-                start=true
-            elif [[ $next == [\"\'\&!] ]]; then
-                unreadable=true
-                break
-            else
-                start=''
-            fi
-        elif [[ $depth -gt 0 && $c == ',' ]]; then
-            start=true
-        elif [[ $depth -gt 0 && ($c == '}' || $c == ']') ]]; then
-            depth=$((depth - 1))
-            start=''
-            closed=true
-        else
-            start=''
-        fi
-        i=$((i + 1))
-    done
-
-    if [[ -n $quote || $depth -gt 0 ]]; then
-        left_open=true
-    fi
-}
-
-# DESC: Checks the value of one uses entry, following a local reference.
-# ARGS: $1: file, $2: line number, $3: the value without quotes
-function check_reference() {
-    local file="$1" number="$2" value="$3" path action found=''
-    local image='^docker://.+@sha256:[0-9a-fA-F]{64}$'
-    local commit='^[^[:space:]]+@[0-9a-fA-F]{40}$'
-
-    if [[ $value == *\\* ]]; then
-        fail "$file" "$number" "cannot read this uses entry: $value"
-    elif [[ $value == ./* ]]; then
-        path="${value%/}"
-        if [[ -f $path && ($path == *.yml || $path == *.yaml) ]]; then
-            check_file "$path"
-            return 0
-        fi
-        for action in "$path/action.yml" "$path/action.yaml"; do
-            if [[ -f $action ]]; then
-                found=true
-                check_file "$action"
-            fi
-        done
-        [[ -n $found ]] || fail "$file" "$number" "no local action or workflow at $value"
-    elif [[ $value == docker://* ]]; then
-        [[ $value =~ $image ]] || fail "$file" "$number" "image not pinned to a digest: $value"
-    else
-        [[ $value =~ $commit ]] || fail "$file" "$number" "not pinned to a commit SHA: $value"
-    fi
-}
-
-# DESC: Checks every uses entry in one file, once.
-# ARGS: $1: the file
-# SC2094: the file is only read; its name is passed on for the messages.
-# SC2310: hides_uses is a predicate, so its status is the answer.
-# shellcheck disable=SC2094,SC2310
-function check_file() {
-    local file="$1" line value number=0
-    # A block scalar: the column its header needs, then the indent of its content.
-    local opened=-1 content=-1 indent spaces in_block left_open unreadable header
-    # Read bytes, so that [[:space:]] is only the blanks that YAML knows.
-    local LC_ALL=C bom=$'\xef\xbb\xbf'
-    local comment_line='^[[:space:]]*#'
-    # uses: value, with the value bare or quoted, then at most a comment.
-    local plain="^[[:space:]]*(-[[:space:]]+)?uses:[[:space:]]+(\"[^\"]*\"|'[^']*'|[^[:space:]\"'#]+)([[:space:]]+#.*)?[[:space:]]*$"
-
-    case "$seen" in
-        *$'\n'"$file"$'\n'*) return 0 ;;
-        *) seen+="$file"$'\n' ;;
-    esac
-    verbose_print "Checking $file"
-
-    while IFS= read -r line || [[ -n $line ]]; do
-        number=$((number + 1))
-        line="${line%$'\r'}"
-        if ((number == 1)); then
-            line="${line#"$bom"}"
-        fi
-        spaces="${line%%[! ]*}"
-        indent=${#spaces}
-        in_block=''
-        if [[ $line =~ ^[[:space:]]*$ ]]; then
-            in_block=true
-        else
-            if ((opened >= 0 && indent > opened)); then
-                content=$indent
-            fi
-            opened=-1
-            if ((content >= 0 && indent >= content)); then
-                in_block=true
-            else
-                content=-1
-            fi
-        fi
-
-        # U+0085, U+2028 and U+2029 end a line for some YAML readers.
-        if [[ $line == *$'\r'* || $line == *$'\xc2\x85'* ||
-            $line == *$'\xe2\x80\xa8'* || $line == *$'\xe2\x80\xa9'* ]]; then
-            fail "$file" "$number" 'cannot read a line break other than LF or CRLF'
-            continue
-        fi
-        if [[ $line == *"$bom"* ]]; then
-            fail "$file" "$number" 'cannot read a byte order mark past the start of the file'
-            continue
-        fi
-        if [[ -z $in_block ]]; then
-            scan_line "$line"
-            opened=$header
-            if [[ -n $unreadable ]]; then
-                fail "$file" "$number" 'cannot read this YAML; quote the text or write it in block style'
-                continue
-            elif [[ -n $left_open ]]; then
-                fail "$file" "$number" 'cannot read a quoted string or flow collection left open at the end of the line'
-                continue
-            fi
-        fi
-
-        if [[ $line =~ $comment_line ]]; then
-            continue
-        elif [[ $line =~ $plain ]]; then
-            value="${BASH_REMATCH[2]}"
-            if [[ $value == \"*\" || $value == \'*\' ]]; then
-                value="${value:1:${#value}-2}"
-            fi
-            check_reference "$file" "$number" "$value"
-        elif hides_uses "$line"; then
-            fail "$file" "$number" 'cannot read this uses entry; write it as "uses: value" on one line'
-        fi
-    done < "$file"
-}
-
 function main() {
     trap 'script_trap_err "$?" "$LINENO" "$BASH_COMMAND"' ERR
     trap script_trap_exit EXIT
@@ -325,17 +68,12 @@ function main() {
     cron_init
     colour_init
 
-    local file found=''
-    failures=0
-    seen=$'\n'
-    shopt -s nullglob dotglob
-    for file in "$workflow_dir"/*.yml "$workflow_dir"/*.yaml; do
-        found=true
-        check_file "$file"
-    done
-
-    [[ -n $found ]] || script_exit "no workflow files in $workflow_dir" 1
-    [[ $failures -eq 0 ]] || exit 1
+    # The parser is a locked development dependency of this repository.
+    local root="${script_dir%/*}" flags=()
+    [[ -z ${verbose-} ]] || flags=(--verbose)
+    # The status is passed on: the failures are printed already.
+    uv run --quiet --locked --project "$root" python -I "$script_dir/check_pins.py" \
+        "$workflow_dir" ${flags[@]+"${flags[@]}"} || exit $?
 }
 
 if ! (return 0 2> /dev/null); then

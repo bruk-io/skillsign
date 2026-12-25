@@ -44,7 +44,7 @@ def workflow(root: Path, step: str) -> subprocess.CompletedProcess[str]:
         f"      - uses: docker://alpine@{DIGEST}",
         "      # - uses: actions/checkout@v4",
         "      - run: make # uses: nothing",
-        "      - run: echo statuses: write",
+        "      - run: 'echo statuses: write'",
         "      - name: Bruk's build [1",
         "      - name: 'it''s # {'",
         """      - name: "a \\" # [" # "unclosed""",
@@ -201,6 +201,72 @@ def test_alias_as_a_key_fails(tmp_path: Path, step: str) -> None:
 
 def test_byte_order_mark_does_not_hide_the_first_line(tmp_path: Path) -> None:
     write(tmp_path, "flows/a.yml", '\ufeff{name: "a\n# ", uses: a/b@v1}\n')
+
+    result = run(tmp_path, "flows")
+
+    assert result.returncode == 1
+    assert result.stdout.startswith("flows/a.yml:1: ")
+
+
+@pytest.mark.parametrize(
+    "step",
+    [
+        f"      - uses: a/b@{SHA}\n          and-more",
+        f"      - uses: a/b@{SHA}\n\n          and-more",
+        f"      - uses: a/b\n          @{SHA}",
+        f"      - uses: a/b@v4\n          @{SHA}",
+        f"      - uses: a/b@{SHA}\n          # note\n      - uses: a/b@v4",
+        f"      - uses:\n          a/b@{SHA}",
+        f"      - uses: >-\n          a/b@{SHA}",
+        f'      - uses: "a/b@{SHA}\n          "',
+    ],
+)
+def test_value_not_on_its_own_line_alone_fails(tmp_path: Path, step: str) -> None:
+    result = workflow(tmp_path, step)
+
+    assert result.returncode == 1
+    assert result.stdout.startswith(".github/workflows/ci.yml:")
+
+
+def test_bare_value_continued_on_the_next_line_names_the_uses_line(
+    tmp_path: Path,
+) -> None:
+    result = workflow(tmp_path, f"      - uses: a/b@{SHA}\n          and-more")
+
+    assert result.stdout.startswith(".github/workflows/ci.yml:4: cannot read this uses")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        HEADER + "      - run: echo statuses: write\n",
+        HEADER + "      - run: a\n     bad: indent\n",
+        HEADER + "\t- run: a tab\n",
+        HEADER + "      - run: *nothing\n",
+        HEADER + "      - run: &a x\n      - run: *a\n",
+        "a: \x00\n",
+        "",
+        "# only a comment\n",
+        "just a string\n",
+        "a: 1\n---\nb: 2\n",
+        "? [uses]\n: a/b@v1\n",
+        "!!binary dXNlcw==: a/b@v1\n",
+        "- uses: {a: b}\n",
+        "[" * 5000,
+    ],
+)
+def test_unparseable_or_unexpected_yaml_fails(tmp_path: Path, text: str) -> None:
+    write(tmp_path, "flows/a.yml", text)
+
+    result = run(tmp_path, "flows")
+
+    assert result.returncode == 1
+    assert result.stdout.startswith("flows/a.yml:")
+
+
+def test_file_that_is_not_utf8_fails(tmp_path: Path) -> None:
+    (tmp_path / "flows").mkdir()
+    (tmp_path / "flows" / "a.yml").write_bytes("- uses: a/b@v1\n".encode("utf-16"))
 
     result = run(tmp_path, "flows")
 
