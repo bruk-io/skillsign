@@ -1,6 +1,6 @@
-# Draft advisory: SkillSign v0.2.0 reports VERIFIED for replaced skills
+# Advisory: SkillSign v0.2.0 reports VERIFIED for replaced skills
 
-**Status: draft.** This has not been published as a security advisory or added to the v0.2.0 release.
+**Status:** linked from the notes of the v0.2.0 release. It has not been published as a GitHub security advisory.
 
 **Do not rely on a `VERIFIED` result from v0.2.0.** It does not show that the skill comes from anyone you trust, or that its files are the ones that were signed. The command calls itself version `0.1.0` at this tag.
 
