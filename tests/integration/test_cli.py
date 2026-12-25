@@ -69,6 +69,58 @@ def test_platform_without_open_flags_exits_10(tmp_path: Path, command: str) -> N
     assert sidecar_path.read_bytes() == before
 
 
+# The same platform, with a CI token that names a signer. The issuer is removed,
+# so that no test run can start a browser login.
+_AUTH_WITHOUT_OPEN_FLAGS = """
+import os
+del os.O_NOFOLLOW, os.O_NONBLOCK
+import types
+import sigstore.oidc
+
+class Token:
+    identity = "t@example.com"
+    federated_issuer = "https://issuer.example.com"
+
+    def __init__(self, raw, client_id):
+        pass
+
+    def in_validity_period(self):
+        return True
+
+sigstore.oidc.IdentityToken = Token
+sigstore.oidc.detect_credential = lambda client_id: "raw"
+sigstore.oidc.Issuer = None
+from skillsign.app import cli
+cli()
+"""
+
+
+@pytest.mark.parametrize("output_format", ["text", "json"])
+@pytest.mark.parametrize("command", ["login", "status"])
+def test_platform_without_open_flags_runs_auth(
+    command: str, output_format: str
+) -> None:
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            _AUTH_WITHOUT_OPEN_FLAGS,
+            "--format",
+            output_format,
+            "auth",
+            command,
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    assert "t@example.com" in result.stdout
+    assert "https://issuer.example.com" in result.stdout
+
+
 # ---------------------------------------------------------------------------
 # Verify: UNSIGNED exit code 2 (spec Section 9.3)
 # ---------------------------------------------------------------------------

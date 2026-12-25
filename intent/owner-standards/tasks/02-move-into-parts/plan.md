@@ -30,6 +30,7 @@ kind: plan
 - src/skillsign/presentation/cli.py (new)
 - src/skillsign/presentation/output.py (new)
 - src/skillsign/presentation/edges.py (new)
+- src/skillsign/presentation/errors.py (new)
 - src/skillsign/presentation/sign.py (new)
 - src/skillsign/presentation/verify.py (new)
 - src/skillsign/presentation/skills.py (new)
@@ -41,7 +42,7 @@ kind: plan
 ### Step 1: move and split in one change
 - delivers: R1, R2, R3
 
-`domain` holds every decision and takes what it needs as values or callables. `infra` returns tuples and its own records and raises `InfraError`. `presentation/skills.py`, not in the intent's plan, holds the short sequences both `sign` and `verify` need (find the sidecar, read and write it, walk the skill, read the manifest, expand arguments) and turns `InfraError` into `SkillSignError`.
+`domain` holds every decision and takes what it needs as values or callables. `infra` returns tuples and its own records and raises `InfraError`. `presentation/skills.py`, not in the intent's plan, holds the short sequences both `sign` and `verify` need (find the sidecar, read and write it, walk the skill, read the manifest, expand arguments). `presentation/errors.py` turns `InfraError` into `SkillSignError`, on its own so that `auth login` imports no module that reads the open flags.
 
 - The walk takes a `WalkRules` record: the limits, the reasons for refusing and the `domain` checks. Nothing about what a skill may hold is written twice.
 - Verification is split at the Rekor query: `domain` judges up to the authenticated log entry, `presentation` fetches, and `domain` judges the answer.
