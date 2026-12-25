@@ -10,6 +10,7 @@ from skillsign.domain.errors import SkillSignError
 from skillsign.domain.identity import ExpectedSigner
 from skillsign.domain.skill_tree import RefusedEntry, SkillTree
 from skillsign.domain.verify import (
+    Trust,
     VerificationResult,
     _difference_lines,
     _is_email_signer,
@@ -18,7 +19,7 @@ from skillsign.domain.verify import (
     judge,
     judge_owner,
 )
-from skillsign.presentation.verify import as_trust
+from skillsign.presentation.verify import as_trust_root
 from tests.adapters import as_meta, as_sidecar, verify_skill
 from tests.unit.material import (
     CONTENT,
@@ -57,7 +58,8 @@ def _verify(
 ) -> tuple[VerificationResult, dict[str, Any]]:
     tree = SkillTree(entries=(file_entry("SKILL.md", content),), refused=())
     typed = as_sidecar(sidecar)
-    judged = judge(tree, typed, None, as_trust(trusted_root), expected)
+    trust = Trust(expected, None)
+    judged = judge(tree, typed, None, as_trust_root(trusted_root), trust)
     if judged.entry is None:
         return as_meta(judged.outcome)
     return as_meta(judge_owner(typed, judged.outcome.details))
@@ -360,7 +362,7 @@ def test_verify_skill_rejects_offline_and_strict() -> None:
     with pytest.raises(SkillSignError, match="mutually exclusive") as exc_info:
         verify_skill(
             Path("/nonexistent"),
-            expected_signer=_EXPECTED,
+            trust=Trust(_EXPECTED, None),
             offline=True,
             strict=True,
         )
@@ -382,3 +384,14 @@ def test_difference_lines_list_every_path_once() -> None:
         "added: pipe (special file)",
         "removed: gone",
     )
+
+
+def test_trust_cannot_be_empty() -> None:
+    with pytest.raises(SkillSignError) as exc_info:
+        Trust(None, None)
+    assert exc_info.value.exit_code == 10
+
+
+def test_verify_skill_cannot_be_called_without_trust() -> None:
+    with pytest.raises(TypeError):
+        verify_skill(Path("/nonexistent"))

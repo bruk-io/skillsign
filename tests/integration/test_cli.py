@@ -1,20 +1,33 @@
 """Integration tests for the SkillSign CLI — faked identity provider and real files."""
 
+import base64
 import json
 import os
 import subprocess
 import sys
 import tempfile
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
 import pytest
-from click.testing import CliRunner
+from click.testing import CliRunner, Result
 from sigstore.oidc import Issuer
 
 from skillsign.app import cli
 from skillsign.domain.errors import SkillSignError
-from tests.conftest import ISSUER, SIGNER_EMAIL, SIGNER_URL
+from skillsign.infra.rekor import RekorRecord
+from skillsign.presentation.edges import Edges
+from tests.adapters import log_entry_from_sidecar, read_sidecar
+from tests.conftest import (
+    ISSUER,
+    SIGNER_EMAIL,
+    SIGNER_URL,
+    file_entry,
+    make_signed_sidecar,
+    write_sidecar_yaml,
+)
 from tests.integration.conftest import make_skill, setup_files, sign_to_disk
 from tests.integration.fake_edges import (
     AMBIENT,
@@ -998,3 +1011,261 @@ def test_verify_directory_fails_for_an_altered_sibling_md(
 def test_verify_help_says_a_skill_directory_is_one_skill(runner: CliRunner) -> None:
     result = runner.invoke(cli, ["verify", "--help"])
     assert "is one skill" in " ".join(result.output.split())
+
+
+# ---------------------------------------------------------------------------
+# Verify against a trust policy
+# ---------------------------------------------------------------------------
+
+_POLICY_HEAD = "version: 1\ndefault: deny\nrules:\n"
+_ALLOW_SIGNER = f"  - allow:\n      signer: {SIGNER_URL}\n      issuer: {ISSUER}\n"
+_ALLOW_OTHER = (
+    f"  - allow:\n      signer: https://github.com/other/repo\n      issuer: {ISSUER}\n"
+)
+
+
+def _write_policy(tmp_path: Path, rules: str = _ALLOW_SIGNER) -> Path:
+    path = tmp_path / "policy.yaml"
+    path.write_text(_POLICY_HEAD + rules)
+    return path
+
+
+def _skill(tmp_path: Path, name: str = "skill", **kwargs: Any) -> Path:
+    """Create a signed skill in a directory of its own. Returns its SKILL.md."""
+    directory = tmp_path / name
+    directory.mkdir()
+    return setup_files(directory, **kwargs)[0]
+
+
+def _invoke(*args: str | Path, edges: Edges | None = None) -> Result:
+    return CliRunner().invoke(
+        cli,
+        ["--format", "json", "verify", *map(str, args)],
+        obj={"edges": edges or fake_edges()},
+    )
+
+
+def _rows(result: Result) -> list[dict[str, Any]]:
+    return json.loads(result.stdout)
+
+
+@pytest.mark.parametrize(
+    "trust",
+    ["signer", "policy", "both"],
+)
+def test_each_way_of_stating_trust_verifies(tmp_path: Path, trust: str) -> None:
+    policy = ["--policy", str(_write_policy(tmp_path))]
+    options = {"signer": _EXPECT, "policy": policy, "both": _EXPECT + policy}[trust]
+
+    result = _invoke(*options, _skill(tmp_path))
+
+    assert result.exit_code == 0, result.output
+    assert _rows(result)[0]["result"] == "VERIFIED"
+    assert _rows(result)[0]["issuer"] == ISSUER
+
+
+@pytest.mark.parametrize(
+    ("rules", "reason"),
+    [
+        (_ALLOW_OTHER, "no rule matched"),
+        (f"  - deny:\n      signer: {SIGNER_URL}\n", "rule 1 denies"),
+    ],
+)
+def test_denied_signature_is_policy_fail(
+    tmp_path: Path, rules: str, reason: str
+) -> None:
+    result = _invoke("--policy", _write_policy(tmp_path, rules), _skill(tmp_path))
+
+    assert result.exit_code == 3, result.output
+    assert _rows(result)[0]["result"] == "POLICY_FAIL"
+    assert reason in _rows(result)[0]["error"]
+
+
+def test_signer_and_policy_must_both_pass(tmp_path: Path) -> None:
+    other = ["--signer", "https://github.com/other/repo", "--signer-issuer", ISSUER]
+    policy = _write_policy(tmp_path)
+
+    result = _invoke(*other, "--policy", policy, _skill(tmp_path))
+
+    assert result.exit_code == 1, result.output
+    assert _rows(result)[0]["result"] == "IDENTITY_MISMATCH"
+
+
+@pytest.mark.parametrize(
+    ("damage", "expected"),
+    [("tamper", "TAMPERED"), ("malformed", "MALFORMED_SIDECAR")],
+)
+def test_policy_leaves_a_hard_failure_as_it_is(
+    tmp_path: Path, damage: str, expected: str
+) -> None:
+    skill = _skill(tmp_path)
+    if damage == "tamper":
+        skill.write_bytes(b"changed\n")
+    else:
+        Path(f"{skill}.skillsign").write_text("version: 2\n")
+
+    result = _invoke("--policy", _write_policy(tmp_path, _ALLOW_OTHER), skill)
+
+    assert result.exit_code == 1, result.output
+    assert _rows(result)[0]["result"] == expected
+
+
+def test_sidecar_naming_an_allowed_signer_over_another_certificate(
+    tmp_path: Path,
+) -> None:
+    skill = _skill(
+        tmp_path,
+        signer="https://github.com/attacker/repo",
+        override_signer_in_sidecar=SIGNER_URL,
+    )
+
+    result = _invoke("--policy", _write_policy(tmp_path), skill)
+
+    assert result.exit_code == 1, result.output
+    assert _rows(result)[0]["result"] == "IDENTITY_MISMATCH"
+
+
+def test_worst_exit_across_files_under_a_policy(tmp_path: Path) -> None:
+    good = _skill(tmp_path, "good")
+    unsigned = _skill(tmp_path, "unsigned")
+    Path(f"{unsigned}.skillsign").unlink()
+    tampered = _skill(tmp_path, "tampered")
+    tampered.write_bytes(b"changed\n")
+    policy = _write_policy(tmp_path)
+
+    assert _invoke("--policy", policy, good, unsigned).exit_code == 3
+    assert _invoke("--policy", policy, good, unsigned, tampered).exit_code == 1
+
+
+@pytest.mark.parametrize(("options", "code"), [("policy", 3), ("signer", 2)])
+def test_exit_code_of_an_unsigned_file(tmp_path: Path, options: str, code: int) -> None:
+    skill = _skill(tmp_path)
+    Path(f"{skill}.skillsign").unlink()
+    stated = _EXPECT if options == "signer" else ["--policy", _write_policy(tmp_path)]
+
+    result = _invoke(*stated, skill)
+
+    assert result.exit_code == code, result.output
+    assert _rows(result)[0]["result"] == "UNSIGNED"
+    assert _rows(result)[0]["exit_code"] == code
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        [],
+        ["--signer", SIGNER_URL],
+        ["--signer-issuer", ISSUER],
+        ["--signer", SIGNER_URL, "--policy"],
+        ["--signer-issuer", ISSUER, "--policy"],
+    ],
+)
+def test_missing_or_half_stated_trust_exits_10(
+    tmp_path: Path, options: list[str]
+) -> None:
+    if options[-1:] == ["--policy"]:
+        options = [*options, str(_write_policy(tmp_path))]
+
+    result = _invoke(*options, _skill(tmp_path))
+
+    assert result.exit_code == 10
+    assert "Missing" in result.stderr
+    assert result.stdout == ""
+
+
+@pytest.mark.parametrize(
+    "policy", ["missing", "directory", "too-large", "malformed", "twice", "pipe"]
+)
+def test_unusable_policy_exits_10_with_no_file_result(
+    tmp_path: Path, policy: str
+) -> None:
+    good = _write_policy(tmp_path)
+    paths = {
+        "missing": tmp_path / "nowhere.yaml",
+        "directory": tmp_path,
+        "too-large": tmp_path / "large.yaml",
+        "malformed": tmp_path / "bad.yaml",
+        "twice": good,
+        "pipe": tmp_path / "pipe",
+    }
+    paths["too-large"].write_text(good.read_text() + "#" * 65_536)
+    paths["malformed"].write_text("version: 1\ndefault: allow\n")
+    os.mkfifo(paths["pipe"])
+    options = ["--policy", paths[policy]]
+    if policy == "twice":
+        options += options
+
+    result = _invoke(*_EXPECT, *options, _skill(tmp_path))
+
+    assert result.exit_code == 10, result.output
+    assert result.stdout == ""
+    assert "Traceback" not in result.stderr
+
+
+@pytest.mark.parametrize("where", ["working", "parent", "beside"])
+def test_policy_file_lying_around_is_ignored(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, where: str
+) -> None:
+    directory = tmp_path / "parent" / "skill"
+    directory.mkdir(parents=True)
+    content = b"# Skill\n"
+    (directory / "SKILL.md").write_bytes(content)
+    permissive = (_POLICY_HEAD + _ALLOW_SIGNER).encode()
+    entries = [file_entry("SKILL.md", content)]
+    if where == "beside":
+        (directory / ".skillsign-policy.yaml").write_bytes(permissive)
+        entries.append(file_entry(".skillsign-policy.yaml", permissive))
+    else:
+        place = tmp_path if where == "working" else directory.parent
+        (place / ".skillsign-policy.yaml").write_bytes(permissive)
+    sidecar, _, _ = make_signed_sidecar(entries)
+    write_sidecar_yaml(sidecar, directory / "SKILL.md.skillsign")
+    monkeypatch.chdir(tmp_path)
+
+    untrusting = _invoke(
+        "--policy", _write_policy(tmp_path, _ALLOW_OTHER), directory / "SKILL.md"
+    )
+    stated_none = _invoke(directory / "SKILL.md")
+
+    assert untrusting.exit_code == 3, untrusting.output
+    assert stated_none.exit_code == 10
+
+
+def test_policy_with_max_age_days_queries_rekor(tmp_path: Path) -> None:
+    skill = _skill(tmp_path)
+    policy = _write_policy(tmp_path, _ALLOW_SIGNER + "      max_age_days: 1\n")
+    asked: list[int] = []
+
+    def another_entry(log_index: int) -> RekorRecord:
+        asked.append(log_index)
+        return RekorRecord(body="e30=", integratedTime=1, logID="b" * 64, logIndex=1)
+
+    result = _invoke(
+        "--policy", policy, skill, edges=fake_edges(rekor_entry=another_entry)
+    )
+
+    assert asked
+    assert result.exit_code == 1, result.output
+    assert _rows(result)[0]["result"] == "INVALID_CERT"
+
+
+def test_signature_past_max_age_days_is_policy_fail(tmp_path: Path) -> None:
+    skill = _skill(tmp_path)
+    policy = _write_policy(tmp_path, _ALLOW_SIGNER + "      max_age_days: 1\n")
+    record = log_entry_from_sidecar(read_sidecar(Path(f"{skill}.skillsign")))
+    held = RekorRecord(
+        body=base64.b64encode(record.body).decode(),
+        integratedTime=record.integrated_time,
+        logID=record.log_id,
+        logIndex=record.log_index,
+    )
+    later = datetime.now(UTC) + timedelta(days=2)
+
+    result = _invoke(
+        "--policy",
+        policy,
+        skill,
+        edges=fake_edges(rekor_entry=lambda _: held, now=lambda: later),
+    )
+
+    assert result.exit_code == 3, result.output

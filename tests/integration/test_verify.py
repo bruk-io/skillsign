@@ -24,6 +24,7 @@ from skillsign.domain.digest import compute_skill_digest
 from skillsign.domain.errors import SkillSignError
 from skillsign.domain.identity import ExpectedSigner
 from skillsign.domain.verify import (
+    Trust,
     VerificationResult,
     exit_code_for,
 )
@@ -54,7 +55,7 @@ def trust_root() -> Iterator[None]:
 
 def test_verified_happy_path(tmp_path: Path) -> None:
     skill_path, _ = setup_files(tmp_path)
-    result, meta = verify_skill(skill_path, expected_signer=_EXPECTED)
+    result, meta = verify_skill(skill_path, trust=Trust(_EXPECTED, None))
     assert result == VerificationResult.VERIFIED
     assert meta["signer"] == SIGNER_URL
     assert meta["skill_id"] == SKILL_ID
@@ -65,7 +66,7 @@ def test_verified_happy_path(tmp_path: Path) -> None:
 def test_unsigned_no_sidecar(tmp_path: Path) -> None:
     skill_path = tmp_path / "SKILL.md"
     skill_path.write_bytes(b"# Unsigned\n")
-    result, meta = verify_skill(skill_path, expected_signer=_EXPECTED)
+    result, meta = verify_skill(skill_path, trust=Trust(_EXPECTED, None))
     assert result == VerificationResult.UNSIGNED
     assert meta == {}
 
@@ -77,7 +78,7 @@ def test_malformed_sidecar_corrupt_yaml(tmp_path: Path) -> None:
     sidecar_path.write_text(
         "this is not: valid: yaml: at: all: !!!\n", encoding="utf-8"
     )
-    result, meta = verify_skill(skill_path, expected_signer=_EXPECTED)
+    result, meta = verify_skill(skill_path, trust=Trust(_EXPECTED, None))
     assert result == VerificationResult.MALFORMED_SIDECAR
     assert "error" in meta
 
@@ -87,7 +88,7 @@ def test_malformed_sidecar_missing_required_field(tmp_path: Path) -> None:
     skill_path.write_bytes(b"# Hello\n")
     sidecar_path = Path(str(skill_path) + ".skillsign")
     sidecar_path.write_text("version: 1\nskill_id: github.com/x/y\n", encoding="utf-8")
-    result, meta = verify_skill(skill_path, expected_signer=_EXPECTED)
+    result, meta = verify_skill(skill_path, trust=Trust(_EXPECTED, None))
     assert result == VerificationResult.MALFORMED_SIDECAR
     assert "error" in meta
 
@@ -95,7 +96,7 @@ def test_malformed_sidecar_missing_required_field(tmp_path: Path) -> None:
 def test_tampered_digest_mismatch(tmp_path: Path) -> None:
     skill_path, _ = setup_files(tmp_path, skill_content=b"# Original\n")
     skill_path.write_bytes(b"# TAMPERED\n")
-    result, meta = verify_skill(skill_path, expected_signer=_EXPECTED)
+    result, meta = verify_skill(skill_path, trust=Trust(_EXPECTED, None))
     assert result == VerificationResult.TAMPERED
     assert "error" in meta
     assert "mismatch" in meta["error"].lower() or "tamper" in meta["error"].lower()
@@ -103,7 +104,7 @@ def test_tampered_digest_mismatch(tmp_path: Path) -> None:
 
 def test_tampered_corrupt_signature(tmp_path: Path) -> None:
     skill_path, _ = setup_files(tmp_path, corrupt_signature=True)
-    result, meta = verify_skill(skill_path, expected_signer=_EXPECTED)
+    result, meta = verify_skill(skill_path, trust=Trust(_EXPECTED, None))
     assert result == VerificationResult.TAMPERED
     assert "error" in meta
 
@@ -121,7 +122,7 @@ def test_tampered_wrong_key_signature(tmp_path: Path) -> None:
     sidecar["rekor_set"] = sign_set(sidecar)
     write_sidecar_yaml(sidecar, Path(str(skill_path) + ".skillsign"))
 
-    result, meta = verify_skill(skill_path, expected_signer=_EXPECTED)
+    result, meta = verify_skill(skill_path, trust=Trust(_EXPECTED, None))
 
     assert result == VerificationResult.TAMPERED
     assert meta["error"] == "ECDSA signature verification failed"
@@ -133,7 +134,7 @@ def test_unreadable_skill_file_raises_error(tmp_path: Path) -> None:
     skill_path.unlink()
 
     with pytest.raises(SkillSignError) as exc_info:
-        verify_skill(skill_path, expected_signer=_EXPECTED)
+        verify_skill(skill_path, trust=Trust(_EXPECTED, None))
     assert exc_info.value.exit_code == 10
 
 
@@ -168,7 +169,7 @@ def test_changed_log_entry_is_invalid_cert(
 
     with patch(REKOR) as query:
         result, _meta = verify_skill(
-            skill_path, expected_signer=_EXPECTED, strict=strict
+            skill_path, trust=Trust(_EXPECTED, None), strict=strict
         )
 
     assert result == VerificationResult.INVALID_CERT
@@ -179,21 +180,21 @@ def test_wrong_signer_is_identity_mismatch(tmp_path: Path) -> None:
     skill_path, _ = setup_files(tmp_path)
     result, _meta = verify_skill(
         skill_path,
-        expected_signer=ExpectedSigner("https://github.com/other", ISSUER),
+        trust=Trust(ExpectedSigner("https://github.com/other", ISSUER), None),
     )
     assert result == VerificationResult.IDENTITY_MISMATCH
 
 
 def test_signer_who_is_not_the_owner_is_skill_id_mismatch(tmp_path: Path) -> None:
     skill_path, _ = setup_files(tmp_path, skill_id="github.com/other-org/x")
-    result, _meta = verify_skill(skill_path, expected_signer=_EXPECTED)
+    result, _meta = verify_skill(skill_path, trust=Trust(_EXPECTED, None))
     assert result == VerificationResult.SKILL_ID_MISMATCH
 
 
 def test_verified_email_signer(tmp_path: Path) -> None:
     skill_path, _ = setup_files(tmp_path, signer=SIGNER_EMAIL)
     result, meta = verify_skill(
-        skill_path, expected_signer=ExpectedSigner(SIGNER_EMAIL, ISSUER)
+        skill_path, trust=Trust(ExpectedSigner(SIGNER_EMAIL, ISSUER), None)
     )
     assert result == VerificationResult.VERIFIED, meta
 
@@ -212,7 +213,7 @@ def test_failed_refresh_fails_without_reading_offline_data(tmp_path: Path) -> No
         return FakeTrustedRoot() if offline else None
 
     with trust_config(source):
-        result, meta = verify_skill(skill_path, expected_signer=_EXPECTED)
+        result, meta = verify_skill(skill_path, trust=Trust(_EXPECTED, None))
 
     assert result == VerificationResult.INVALID_CERT
     assert "trust root unavailable" in meta["error"]
@@ -226,7 +227,9 @@ def test_offline_reads_offline_data(tmp_path: Path) -> None:
         return FakeTrustedRoot() if offline else None
 
     with trust_config(source):
-        result, meta = verify_skill(skill_path, expected_signer=_EXPECTED, offline=True)
+        result, meta = verify_skill(
+            skill_path, trust=Trust(_EXPECTED, None), offline=True
+        )
 
     assert result == VerificationResult.VERIFIED, meta
 
@@ -253,7 +256,7 @@ def _strict(skill_path: Path, **rekor: Any) -> tuple[VerificationResult, dict]:
         answer = json.dumps({"uuid": rekor["return_value"]}).encode()
         rekor["return_value"] = io.BytesIO(answer)
     with patch(REKOR, **rekor):
-        return verify_skill(skill_path, expected_signer=_EXPECTED, strict=True)
+        return verify_skill(skill_path, trust=Trust(_EXPECTED, None), strict=True)
 
 
 def test_strict_verified(tmp_path: Path) -> None:
@@ -319,7 +322,7 @@ def test_strict_query_failure_is_invalid_cert(tmp_path: Path) -> None:
 
 
 def _verify(skill_file: Path) -> tuple[VerificationResult, dict]:
-    return verify_skill(skill_file, expected_signer=_EXPECTED)
+    return verify_skill(skill_file, trust=Trust(_EXPECTED, None))
 
 
 @pytest.fixture
@@ -550,7 +553,7 @@ def test_another_signer_gets_no_file_names(signed_skill: Path) -> None:
 
     result, meta = verify_skill(
         signed_skill,
-        expected_signer=ExpectedSigner("https://github.com/other", ISSUER),
+        trust=Trust(ExpectedSigner("https://github.com/other", ISSUER), None),
     )
 
     assert result == VerificationResult.TAMPERED

@@ -2,8 +2,9 @@
 
 Success needs all of: an unchanged file, a valid signature, a signed entry
 timestamp (SET) from Rekor over that signature, a Fulcio certificate chain that
-is valid at the time the SET authenticates, and the signer and issuer that the
-caller expects. No time that the sidecar merely asserts is trusted.
+is valid at the time the SET authenticates, and the trust that the caller
+states: an expected signer and issuer, a policy, or both. No time that the
+sidecar merely asserts is trusted.
 
 What the trust root holds, and what Rekor answers in strict mode, are passed in.
 """
@@ -39,8 +40,10 @@ from skillsign.domain.digest import (
     escape_path,
 )
 from skillsign.domain.errors import SkillSignError
+from skillsign.domain.exit_codes import EXIT_CLI_ERROR
 from skillsign.domain.identity import ExpectedSigner
 from skillsign.domain.log_entry import LogEntry, log_entry_from_sidecar, set_payload
+from skillsign.domain.policy import Policy, decide
 from skillsign.domain.sidecar import Sidecar
 from skillsign.domain.skill_tree import RefusedEntry, SkillTree
 
@@ -98,13 +101,39 @@ _EXIT_CODES: dict[VerificationResult, int] = {
 }
 
 
-def exit_code_for(result: VerificationResult) -> int:
-    """Return the CLI exit code for a given VerificationResult."""
+def exit_code_for(result: VerificationResult, *, under_policy: bool = False) -> int:
+    """Return the CLI exit code for a given VerificationResult.
+
+    Under a policy an unsigned skill is one that the policy does not allow.
+    """
+    if under_policy and result is VerificationResult.UNSIGNED:
+        return _EXIT_CODES[VerificationResult.POLICY_FAIL]
     return _EXIT_CODES[result]
 
 
 @dataclass(frozen=True)
 class Trust:
+    """Whom the caller trusts: an expected signer, a policy, or both."""
+
+    signer: ExpectedSigner | None
+    policy: Policy | None
+
+    def __post_init__(self) -> None:
+        """Refuse to verify against no stated trust.
+
+        Raises:
+            SkillSignError: Neither is given.
+        """
+        if self.signer is None and self.policy is None:
+            raise SkillSignError(
+                "Cannot verify without stated trust: give an expected signer "
+                "or a policy",
+                exit_code=EXIT_CLI_ERROR,
+            )
+
+
+@dataclass(frozen=True)
+class TrustRoot:
     """What verification takes from the trust root.
 
     ``check_set(log_id, payload, signature)`` raises SkillSignError unless a
@@ -139,6 +168,14 @@ class Outcome:
 
 
 @dataclass(frozen=True)
+class _Authenticated:
+    """The log entry and certificate issuer of a signature that passed."""
+
+    entry: LogEntry
+    issuer: str | None
+
+
+@dataclass(frozen=True)
 class Judgement:
     """How far the checks of one skill got.
 
@@ -157,7 +194,7 @@ def _verify_cert_chain(
     details: Details,
     sidecar: Sidecar,
     *,
-    trust: Trust,
+    root: TrustRoot,
     signed_at: datetime.datetime,
 ) -> tuple[Outcome | None, list[tuple[str, object]]]:
     """Verify the leaf certificate chains to the Sigstore Fulcio root (step 8).
@@ -187,7 +224,7 @@ def _verify_cert_chain(
         return failure, warnings
 
     try:
-        fulcio_certs = trust.fulcio_certs()
+        fulcio_certs = root.fulcio_certs()
     except Exception as e:
         failure = Outcome(
             VerificationResult.INVALID_CERT,
@@ -244,21 +281,21 @@ def _is_timestamp_in_window(
 
 def _verify_signed_timestamp(
     sidecar: Sidecar,
-    trust: Trust | None,
+    root: TrustRoot | None,
     details: Details,
 ) -> LogEntry | Outcome:
     """Authenticate the sidecar's log entry with its SET (step 7).
 
     Returns the authenticated log entry, or an INVALID_CERT failure tuple.
     """
-    if trust is None:
+    if root is None:
         return Outcome(
             VerificationResult.INVALID_CERT,
             replace(details, error="Cannot verify: Sigstore trust root unavailable"),
         )
     try:
         entry = log_entry_from_sidecar(sidecar)
-        trust.check_set(
+        root.check_set(
             entry.log_id,
             set_payload(entry),
             base64.b64decode(sidecar.rekor_set),
@@ -301,16 +338,17 @@ def _authenticate(
     signed: Sequence[FileEntry],
     sidecar: Sidecar,
     cert: x509.Certificate | None,
-    trust: Trust | None,
-    expected_signer: ExpectedSigner,
+    root: TrustRoot | None,
+    trust: Trust,
     details: Details,
-) -> tuple[LogEntry | Outcome, list[tuple[str, object]]]:
-    """Require the expected signer to have signed this file list (steps 4-9).
+) -> tuple[_Authenticated | Outcome, list[tuple[str, object]]]:
+    """Require the signer to have signed this file list (steps 4-9).
 
     The list must produce the sidecar's digest, and the signature, signed entry
     timestamp, certificate chain and signer checks must pass over that digest.
 
-    Returns the authenticated log entry or a failure tuple, and the warnings.
+    Returns the authenticated log entry and certificate issuer, or a failure
+    tuple, and the warnings.
     """
     # Step 4: Compute digest
     digest_bytes = compute_skill_digest(signed, sidecar.skill_id, sidecar.skill_version)
@@ -371,25 +409,25 @@ def _authenticate(
         ), []
 
     # Step 7: Authenticate the signing time before anything relies on it.
-    entry = _verify_signed_timestamp(sidecar, trust, details)
+    entry = _verify_signed_timestamp(sidecar, root, details)
     if not isinstance(entry, LogEntry):
         return entry, []
-    assert trust is not None  # a log entry is only authenticated against one
+    assert root is not None  # a log entry is only authenticated against one
     signed_at = datetime.datetime.fromtimestamp(entry.integrated_time, tz=datetime.UTC)
 
     # Step 8: Verify certificate chain at that time.
     chain_result, warnings = _verify_cert_chain(
-        cert, details, sidecar, trust=trust, signed_at=signed_at
+        cert, details, sidecar, root=root, signed_at=signed_at
     )
     if chain_result is not None:
         return chain_result, warnings
 
     # Step 9: Verify SAN, issuer and EKU
-    san_result = _verify_san_and_eku(cert, sidecar.signer, expected_signer, details)
+    san_result = _verify_san_and_eku(cert, sidecar.signer, trust.signer, details)
     if san_result is not None:
         return san_result, warnings
 
-    return entry, warnings
+    return _Authenticated(entry, certificate_issuer(cert)), warnings
 
 
 def _difference_lines(
@@ -424,16 +462,16 @@ def judge(
     tree: SkillTree,
     sidecar: Sidecar,
     cert: x509.Certificate | None,
-    trust: Trust | None,
-    expected_signer: ExpectedSigner,
+    root: TrustRoot | None,
+    trust: Trust,
 ) -> Judgement:
     """Judge a skill up to the authenticated log entry (steps 4-9 of 8.2).
 
     tree: what the walk of the skill directory found (step 3 output)
     sidecar: validated sidecar dict from parse_sidecar()
     cert: parsed leaf certificate, or None to parse from sidecar.certificate
-    trust: what the trust root holds, or None if it is unavailable
-    expected_signer: the identity and issuer the certificate must carry
+    root: what the trust root holds, or None if it is unavailable
+    trust: whom the caller trusts
     """
     details = sidecar_details(sidecar)
     signed = sidecar.files
@@ -441,10 +479,10 @@ def judge(
 
     # The sidecar's list names files only once it is shown to be the signed one
     listed = signed if differs else tree.entries
-    entry, found = _authenticate(listed, sidecar, cert, trust, expected_signer, details)
+    found_entry, found = _authenticate(listed, sidecar, cert, root, trust, details)
     warnings = tuple(found)
     if differs:
-        if not isinstance(entry, LogEntry):
+        if not isinstance(found_entry, _Authenticated):
             unnamed = Outcome(
                 VerificationResult.TAMPERED,
                 replace(
@@ -466,10 +504,11 @@ def judge(
         )
         named = replace(details, error="\n".join(lines), error_lines=lines)
         return Judgement(Outcome(VerificationResult.TAMPERED, named), warnings=warnings)
-    if not isinstance(entry, LogEntry):
-        return Judgement(entry, warnings=warnings)
-    details = replace(details, issuer=expected_signer.issuer)
-    return Judgement(Outcome(VerificationResult.VERIFIED, details), entry, warnings)
+    if not isinstance(found_entry, _Authenticated):
+        return Judgement(found_entry, warnings=warnings)
+    details = replace(details, issuer=found_entry.issuer)
+    verified = Outcome(VerificationResult.VERIFIED, details)
+    return Judgement(verified, found_entry.entry, warnings)
 
 
 def judge_owner(sidecar: Sidecar, details: Details) -> Outcome:
@@ -480,6 +519,43 @@ def judge_owner(sidecar: Sidecar, details: Details) -> Outcome:
         return id_mismatch
 
     return Outcome(VerificationResult.VERIFIED, details)
+
+
+def judge_policy(
+    policy: Policy,
+    sidecar: Sidecar,
+    entry: LogEntry,
+    details: Details,
+    *,
+    now: datetime.datetime,
+    check_age: bool,
+) -> Outcome:
+    """Apply the policy to a skill that passed every other check (step 12).
+
+    ``entry`` is the authenticated log entry and ``details`` hold the issuer of
+    the certificate, whose identity step 9 showed to be the sidecar's signer.
+    """
+    decision = decide(
+        policy,
+        signer=sidecar.signer,
+        issuer=details.issuer or "",
+        skill_id=sidecar.skill_id,
+        signed_at=datetime.datetime.fromtimestamp(
+            entry.integrated_time, tz=datetime.UTC
+        ),
+        now=now,
+        check_age=check_age,
+    )
+    if decision.allowed:
+        return Outcome(VerificationResult.VERIFIED, details)
+    reason = (
+        "no rule matched this signature"
+        if decision.rule is None
+        else f"rule {decision.rule} denies this signature"
+    )
+    return Outcome(
+        VerificationResult.POLICY_FAIL, replace(details, error=f"Policy: {reason}")
+    )
 
 
 def sidecar_details(sidecar: Sidecar) -> Details:
@@ -526,15 +602,15 @@ def _der_utf8_content(der: bytes) -> bytes | None:
 def _verify_san_and_eku(
     cert: x509.Certificate,
     sidecar_signer: str,
-    expected_signer: ExpectedSigner,
+    expected: ExpectedSigner | None,
     details: Details,
 ) -> Outcome | None:
     """Verify the certificate SAN, issuer and EKU per Section 8.2 step 9.
 
     Extracts the SAN from the certificate, trying URI first, then email.
-    It must equal both the expected identity and the sidecar's signer, and the
-    certificate's issuer must equal the expected issuer (all case-sensitive
-    exact matches).
+    It must equal the sidecar's signer. With an expected signer it must also equal
+    that identity, and the certificate's issuer the expected issuer (all
+    case-sensitive exact matches).
 
     Returns None if checks pass. Returns a failure tuple otherwise.
     """
@@ -555,20 +631,19 @@ def _verify_san_and_eku(
     # Case-sensitive exact match per spec Section 8.2 step 9
     issuer = certificate_issuer(cert)
     error: str | None = None
-    if cert_san != expected_signer.identity:
+    if expected is not None and cert_san != expected.identity:
         error = (
             f"Signer mismatch: certificate has {cert_san!r}, "
-            f"expected {expected_signer.identity!r}"
+            f"expected {expected.identity!r}"
         )
     elif cert_san != sidecar_signer:
         error = (
             f"SAN mismatch: certificate has {cert_san!r}, "
             f"sidecar signer is {sidecar_signer!r}"
         )
-    elif issuer != expected_signer.issuer:
+    elif expected is not None and issuer != expected.issuer:
         error = (
-            f"Issuer mismatch: certificate has {issuer!r}, "
-            f"expected {expected_signer.issuer!r}"
+            f"Issuer mismatch: certificate has {issuer!r}, expected {expected.issuer!r}"
         )
     if error is not None:
         return Outcome(

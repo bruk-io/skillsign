@@ -14,8 +14,8 @@ EXIT_FAILURE: int = 1
 # 2 — UNSIGNED: no sidecar file found (single-file verify, no active policy).
 EXIT_UNSIGNED: int = 2
 
-# 3 — POLICY_FAIL: signature is cryptographically valid but trust policy is
-#     not satisfied (reserved for Phase 3).
+# 3 — POLICY_FAIL: signature is cryptographically valid but the trust policy
+#     does not allow it, or a file is unsigned while a policy is in use.
 EXIT_POLICY_FAIL: int = 3
 
 # 10 — CLI/precondition error: bad arguments, file not found, sidecar already

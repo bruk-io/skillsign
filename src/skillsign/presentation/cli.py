@@ -8,7 +8,7 @@ import sys
 from collections.abc import Callable, Sequence
 from dataclasses import asdict
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import click
 
@@ -16,6 +16,8 @@ from skillsign import __version__
 from skillsign.domain.digest import FileEntry, escape_path
 from skillsign.domain.errors import SkillSignError
 from skillsign.domain.exit_codes import EXIT_CLI_ERROR, EXIT_UNSIGNED
+from skillsign.domain.identity import ExpectedSigner
+from skillsign.domain.policy import MAX_POLICY_SIZE, effective_mode, parse_policy
 from skillsign.domain.sidecar import certificate_names
 from skillsign.presentation.edges import Edges
 from skillsign.presentation.errors import translated
@@ -27,6 +29,9 @@ from skillsign.presentation.output import (
     format_sign_output,
     format_verification_output,
 )
+
+if TYPE_CHECKING:
+    from skillsign.domain.verify import Trust
 
 # Spec severity order: 1 (hard failure) > 10 (a file that could not be checked)
 # > 3 (POLICY_FAIL) > 2 (UNSIGNED) > 0 (VERIFIED)
@@ -141,15 +146,15 @@ class _FileCommand(click.Command):
 
 def _only_once(
     ctx: click.Context, param: click.Parameter, values: tuple[str, ...]
-) -> str:
-    """Return the one value of an option, so a later one cannot replace it.
+) -> str | None:
+    """Return the one value of an option, or None, so none can replace another.
 
     Raises:
         click.BadParameter: The option is given more than once.
     """
     if len(values) > 1:
         raise click.BadParameter("give it only once", ctx=ctx, param=param)
-    return values[0]
+    return values[0] if values else None
 
 
 def _is_quiet(ctx: click.Context) -> bool:
@@ -321,11 +326,52 @@ def sign(ctx: click.Context, file: str, *, force: bool = False) -> None:
     )
 
 
+def _stated_trust(
+    signer: str | None,
+    signer_issuer: str | None,
+    policy_file: str | None,
+    *,
+    strict: bool,
+) -> Trust:
+    """Return the trust that the options of ``verify`` state.
+
+    It reads the policy file, and no file unless ``--policy`` names it.
+
+    Raises:
+        SkillSignError: Trust is missing or half stated, the policy cannot be
+            used, or the options cannot be honoured together.
+    """
+    # Imported here: a platform without the open flags cannot import these
+    from skillsign.domain.verify import Trust
+    from skillsign.infra import policy as policy_source
+
+    if (signer is None) != (signer_issuer is None):
+        missing = "--signer" if signer is None else "--signer-issuer"
+        raise SkillSignError(
+            f"Missing option {missing!r}: --signer and --signer-issuer go together",
+            exit_code=EXIT_CLI_ERROR,
+        )
+    expected = None
+    if signer is not None and signer_issuer is not None:
+        expected = ExpectedSigner(identity=signer, issuer=signer_issuer)
+    if expected is None and policy_file is None:
+        raise SkillSignError(
+            "Missing stated trust: give --signer with --signer-issuer, or --policy",
+            exit_code=EXIT_CLI_ERROR,
+        )
+    policy = None
+    if policy_file is not None:
+        with translated():
+            data = policy_source.read_bytes(Path(policy_file), limit=MAX_POLICY_SIZE)
+        policy = parse_policy(data)
+    effective_mode(policy, strict=strict, offline=False, offline_age_skip=False)
+    return Trust(expected, policy)
+
+
 @cli.command(cls=_FileCommand)
 @click.argument("files", nargs=-1, required=True, type=str)
 @click.option(
     "--signer",
-    required=True,
     multiple=True,
     callback=_only_once,
     help="Identity you expect to have signed: a https://github.com/... URL or "
@@ -333,10 +379,16 @@ def sign(ctx: click.Context, file: str, *, force: bool = False) -> None:
 )
 @click.option(
     "--signer-issuer",
-    required=True,
     multiple=True,
     callback=_only_once,
     help="OIDC issuer you expect for that identity, as a URL.",
+)
+@click.option(
+    "--policy",
+    "policy_file",
+    multiple=True,
+    callback=_only_once,
+    help="Trust policy file that says which signers are allowed.",
 )
 @click.option("--strict", is_flag=True, help="Live Rekor query to confirm log entry.")
 @click.pass_context
@@ -344,24 +396,27 @@ def verify(
     ctx: click.Context,
     files: tuple[str, ...],
     *,
-    signer: str,
-    signer_issuer: str,
+    signer: str | None,
+    signer_issuer: str | None,
+    policy_file: str | None,
     strict: bool = False,
 ) -> None:
     """Verify one or more SKILL.md files against their sidecars.
+
+    State whom you trust with --signer and --signer-issuer, with --policy, or
+    with both.
 
     FILES may be paths, glob patterns (e.g. 'skills/**/SKILL.md') or directories.
     A directory checks every SKILL.md in it and below it. A directory with a
     SKILL.md of its own is one skill. One without also checks the other *.md
     files directly in it, which are reported because they cannot be signed.
     """
-    from skillsign.domain.identity import ExpectedSigner
     from skillsign.domain.verify import exit_code_for
     from skillsign.presentation.skills import expand_paths
     from skillsign.presentation.verify import verify_skill
 
     try:
-        expected_signer = ExpectedSigner(identity=signer, issuer=signer_issuer)
+        trust = _stated_trust(signer, signer_issuer, policy_file, strict=strict)
         expanded = expand_paths(files)
     except SkillSignError as e:
         _error(ctx, f"Error: {e}")
@@ -377,7 +432,7 @@ def verify(
             outcome = verify_skill(
                 skill_path,
                 edges=_edges(ctx),
-                expected_signer=expected_signer,
+                trust=trust,
                 strict=strict,
             )
         # Whatever stops one file, the others are still checked
@@ -395,7 +450,7 @@ def verify(
             continue
 
         result, details = outcome.result, outcome.details
-        code = exit_code_for(result)
+        code = exit_code_for(result, under_policy=trust.policy is not None)
         if _EXIT_SEVERITY.get(code, 0) > _EXIT_SEVERITY.get(worst_exit, 0):
             worst_exit = code
         text_lines.append(format_verification_output(file, result.value, details))
