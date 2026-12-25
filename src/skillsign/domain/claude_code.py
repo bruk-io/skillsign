@@ -211,12 +211,14 @@ def claimed_by_command(command_files: Sequence[str], name: str) -> bool:
     """Return True if a command file has the name.
 
     ``command_files`` are paths below a ``commands`` directory, with ``/``:
-    ``a/b.md`` has the name ``a:b``.
+    ``a/b.md`` has the name ``a:b``. A ``SKILL.md`` also has the name of its
+    directory, which is what Claude Code loads it under.
     """
     wanted = _folded(name)
     return any(
-        _folded(":".join(PurePosixPath(path).with_suffix("").parts)) == wanted
+        _folded(claimed) == wanted
         for path in command_files
+        for claimed in _command_names(path)
     )
 
 
@@ -278,6 +280,21 @@ def _decide_found(load: SkillLoad, results: Sequence[SkillResult]) -> HookDecisi
         "no skill in a directory of exactly this name, so Claude Code may load "
         f"another one. Directories that matched: {directories}. {found}",
     )
+
+
+def _command_names(path: str) -> tuple[str, ...]:
+    """Return every name that a file below a ``commands`` directory may have.
+
+    ``a/b/SKILL.md`` may be ``a:b``, which is how Claude Code joins
+    directories, or ``b``, and is ``a:b:SKILL`` as any command file would be.
+    """
+    parts = PurePosixPath(path).with_suffix("").parts
+    joined = ":".join(parts)
+    if _folded(parts[-1]) != "skill":
+        return (joined,)
+    # One directly in ``commands`` has that directory's name
+    directories = parts[:-1] or ("commands",)
+    return (joined, ":".join(directories), directories[-1])
 
 
 def _block(load: SkillLoad, reason: str) -> HookDecision:
