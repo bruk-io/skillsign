@@ -30,20 +30,18 @@ jobs:
       - name: Set up Python
         run: uv python install
 
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+
+      - name: Install LikeC4
+        run: npm ci --ignore-scripts
+
       - name: Install dependencies
-        run: uv sync --locked
+        run: uv sync --locked --group docs
 
-      - name: Lint
-        run: uv run ruff check .
-
-      - name: Format check
-        run: uv run ruff format --check .
-
-      - name: Type check
-        run: uv run mypy src/
-
-      - name: Architecture check
-        run: scripts/check-architecture
-
-      - name: Test
-        run: uv run pytest tests/ -v
+      # Every check there is. ShellCheck comes with the runner image.
+      - name: Check
+        run: ./entrypoint check
