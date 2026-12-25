@@ -343,9 +343,21 @@ skillsign verify --signer you@example.com \
 # Also require the log entry to be live in Rekor
 skillsign verify --strict --signer user@example.com \
   --signer-issuer https://accounts.google.com ./SKILL.md
+
+# Trust the GitHub Actions workflows of one organisation
+skillsign verify --signer-org my-company ./SKILL.md
+
+# Let a trust policy decide (Section 10)
+skillsign verify --policy .skillsign-policy.yaml ./SKILL.md
 ```
 
-Verification reports success only when an expected signer and an expected issuer are stated. Without both `--signer` and `--signer-issuer` (a trust policy may supply them once one exists), or with a `--signer` that is neither a GitHub URL nor an email address (Section 4.2), the CLI exits `10`, names the problem and reports no file as `VERIFIED`. The library entry point `verify_skill` cannot be called without them either.
+Verification reports success only against trust that the caller has stated, with its issuer. There are three ways to state it:
+
+1. `--signer <identity>` with `--signer-issuer <url>`;
+2. `--signer-org <org>`, which stands for the GitHub Actions workflows of one organisation and so carries the Actions issuer itself;
+3. `--policy <file>`, whose `allow` rules each pin who signed (Section 10).
+
+`--policy` may be given with `--signer` and `--signer-issuer`, and then both must pass. `--signer-org` takes none of the other three. With no stated trust, with only one of `--signer` and `--signer-issuer` (also beside `--policy`), or with a `--signer` that is neither a GitHub URL nor an email address (Section 4.2), the CLI exits `10`, names the problem and reports no file as `VERIFIED`. The library entry point `verify_skill` cannot be called without stated trust either.
 
 ### 8.2 Verification Algorithm
 
@@ -365,16 +377,16 @@ Verification reports success only when an expected signer and an expected issuer
 
    `rekor_set` MUST be Rekor's signature over the canonical JSON of `{"body": <Base64 of that body>, "integratedTime": <rekor_timestamp in Unix seconds>, "logID": <rekor_log_id>, "logIndex": <rekor_log_index>}`, verified against a Rekor public key from the Sigstore trust root. Otherwise fail with `INVALID_CERT`.
 8. Verify the certificate was issued by Fulcio by validating its chain to the Fulcio certificates of the trust root, and that the certificate is within its `notBefore`/`notAfter` window. Both are judged **at the integrated time that step 7 authenticated**. No unauthenticated time in the sidecar is used for either. Fail with `INVALID_CERT` otherwise.
-9. Verify the signer. Extract the SAN value from the certificate (URI SAN first, then email SAN). It MUST equal the expected signer, compared with the certificate itself and never only with the sidecar, and it MUST equal the `signer` field in the sidecar. The certificate's OIDC issuer (Section 4.2) MUST equal the expected issuer; a certificate without an issuer extension matches no expected issuer. All matching is case-sensitive and exact. Any difference is `IDENTITY_MISMATCH` (exit code `1`). The certificate MUST also carry the Extended Key Usage `id-kp-codeSigning` (OID 1.3.6.1.5.5.7.3.3), else `INVALID_CERT`.
+9. Verify the signer. Extract the SAN value from the certificate (URI SAN first, then email SAN). It MUST equal the `signer` field in the sidecar. With an expected signer it MUST also equal that signer, compared with the certificate itself and never only with the sidecar, and the certificate's OIDC issuer (Section 4.2) MUST equal the expected issuer; a certificate without an issuer extension matches no expected issuer. A policy's `signer`, `issuer` and `signer_org` are matched in step 12, against the certificate. All matching is case-sensitive and exact. Any difference is `IDENTITY_MISMATCH` (exit code `1`). The certificate MUST also carry the Extended Key Usage `id-kp-codeSigning` (OID 1.3.6.1.5.5.7.3.3), else `INVALID_CERT`.
 10. In `--strict` mode: fetch the entry at `rekor_log_index` from Rekor and require it to be the entry for this signature. Its body (re-canonicalised), and therefore its certificate, signature and digest, its log index, its log ID and its integrated time MUST all equal those of step 7. Any difference, or a failed query, is `INVALID_CERT`.
-11. Perform owner-path consistency check: compare the `skill_id` owner path against the `signer` owner path using the `SKILL_ID_MISMATCH` algorithm (Section 8.3). By default, a mismatch is a hard failure (exit code `1`). This can be downgraded to a warning via `--allow-id-mismatch` or `require_signer_id_match: false` in a policy file.
-12. Apply trust policy if provided (Section 10)
+11. Perform owner-path consistency check: compare the `skill_id` owner path against the `signer` owner path using the `SKILL_ID_MISMATCH` algorithm (Section 8.3). By default, a mismatch is a hard failure (exit code `1`). `require_signer_id_match: false` in a policy file downgrades it to a warning.
+12. Apply the trust policy, if there is one (Section 10): the file given by `--policy`, or the one `--signer-org` stands for. Its rules are matched against the certificate's identity and issuer, the signed `skill_id` and the integrated time that step 7 authenticated. A signature that the policy does not allow is `POLICY_FAIL`, and the output names the rule that denied it or says that none matched. A file that failed an earlier step keeps that result.
 
 **Naming the files.** A failed verification names every file that differs, each as `changed`, `added` or `removed` with its path inside the skill, in text output and in the `error` field of JSON output. A refused entry is listed once, as `changed` if the file list has its path and `added` if not, with the reason. The names come from comparing the disk with the sidecar's `files`, and that list is used only once it is authenticated: it produces the signed `digest`, and the signature (step 6), SET (step 7), certificate (step 8) and signer (step 9) checks pass over it. Otherwise the result is still `TAMPERED` and the message says that the changed files cannot be named. Past a limit of Section 5.1 the message names the limit instead.
 
 A successful result shows the issuer beside the signer, in text output and as `issuer` in JSON output.
 
-**The trust root** comes from the [Sigstore TUF repository](https://tuf-repo-cdn.sigstore.dev), which handles key rotations without CLI updates. When it cannot be refreshed, a signed file is `INVALID_CERT` with a message saying the trust root is unavailable. Cached or bundled trust data is used only when offline verification is asked for explicitly. In this version only the library offers that (`verify_skill(offline=True)`); no command line option exposes it yet. Offline verification may not reflect recent Sigstore key rotations.
+**The trust root** comes from the [Sigstore TUF repository](https://tuf-repo-cdn.sigstore.dev), which handles key rotations without CLI updates. When it cannot be refreshed, a signed file is `INVALID_CERT` with a message saying the trust root is unavailable. Cached or bundled trust data is used only when offline verification is asked for with `--offline` (`verify_skill(offline=True)` in the library). An offline run makes no network request, does not check the cached data and warns of that (Section 11). With no usable trust data a signed file is `INVALID_CERT`. Offline verification may not reflect recent Sigstore key rotations.
 
 **Verification is not mandatory** by default — the CLI exits `UNSIGNED` (code `2`) when no sidecar is present, rather than failing hard. Consumers who require verification MUST enforce it via policy (`default: deny`) or by treating exit code `2` as a failure in their pipelines.
 
@@ -385,10 +397,10 @@ A successful result shows the issuer beside the signer, in text output and as `i
 | `VERIFIED` | Signature is valid, logged by Rekor while the certificate was valid, made by the expected signer and issuer, content unmodified |
 | `TAMPERED` | The skill differs from what was signed: a file changed, added or removed, an execute bit changed, a refused entry, a limit passed, a sidecar that is not a regular file or is too large, or a signature that does not verify |
 | `INVALID_CERT` | The SET does not verify, the certificate cannot be verified against the Fulcio root at the authenticated time, the trust root is unavailable, or in strict mode Rekor does not hold this entry |
-| `IDENTITY_MISMATCH` | Certificate SAN or issuer does not match the expected signer and issuer, or the SAN does not match the signer the sidecar claims |
+| `IDENTITY_MISMATCH` | Certificate SAN or issuer does not match the expected signer and issuer (when they are given), or the SAN does not match the signer the sidecar claims |
 | `UNSIGNED` | No sidecar file found |
-| `POLICY_FAIL` | Signature is valid but does not meet caller's trust policy |
-| `SKILL_ID_MISMATCH` | Hard failure (exit code `1`) by default: `skill_id` owner path does not match `signer` owner path. The comparison algorithm is: (1) from `skill_id`, extract the first two segments as `{host}/{owner}`; (2) from `signer`, parse as URL, extract `{host}/{first-path-segment}` (percent-decoding the path first); (3) compare case-insensitively after lowercasing both owner segments. **Email signers** (RFC822Name SANs) skip this check entirely — there is no URL to extract an owner path from; the policy engine's `signer` rule handles email identity matching. This check is always performed during verification (step 11 in Section 8.2) for URI signers, regardless of whether a policy file is provided. It can be downgraded to an advisory warning by passing `--allow-id-mismatch` or by setting `require_signer_id_match: false` in a policy file. |
+| `POLICY_FAIL` | Every other check passed, but the trust policy does not allow the signature |
+| `SKILL_ID_MISMATCH` | Hard failure (exit code `1`) by default: `skill_id` owner path does not match `signer` owner path. The comparison algorithm is: (1) from `skill_id`, extract the first two segments as `{host}/{owner}`; (2) from `signer`, parse as URL, extract `{host}/{first-path-segment}` (percent-decoding the path first); (3) compare case-insensitively after lowercasing both owner segments. **Email signers** (RFC822Name SANs) skip this check entirely — there is no URL to extract an owner path from, whatever `require_signer_id_match` says; the policy engine's `signer` rule handles email identity matching. This check is always performed during verification (step 11 in Section 8.2) for URI signers, regardless of whether a policy file is provided. Setting `require_signer_id_match: false` in a policy file downgrades it to a warning: the file goes on to the policy rules, which still have to allow it, and the warning is printed under the file in text output, whatever the result, and listed in `warnings` in its JSON entry. The planned `--allow-id-mismatch` flag (Section 9.1) is not built. |
 | `MALFORMED_SIDECAR` | Sidecar file is present but cannot be parsed (invalid YAML, missing required fields, or unknown version value). This is a hard verification failure, not a best-effort parse. This includes a version 1 sidecar (Section 6.3), one that `sign` could not have written (Section 6.1) and one beside a file that is not a `SKILL.md` |
 
 ---
@@ -404,7 +416,7 @@ A successful result shows the issuer beside the signer, in text output and as `i
 | `skillsign auth login` | Authenticate with GitHub via OIDC |
 | `skillsign auth status` | Show current authentication state |
 | `skillsign sign <file>` | Sign the skill of a `SKILL.md`, writing a sidecar |
-| `skillsign verify --signer <identity> --signer-issuer <url> <file> [<file>...]` | Verify one or more SKILL.md files (directories and glob patterns accepted) against their sidecars |
+| `skillsign verify <stated trust> <file> [<file>...]` | Verify, against the trust stated as in Section 8.1, one or more SKILL.md files (directories and glob patterns accepted) against their sidecars |
 | `skillsign inspect <file>` | Show signature metadata and the signed file list without verifying. The timestamp is marked as unsigned. JSON output has the paths as `files` |
 | `skillsign unsign <file>` | Delete the sidecar file for a given SKILL.md |
 
@@ -420,14 +432,16 @@ A successful result shows the issuer beside the signer, in text output and as `i
 
 | Flag | Description |
 |------|-------------|
-| `--signer <identity>` | **Required.** The GitHub URL or email address you expect to have signed (Section 4.2). |
-| `--signer-issuer <url>` | **Required.** The OIDC issuer you expect for that identity. |
-| `--strict` | Also require the live Rekor entry to be the one for this signature (Section 8.2 step 10). Without this flag, verification relies on the `rekor_set` SET alone. |
-| `--policy <file>` | Path to a `.skillsign-policy.yaml` trust policy file to evaluate after cryptographic verification. |
-| `--signer-org <org>` | Shorthand for a single-rule policy: only accept skills signed by GitHub Actions workflows in the specified org. Equivalent to a policy with `signer_org: <org>` and `default: deny`. |
-| `--policy-digest <sha256:hex>` | Pin the expected SHA-256 digest of the policy file. Before parsing, the CLI computes the policy file's SHA-256 digest and compares it to the provided value. If they do not match, verification fails with exit code `10`. This mitigates the risk of an attacker modifying the unsigned policy file (see Section 11). The digest format is `sha256:` followed by lowercase hex. |
+| `--signer <identity>` | The GitHub URL or email address you expect to have signed (Section 4.2). Needs `--signer-issuer`. |
+| `--signer-issuer <url>` | The OIDC issuer you expect for that identity. Needs `--signer`. |
+| `--strict` | Also require the live Rekor entry to be the one for this signature (Section 8.2 step 10). Without this flag, verification relies on the `rekor_set` SET alone, unless the policy uses `max_age_days`. |
+| `--policy <file>` | A trust policy file (Section 10), evaluated after every other check. It is read only when this flag names it: a `.skillsign-policy.yaml` lying in the working directory or beside a skill is ignored. It must be a regular file of at most 64KB, and is read and checked before any skill file; anything wrong with it exits `10`. |
+| `--signer-org <org>` | Trust the GitHub Actions workflows of one organisation (Section 10.2). It is a policy with one `allow` rule for `signer_org: <org>` and `default: deny`, so any other signer is `POLICY_FAIL`. It cannot be given with `--policy`, `--signer` or `--signer-issuer` (exit `10`). The name is written in lowercase. |
+| `--policy-digest <sha256:hex>` | Refuse the policy file unless its bytes have this SHA-256 digest: `sha256:` and 64 lowercase hex characters. The file is read once, so the bytes hashed are the bytes parsed. A mismatch, a badly formed value or no `--policy` exits `10`. |
+| `--offline` | As the global flag (Section 9.2). |
+| `--offline-age-skip` | With `--offline`, leave the `max_age_days` of the policy unchecked (Section 9.2). |
 | `--emit-canonical` | Not yet built. After successful verification, output the verified `SKILL.md` bytes to stdout. This would let callers pipe verified content directly to a loader without a filesystem re-read, mitigating TOCTOU attacks where the file is swapped between verification and use (see Section 11). When this flag is active, all other output (verification status, warnings) is written to stderr. |
-| `--allow-id-mismatch` | Downgrade `SKILL_ID_MISMATCH` from a hard failure (exit code `1`) to an advisory warning. By default, the CLI fails when the `skill_id` owner path does not match the `signer` owner path. This flag is for cases where cross-owner signing is intentional (e.g., a third-party auditor signing another org's skill). |
+| `--allow-id-mismatch` | Not yet built (`require_signer_id_match: false` covers it for policy users). Downgrade `SKILL_ID_MISMATCH` from a hard failure (exit code `1`) to an advisory warning. By default, the CLI fails when the `skill_id` owner path does not match the `signer` owner path. This flag is for cases where cross-owner signing is intentional (e.g., a third-party auditor signing another org's skill). |
 
 **Files named** (`verify`). Every argument must yield at least one file, so nothing named goes unchecked without an error. Each argument is taken in this order:
 
@@ -439,7 +453,7 @@ A path that cannot be followed, such as a link that leads nowhere, exits `10` an
 
 An argument that matches no file, and a directory that cannot be listed or that holds no such file, make the command exit `10`, even when other arguments match. Text output ends with the number of files checked.
 
-A file name can look like an option, and a wildcard expanded by the shell (or by the CLI's argument parser on Windows) can yield one. `sign`, `verify`, `inspect` and `unsign` therefore exit `10` when an argument before `--` starts with `-` and names an existing path, and `verify` exits `10` when `--signer` or `--signer-issuer` is given more than once. The first `--` is the separator, so where a path called `--` exists, they also exit `10` unless a second `--` follows to name it: otherwise a wildcard such as `*` would drop it unchecked. Put `--` before file names that come from a wildcard or a list, or write them as `./NAME`. Beside a path called `--`, write `./NAME` or quote the pattern.
+A file name can look like an option, and a wildcard expanded by the shell (or by the CLI's argument parser on Windows) can yield one. `sign`, `verify`, `inspect` and `unsign` therefore exit `10` when an argument before `--` starts with `-` and names an existing path, and `verify` exits `10` when `--signer`, `--signer-issuer`, `--signer-org`, `--policy` or `--policy-digest` is given more than once. The first `--` is the separator, so where a path called `--` exists, they also exit `10` unless a second `--` follows to name it: otherwise a wildcard such as `*` would drop it unchecked. Put `--` before file names that come from a wildcard or a list, or write them as `./NAME`. Beside a path called `--`, write `./NAME` or quote the pattern.
 
 **Escaping.** No file name or signed value can add or disguise a line of output. Every file name, and every string taken from a sidecar or certificate, is printed escaped in text output and error messages: control characters, format characters (which include the direction overrides), line and paragraph separators, and lone surrogates appear as backslash escapes. JSON values other than `error` are left to JSON's own escaping.
 
@@ -450,9 +464,9 @@ A file name can look like an option, and a wildcard expanded by the shell (or by
 | Flag | Description |
 |------|-------------|
 | `--format json` | Output machine-readable JSON |
-| `--quiet` | Suppress output, use exit codes only |
-| `--offline` | Use the cached trust root and make no live Rekor query (no network required). The signed entry timestamp is still verified. When a policy contains `max_age_days`, the CLI will exit with code `10` and an explanatory message, since `max_age_days` requires network access to confirm `rekor_timestamp`. Pass `--offline-age-skip` alongside `--offline` to explicitly acknowledge this degraded check and proceed. Not yet exposed by the CLI (Section 8.2) |
-| `--offline-age-skip` | Used alongside `--offline`. Acknowledges that `max_age_days` policy rules cannot be verified without network access and proceeds without evaluating them. Without this flag, `--offline` with a `max_age_days` policy exits with code `10` |
+| `--quiet` | Suppress output, use exit codes only. It hides warnings too |
+| `--offline` | Verify with no network request: the cached or bundled trust data is used without being checked, and Rekor is not queried. The signed entry timestamp is still verified. Every offline verification warns that the cached trust data was not checked. It is accepted before and after `verify`. It exits `10` with `--strict`, and before `sign` or `auth login`, which then contact nothing and publish nothing. With a policy that uses `max_age_days` it exits `10` unless `--offline-age-skip` is given |
+| `--offline-age-skip` | A flag of `verify`, used with `--offline`. The age limits of the policy are not evaluated, so a rule matches on its other fields, and the output warns that the age was not checked. Without `--offline` it exits `10` |
 
 ### 9.3 Exit Codes
 
@@ -460,9 +474,9 @@ A file name can look like an option, and a wildcard expanded by the shell (or by
 |------|---------|
 | `0` | Success / VERIFIED (all files verified when multiple files provided) |
 | `1` | Verification failed (TAMPERED, INVALID_CERT, IDENTITY_MISMATCH, SKILL_ID_MISMATCH, or MALFORMED_SIDECAR on any file) |
-| `2` | UNSIGNED — no sidecar file found (only returned when a single file is verified and no policy is active) |
-| `3` | POLICY_FAIL — signature valid but trust policy not satisfied |
-| `10` | CLI error or precondition failure (bad arguments, missing or unusable expected signer or issuer, argument that matches no file, file not found, sidecar already exists without `--force`, incompatible flag combinations, an unsupported platform, etc.) |
+| `2` | UNSIGNED — no sidecar file found, and neither `--policy` nor `--signer-org` is in use |
+| `3` | POLICY_FAIL — signature valid but trust policy not satisfied, or, with `--policy` or `--signer-org`, a file that is UNSIGNED |
+| `10` | CLI error or precondition failure (bad arguments, missing or unusable stated trust, an unusable policy file or a digest that does not match it, argument that matches no file, file not found, sidecar already exists without `--force`, incompatible flag combinations, an unsupported platform, etc.) |
 
 **Multi-file verification**: When verifying multiple files (via glob or multiple arguments), the CLI reports per-file results and exits with the highest severity code across all files. Exit code `1` takes precedence over `10` (a file that could not be checked), which takes precedence over `3`, then `2`, then `0`. This means a single failed file causes the overall exit code to reflect that failure.
 
@@ -479,49 +493,54 @@ Consumers can define trust policies that go beyond binary verified/unverified de
 ```yaml
 # .skillsign-policy.yaml
 version: 1
-default: deny  # REQUIRED. "deny" or "allow". Missing default is a parse error — fail closed.
+default: deny  # REQUIRED, and "deny" is the only value
 rules:
-  - allow:
-      signer_org: my-company
-  - allow:
-      signer: trusted-person@example.com
-  - allow:
-      signer_org: anthropic
-      max_age_days: 90
   - deny:
       signer: untrusted-person@example.com
+  - allow:
+      signer_org: my-company
+      max_age_days: 90
+  - allow:
+      signer: trusted-person@example.com
+      issuer: https://github.com/login/oauth
+  - allow:
+      signer: https://github.com/example-org/tools/.github/workflows/sign.yml@refs/heads/main
+      issuer: https://token.actions.githubusercontent.com
+      skill_id: github.com/example-org/python-linter
 require_signer_id_match: true
 ```
 
-**YAML parsing restrictions**: The `.skillsign-policy.yaml` file MUST be parsed with the same YAML restrictions as the sidecar file (Section 6.1): no duplicate keys, no anchors/aliases, no tags, no multi-document streams, and a maximum file size of 64KB. Violations MUST cause policy evaluation to fail with exit code `10`.
+**YAML parsing restrictions**: The policy file MUST be parsed with the same YAML restrictions as the sidecar file (Section 6.1): no duplicate keys, no anchors/aliases, no tags, no multi-document streams, and a maximum file size of 64KB. A file that is not exactly in this format makes `verify` exit `10` before any file is checked, and so does a file that is missing or unreadable.
 
-**`default` is required.** A policy file missing the `default` field MUST be rejected with exit code `10`. This prevents silent fail-open behaviour from a missing or truncated policy file.
+**`version` is required** and is `1`. A policy file with an unknown or missing `version` MUST be rejected. A v0.1 CLI MUST NOT attempt to evaluate a policy with `version: 2` or higher.
 
-**`version` is required.** A policy file with an unknown or missing `version` MUST be rejected with exit code `10`. A v0.1 CLI MUST NOT attempt to evaluate a policy with `version: 2` or higher.
+**`default` is required and is `deny`.** A missing `default` is rejected, so that a truncated file cannot fail open. `default: allow` is rejected with a message saying why: it would pass a signer that no rule names, and success needs a stated signer.
 
-**Strict field validation**: Unknown top-level fields in the policy file and unknown fields within rule objects MUST be rejected with exit code `10`. This prevents silent typos (e.g., `signer_og` instead of `signer_org`) from being ignored and inadvertently weakening the policy. The recognized top-level fields for `version: 1` are: `version`, `default`, `rules`, and `require_signer_id_match`. The recognized fields within a rule's `allow` or `deny` object are: `signer`, `signer_org`, and `max_age_days`.
+**`rules` is required** and holds at least one rule. Each entry has exactly one of `allow` and `deny`.
 
-**`signer` field format**: The `signer` field in policy rules takes the same two forms as `--signer` (Section 4.2): a `https://github.com/...` URL exactly as in the SAN (e.g., `https://github.com/example-org/python-linter/.github/workflows/sign.yml@refs/heads/main`), or an exact email address. Anything else, including a path without the scheme (`github.com/example-org`), MUST be rejected at policy parse time with exit code `10`. Matching is case-sensitive and exact against the sidecar's `signer` value.
+**Strict field validation**: Unknown top-level fields and unknown fields within rules MUST be rejected, so that a typo (`signer_og` for `signer_org`) does not weaken the policy. The top-level fields are `version`, `default`, `rules` and `require_signer_id_match` (`true` or `false`, and `true` when absent). The fields of a rule are `signer`, `issuer`, `signer_org`, `skill_id` and `max_age_days`. A value of the wrong kind is rejected.
 
-**Multiple fields in one rule**: When a rule specifies multiple match fields (e.g., `signer_org` and `max_age_days`), all fields MUST match for the rule to apply (AND semantics). There is no OR semantics within a single rule — use multiple rules for OR behaviour.
+**Who a rule names.** An `allow` rule has `signer` with `issuer`, or `signer_org`. A rule with `signer_org` needs no `issuer`, because it matches only GitHub Actions. A `deny` rule has at least one of `signer`, `signer_org` and `skill_id`.
 
-**Wildcard/glob matching**: Policy `signer` and `signer_org` fields are exact string matches. No wildcard or glob expansion is performed. Prefix matching is not supported. The only partial-match mechanism is `signer_org`, which matches any signer URL whose first path segment equals the specified org value.
+**`signer` and `issuer`**: A `signer` takes the same two forms as `--signer` (Section 4.2): a `https://github.com/...` URL exactly as in the SAN, or an exact email address. Anything else, including a path without the scheme (`github.com/example-org`), is rejected. `signer` and `issuer` are exact and case-sensitive, and are matched against the certificate, never only against what the sidecar says.
 
-`max_age_days` requires that `rekor_timestamp` be independently confirmed — it MUST NOT be evaluated against the self-asserted `rekor_timestamp` field in the sidecar without Rekor verification. When a policy rule contains `max_age_days`, the CLI automatically enables strict Rekor verification for that check, equivalent to `--strict`, regardless of whether `--strict` was explicitly passed. Using `max_age_days` with `--offline` exits with code `10` unless `--offline-age-skip` is also passed. `max_age_days` MUST be a positive integer. A value of `0` or a negative value MUST be rejected at policy parse time with exit code `10`.
+**`skill_id`** limits a rule to one skill (Section 5.2 gives the format); a rule without it matches every skill. An `allow` rule matches only a signature whose signed `skill_id` is exactly that value. A `deny` rule compares ignoring case, so a change of case does not slip past it.
+
+**Multiple fields in one rule**: All fields MUST match for the rule to apply (AND semantics). Use several rules for OR.
+
+**No wildcards**: No glob or prefix matching is performed. The only partial match is `signer_org`.
+
+**`max_age_days`** is allowed in an `allow` rule only, as a positive integer of at most nine digits. The rule matches only when the current time minus the authenticated Rekor time is at most `max_age_days` × 86400 seconds; a signature that is too old is judged by the rules that follow. A policy that uses it also confirms the log entry with Rekor, as `--strict` does, whether or not `--strict` was given. With `--offline` it exits `10` unless `--offline-age-skip` is given (Section 9.2).
 
 ### 10.2 signer_org Matching
 
-The `signer_org` policy field matches against the GitHub organization extracted from the `signer` field in the sidecar using the following algorithm:
+`signer_org` matches only GitHub Actions workflows of one organisation. All of these hold:
 
-1. Parse the `signer` value as a URL
-2. Percent-decode the path component (to prevent `anthropic%2Ffoo` from bypassing org extraction)
-3. Split the decoded path on `/`, discarding empty segments
-4. The first non-empty path segment is the owner segment
+1. The certificate's issuer is `https://token.actions.githubusercontent.com`
+2. The certificate's identity has the form `https://github.com/{org}/{repo}/.github/workflows/...`
+3. `{org}`, split from the path first and then percent-decoded and lowercased, equals the rule's value. Splitting first means that `anthropic%2Ffoo` cannot move the boundary. A decoded value outside ASCII matches nothing
 
-Matching rules:
-- For **email signers** (RFC822Name SAN, e.g., `user@gmail.com`): `signer_org` rules CANNOT match. Email signers have no URL to extract an org from and must be matched using the `signer` rule with their exact email address.
-- For **individual signers**: interactive sign-in gives an email identity (Section 4.2), so the email rule above applies. A URL with a single path segment names no workflow, and `signer_org` rules CANNOT match it. This is intentional — `signer_org` is designed for CI/org-level trust, not individuals.
-- For **GitHub Actions signers** (SAN format: `https://github.com/{org}/{repo}/.github/workflows/...`, multiple path segments): `signer_org` matches if the extracted first path segment (after lowercase normalization) equals the rule's `signer_org` value.
+A person's identity, such as `https://github.com/name`, and an email identity never match. A value with an uppercase letter is rejected with exit code `10`.
 
 ```yaml
 # Matches github.com/anthropic/* Actions signers only, NOT individual users
@@ -529,17 +548,17 @@ Matching rules:
     signer_org: anthropic
 ```
 
-**Case normalization**: GitHub usernames and org names are case-insensitive on the platform. To prevent case-sensitivity mismatches, implementations MUST lowercase the owner segment during `signer_org` extraction (step 4 above) before comparing against the policy rule value. Policy authors MUST write `signer_org` values in lowercase. A policy rule with an uppercase `signer_org` value (e.g., `signer_org: Anthropic`) MUST be rejected at policy parse time with exit code `10`. The same lowercase normalization applies to `SKILL_ID_MISMATCH` owner-path comparison (Section 8.3, Section 11).
-
 ### 10.3 Policy Rule Evaluation Order
 
-Rules are evaluated in the order they appear in the `rules` list. The first matching rule wins. If no rule matches, the `default` action applies. `deny` rules are evaluated alongside `allow` rules in declaration order — a `deny` rule appearing before an `allow` rule will match first.
+Rules are read in the order written, and the first rule that matches decides. When none matches, the default applies, which is deny.
 
 ### 10.4 Known Policy Limitations
 
-`SKILL_ID_MISMATCH` is a hard failure (exit code `1`) by default, regardless of whether a policy file is provided. This ensures that even bare `skillsign verify` calls detect namespace squatting. The check can be downgraded to an advisory warning in two ways: (1) passing `--allow-id-mismatch` on the CLI, or (2) setting `require_signer_id_match: false` in a policy file. `require_signer_id_match` defaults to `true` when not explicitly set. When active, the check is evaluated after all other verification steps and before the `rules` list. A `SKILL_ID_MISMATCH` failure results in exit code `1`, not `3` (POLICY_FAIL).
+`SKILL_ID_MISMATCH` is a hard failure (exit code `1`) by default, with or without a policy, so that a bare `skillsign verify` detects namespace squatting. `require_signer_id_match: false` downgrades it to a warning (Section 8.3); it applies to every rule of the file. The check runs before the `rules` list, and its failure is exit code `1`, not `3`.
 
 No `signer_repo` or `signer_ref` fields are supported in v0.1 for granular CI trust (e.g., "only trust signatures from the `main` branch of `org/repo`"). These are deferred to v0.2.
+
+No rule names a digest or a version (Section 11).
 
 ### 10.5 CI Integration
 
@@ -547,19 +566,19 @@ No `signer_repo` or `signer_ref` fields are supported in v0.1 for granular CI tr
 # .github/workflows/verify-skills.yml
 - name: Verify skills
   run: |
-    skillsign --quiet verify \
-      --signer https://github.com/my-org/my-repo/.github/workflows/sign.yml@refs/heads/main \
-      --signer-issuer https://token.actions.githubusercontent.com \
-      './skills/**/SKILL.md'
+    skillsign verify \
+      --policy .skillsign-policy.yaml \
+      --policy-digest sha256:<SHA-256 of the policy file> \
+      '**/SKILL.md'
 ```
 
-Note: the CLI performs its own glob expansion and does not rely on shell globbing. The pattern `./skills/**/SKILL.md` is evaluated by the CLI using standard doublestar matching, consistent across shells and operating systems. Shell quoting of glob patterns is recommended to prevent the shell from pre-expanding them.
+Note: the CLI performs its own glob expansion and does not rely on shell globbing. The pattern is evaluated by the CLI using standard doublestar matching, consistent across shells and operating systems. Quote it to keep the shell from expanding it first. Leave `--quiet` off, so that a failure says why.
 
 ---
 
 ## 11. Security Considerations
 
-**Signature freshness**: Certificates are short-lived but signatures are permanent. A signature made with a now-expired certificate is still valid — the certificate was valid at signing time, and Rekor proves this via the `rekor_timestamp`. Consumers who require recent signatures should use `max_age_days` in their policy, evaluated against `rekor_timestamp`.
+**Signature freshness**: Certificates are short-lived but signatures are permanent. A signature made with a now-expired certificate is still valid — the certificate was valid at signing time, and Rekor proves this via the `rekor_timestamp`. Consumers who require recent signatures should use `max_age_days` in their policy, evaluated against the authenticated `rekor_timestamp`.
 
 **Key compromise**: A captured ephemeral key is useless once its certificate has expired, because verification requires a Rekor SET that places the signature inside the certificate's window (Section 8.2 steps 7 and 8). While the certificate is still valid, about ten minutes, whoever holds the key and certificate can log a new signature that verifies; nothing a verifier can see tells this apart from the signer. Rekor monitoring is the way to notice it. Compromise of the signer's GitHub or email account is the other relevant threat, and it is addressed by the identity provider's security model.
 
@@ -567,7 +586,15 @@ Note: the CLI performs its own glob expansion and does not rely on shell globbin
 
 **skill_id ownership**: The `skill_id` field is self-asserted by the signer. The signing layer alone cannot prevent a malicious actor at `github.com/bad-actor` from claiming `skill_id: github.com/anthropic/python-linter`. The cryptographic signature guarantees that the file was signed by the claimed GitHub identity — it does not guarantee that the claimed GitHub identity is the legitimate owner of that `skill_id`. Enforcement of `skill_id` ownership is the responsibility of a registry, which can associate skill namespaces with verified owners and reject claims from non-owners. Consumers relying solely on the CLI without a registry should treat `skill_id` as informational and evaluate trust based on the `signer` identity directly.
 
-As a mitigation, the CLI performs an owner-path consistency check at verify time: if the `skill_id` owner path (the `{host}/{owner}` prefix, e.g., `github.com/anthropic`) does not match the signer owner path (e.g., `github.com/random-org`), the CLI fails with `SKILL_ID_MISMATCH` (exit code `1`). This is a hard failure by default — it can be downgraded to a warning via `--allow-id-mismatch` or `require_signer_id_match: false` in a policy file. The CLI cannot determine GitHub org membership, so this heuristic is intentionally conservative.
+As a mitigation, the CLI performs an owner-path consistency check at verify time: if the `skill_id` owner path (the `{host}/{owner}` prefix, e.g., `github.com/anthropic`) does not match the signer owner path (e.g., `github.com/random-org`), the CLI fails with `SKILL_ID_MISMATCH` (exit code `1`). This is a hard failure by default — `require_signer_id_match: false` in a policy file downgrades it to a warning, for every rule of that file, and `--quiet` hides the warning. An email signer's `skill_id` owner is not checked, whatever that field says. The CLI cannot determine GitHub org membership, so this heuristic is intentionally conservative.
+
+**A `skill_id` rule does not tie a name to a path.** `skill_id` is what the signer says it is. A rule for one `skill_id` limits who may sign that name, but a signer whom a broader rule allows can sign another name, and a genuine other or older skill can be put at the same path. A team that wants one signer per skill writes the `allow` rules for that `skill_id`, then a `deny` for that `skill_id`, then its broader rules.
+
+**An organisation is wider than a signer.** `--signer-org` and `signer_org` let any repository, branch or workflow of an organisation sign any skill that the rule covers, and a reusable workflow counts for the organisation that owns it, not for its caller. So when a public reusable workflow signs content that its caller supplies, anyone who can call it, from any account outside the organisation too, gets a signature that passes `--signer-org`, an exact `--signer` naming that workflow and the `skill_id` owner check. An honest caller from another organisation gets `SKILL_ID_MISMATCH`.
+
+**A `deny` for a `signer` is narrow.** It blocks only that exact workflow file and ref. It does not revoke a repository.
+
+**One release cannot be withdrawn.** No rule names a digest or a version, so refusing one bad signature or version means denying its signer or its whole `skill_id`, and an older genuine signature that is put back still verifies.
 
 **What breaks a signature by accident.** Everything in a skill directory is covered and nothing is ignored. A skill that is the root of its own git repository has a `.git` directory that differs in every clone, so it cannot be verified where it is cloned: **keep a skill in a subdirectory of its repository**. `.DS_Store`, `__pycache__` written by running a bundled script and a cache the skill writes into its own folder break verification too.
 
@@ -579,7 +606,7 @@ As a mitigation, the CLI performs an owner-path consistency check at verify time
 
 **A sidecar is public.** It names every covered path with an unsalted SHA-256 of its content and is meant to be published. A stray file such as `.env` is named there, and a short secret in it can be guessed offline. Read the list that `sign` shows before you sign in.
 
-**Offline verification**: In offline mode, Rekor is not queried and the cached trust root is used without refreshing it. The SET, certificate chain and identity checks still apply. Note that `max_age_days` policy enforcement is unavailable in offline mode, and cached TUF metadata may not reflect recent Sigstore key rotations.
+**Offline verification**: In offline mode, Rekor is not queried and the trust data in the local Sigstore cache, or the bundled copy, is used **unchecked**: no TUF check is made. Whoever can write that cache can plant a certificate authority and a Rekor key, and so forge any signer. Protect the cache, and never restore it from a CI cache that untrusted runs can write. Every offline verification warns of this. The SET, certificate chain, identity and policy checks still apply, against whatever the cache holds. `max_age_days` is not enforced offline, and cached data may not reflect recent Sigstore key rotations.
 
 **Non-strict verification**: In default (non-strict) mode, Rekor is not queried. The SET still proves that the Rekor log accepted this signature at the stated time, because it covers the log ID, log index, integrated time and the whole entry. It does not prove that the entry is still in the log; use `--strict` for that.
 
@@ -587,7 +614,7 @@ As a mitigation, the CLI performs an owner-path consistency check at verify time
 
 **Skill composition**: A verified SKILL.md may reference or load other skill files. SkillSign makes no claims about the trust status of transitively loaded skills. Consumers should verify all skills in a composition, not just the entry point. A future version may introduce a composition manifest that extends signing to skill dependency trees.
 
-**Policy file is unsigned**: The `.skillsign-policy.yaml` file is consumed by the verifier but is not itself signed. An attacker with write access to the policy file can weaken or remove trust constraints. Policy files should be stored in version control, treated as security-sensitive configuration, and protected with the same access controls as other security policy artifacts. As a concrete mitigation, the `--policy-digest <sha256:hex>` flag (Section 9.1) allows callers to pin the expected policy file hash. The CLI computes the policy file's SHA-256 digest before parsing and rejects it with exit code `10` if the digest does not match. CI pipelines SHOULD use `--policy-digest` to prevent runtime policy tampering.
+**Policy file is unsigned**: The policy file is consumed by the verifier but is not itself signed. Whoever can change it can change whom is trusted, and `--policy-digest` helps only while the digest is kept somewhere the same change cannot edit. Policy files should be stored in version control, treated as security-sensitive configuration, and protected with the same access controls as other security policy artifacts. As a concrete mitigation, the `--policy-digest <sha256:hex>` flag (Section 9.1) allows callers to pin the expected policy file hash. The CLI computes the policy file's SHA-256 digest before parsing and rejects it with exit code `10` if the digest does not match. CI pipelines SHOULD use `--policy-digest` to prevent runtime policy tampering. Where the workflow and the policy sit in one repository, a pull request can change both, so both need review.
 
 ---
 
@@ -632,6 +659,20 @@ These were decided while building this version so that work could continue. The 
 11. **`MALFORMED_SIDECAR` exits `1`**, as before. It gets no exit code of its own.
 12. **A loose `*.md` file in a directory without a `SKILL.md` is still checked**, though it cannot be signed (Section 9.1).
 13. **A file that cannot be checked ranks below a hard failure and above the other results** (Section 9.3).
+
+For trust policies:
+
+14. **Policy rules have `skill_id` and `issuer`.** Without them a policy cannot say which signers are trusted for which skills, or meet the need for an expected issuer.
+15. **An `allow` rule, `--signer` or `--signer-org` must pin who signed.** `default: allow` is refused.
+16. **`signer_org` means GitHub Actions**, so it carries the Actions issuer itself.
+17. **A rule signer is a GitHub identity or an explicitly named email identity.**
+18. **The policy format stays `version: 1`**, because no earlier implementation read it.
+19. **`max_age_days` is refused in a `deny` rule.**
+20. **A `deny` rule compares `skill_id` ignoring case.** An `allow` rule stays exact.
+21. **`rules` is required and holds at least one rule.**
+22. **Offline verification trusts the local Sigstore cache and warns that it did**, rather than refusing the cache.
+23. **`--offline` before `sign` or `auth login` is refused** rather than ignored.
+24. **`MALFORMED_SIDECAR` stays exit `1`** under a policy too, so no exit code `4` is added.
 
 ---
 
