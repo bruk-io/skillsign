@@ -4,7 +4,9 @@ pypeeker's purity rule reads the bodies of functions and does not see
 ``urllib.request.urlopen``, ``os.environ``, ``os.urandom`` or a ``sigstore``
 call, nor a clock that is only referred to, as in a ``now=datetime.now``
 default. This rule rejects the imports that bring those in, and any reference to
-a clock or a key generator.
+a clock or a key generator. A key generator
+imported by name is referred to with no module in front of it, so that import is
+rejected itself.
 """
 
 from collections.abc import Mapping
@@ -56,8 +58,10 @@ _REFERENCES = (
 @opaque("forbidden-import", reads=("imported_from",))
 def _is_forbidden_import(record: Any) -> bool:
     name = record.imported_from or ""
-    return name in _NAMES or any(
-        name == module or name.startswith(f"{module}.") for module in _MODULES
+    return (
+        name in _NAMES
+        or name.endswith(".generate_private_key")
+        or any(name == m or name.startswith(f"{m}.") for m in _MODULES)
     )
 
 

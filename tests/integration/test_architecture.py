@@ -65,6 +65,39 @@ def test_the_tree_as_it_is_passes(tmp_path: Path) -> None:
             "domain-imports-no-io",
             id="clock-as-default",
         ),
+        pytest.param(
+            "from cryptography.hazmat.primitives.asymmetric import ec\n\n"
+            "MAKE = ec.generate_private_key\n",
+            "domain-imports-no-io",
+            id="key-generator-attribute",
+        ),
+        pytest.param(
+            "from cryptography.hazmat.primitives.asymmetric.ec import (\n"
+            "    generate_private_key,\n)\n\nMAKE = generate_private_key\n",
+            "domain-imports-no-io",
+            id="key-generator-imported-and-referred-to",
+        ),
+        pytest.param(
+            "from cryptography.hazmat.primitives.asymmetric.ec import (\n"
+            "    SECP256R1,\n    generate_private_key,\n)\n\n\n"
+            "def make() -> object:\n    return generate_private_key(SECP256R1())\n",
+            "domain-imports-no-io",
+            id="key-generator-imported-and-called",
+        ),
+        pytest.param(
+            "from cryptography.hazmat.primitives.asymmetric.ec import (\n"
+            "    generate_private_key,\n)\n\n\n"
+            "def stamp(make=generate_private_key) -> int:\n    return 1\n",
+            "domain-imports-no-io",
+            id="key-generator-imported-as-default",
+        ),
+        pytest.param(
+            "from cryptography.hazmat.primitives.asymmetric.ec import (\n"
+            "    SECP256R1,\n    generate_private_key as gpk,\n)\n\n"
+            "KEY = gpk(SECP256R1())\n",
+            "domain-imports-no-io",
+            id="key-generator-imported-under-another-name",
+        ),
     ],
 )
 def test_a_breach_fails_and_names_the_file(
