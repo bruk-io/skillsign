@@ -24,7 +24,7 @@ from skillsign.domain.identity import (
     is_github_owner,
     is_signer_identity,
 )
-from skillsign.domain.text import find_hidden_character
+from skillsign.domain.text import find_hidden_character, find_multiline_value
 
 MAX_POLICY_SIZE = 65_536  # 64KB
 
@@ -178,6 +178,11 @@ def parse_policy(data: bytes) -> Policy:
         document: Mapping[str, Any] = load(text, _POLICY_SCHEMA).data
     except Exception as e:
         raise PolicyError(f"invalid YAML: {e}") from e
+    if line := find_multiline_value(text):
+        raise PolicyError(
+            f"a value that starts on line {line} does not end on it. It would take "
+            "in the lines below it, rules among them"
+        )
 
     if document["version"] != "1":
         raise PolicyError(f"version must be 1, got {document['version']!r}")
