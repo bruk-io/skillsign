@@ -19,6 +19,7 @@ from skillsign.exit_codes import EXIT_CLI_ERROR, EXIT_UNSIGNED
 # Spec severity order: 1 (hard failure) > 3 (POLICY_FAIL) > 2 (UNSIGNED) > 0 (VERIFIED)
 _EXIT_SEVERITY: dict[int, int] = {0: 0, 2: 1, 3: 2, 1: 3}
 
+
 _GLOB_CHARS = frozenset("*?[")
 
 

@@ -392,11 +392,21 @@ class TestReadSidecarHappyPath:
 
     def test_timestamp_with_fractional_seconds(self, tmp_path: Path) -> None:
         content = _valid_sidecar_content().replace(
-            _VALID_TIMESTAMP, "2024-01-15T12:34:56.123456Z"
+            f"\ntimestamp: {_VALID_TIMESTAMP}",
+            "\ntimestamp: 2024-01-15T12:34:56.123456Z",
         )
         p = _make_sidecar(tmp_path, content)
         result = read_sidecar(p)
         assert result["timestamp"] == "2024-01-15T12:34:56.123456Z"
+
+    def test_rekor_timestamp_with_fraction_is_malformed(self, tmp_path: Path) -> None:
+        content = _valid_sidecar_content().replace(
+            f"rekor_timestamp: {_VALID_TIMESTAMP}",
+            "rekor_timestamp: 2024-01-15T12:34:56.5Z",
+        )
+        p = _make_sidecar(tmp_path, content)
+        with pytest.raises(SkillSignError, match="whole seconds"):
+            read_sidecar(p)
 
     def test_returns_all_required_keys(self, tmp_path: Path) -> None:
         p = _make_sidecar(tmp_path, _valid_sidecar_content())

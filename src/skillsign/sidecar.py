@@ -385,6 +385,9 @@ def read_sidecar(sidecar_path: Path) -> dict[str, Any]:
 
     # rekor_timestamp: same ISO 8601 format as timestamp
     _validate_timestamp(data["rekor_timestamp"])
+    # Rekor signs whole seconds, so a fraction cannot be what it signed
+    if "." in data["rekor_timestamp"]:
+        raise MalformedSidecarError("rekor_timestamp must be in whole seconds")
 
     # rekor_set: non-empty Base64
     _validate_base64(data["rekor_set"], "rekor_set")
