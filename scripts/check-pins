@@ -1,0 +1,181 @@
+#!/usr/bin/env bash
+# Fail when a workflow uses an action that is not pinned to a commit SHA, or a
+# container image that is not pinned to a digest. Local actions and workflows are
+# followed, and a uses entry this cannot read is a failure. No network.
+
+if [[ ${DEBUG-} =~ ^(1|yes|true)$ ]]; then
+    set -o xtrace
+fi
+# Only when run. A test can source the script to call its functions.
+if ! (return 0 2> /dev/null); then
+    set -Eeuo pipefail
+fi
+
+# shellcheck source=lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+
+function script_usage() {
+    cat << 'USAGE'
+usage: check-pins [-h] [-v] [--no-colour] [--cron] [workflow-dir]
+
+Checks that every uses entry in the *.yml and *.yaml files of workflow-dir
+(default .github/workflows) is pinned. Local ./ references are resolved from the
+current directory. Prints file:line for each failure and exits 1.
+
+  -h, --help        print this help
+  -v, --verbose     say more about what is happening
+      --no-colour   print without colour
+      --cron        print nothing unless the run fails
+USAGE
+}
+
+function parse_params() {
+    workflow_dir=''
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            -h | --help)
+                script_usage
+                exit 0
+                ;;
+            -v | --verbose) verbose=true ;;
+            --no-colour | --no-color) no_colour=true ;;
+            --cron) cron=true ;;
+            -*)
+                script_usage >&2
+                script_exit "unknown argument: $1" 64
+                ;;
+            *)
+                [[ -z $workflow_dir ]] || script_exit 'only one directory' 64
+                workflow_dir="$1"
+                ;;
+        esac
+        shift
+    done
+    workflow_dir="${workflow_dir:-.github/workflows}"
+    workflow_dir="${workflow_dir%/}"
+}
+
+# DESC: Records and prints one failure.
+# ARGS: $1: file, $2: line number, $3: what is wrong
+function fail() {
+    printf '%s:%s: %s\n' "$1" "$2" "$3"
+    failures=1
+}
+
+# DESC: Says whether a line that is not a plain "uses: value" may still hold a
+#       uses key, such as in a flow mapping or behind a quoted or explicit key.
+# ARGS: $1: the line
+function hides_uses() {
+    local text="$1" found=1
+    # A trailing comment is dropped only when no quote could be holding the "#".
+    local comment="^([^\"']*[[:space:]])#"
+    local key="(^|[^A-Za-z0-9_-])uses[\"']?[[:space:]]*:"
+    local quoted="[\"']uses[\"'][[:space:]]*$"
+    local explicit="^[[:space:]]*(-[[:space:]]+)*[?]([[:space:]]|$)"
+    local explicit_uses="[?][[:space:]]*[\"']?uses"
+    # A double-quoted key with an escape in it could spell anything.
+    local escaped='"[^"]*\\[^"]*"[[:space:]]*:'
+
+    if [[ $text =~ $comment ]]; then
+        text="${BASH_REMATCH[1]}"
+    fi
+
+    shopt -s nocasematch
+    if [[ $text =~ $key || $text =~ $quoted || $text =~ $explicit ||
+        $text =~ $explicit_uses || $text =~ $escaped ]]; then
+        found=0
+    fi
+    shopt -u nocasematch
+    return "$found"
+}
+
+# DESC: Checks the value of one uses entry, following a local reference.
+# ARGS: $1: file, $2: line number, $3: the value without quotes
+function check_reference() {
+    local file="$1" number="$2" value="$3" path action found=''
+    local image='^docker://.+@sha256:[0-9a-fA-F]{64}$'
+    local commit='^[^[:space:]]+@[0-9a-fA-F]{40}$'
+
+    if [[ $value == *\\* ]]; then
+        fail "$file" "$number" "cannot read this uses entry: $value"
+    elif [[ $value == ./* ]]; then
+        path="${value%/}"
+        if [[ -f $path && ($path == *.yml || $path == *.yaml) ]]; then
+            check_file "$path"
+            return 0
+        fi
+        for action in "$path/action.yml" "$path/action.yaml"; do
+            if [[ -f $action ]]; then
+                found=true
+                check_file "$action"
+            fi
+        done
+        [[ -n $found ]] || fail "$file" "$number" "no local action or workflow at $value"
+    elif [[ $value == docker://* ]]; then
+        [[ $value =~ $image ]] || fail "$file" "$number" "image not pinned to a digest: $value"
+    else
+        [[ $value =~ $commit ]] || fail "$file" "$number" "not pinned to a commit SHA: $value"
+    fi
+}
+
+# DESC: Checks every uses entry in one file, once.
+# ARGS: $1: the file
+# SC2094: the file is only read; its name is passed on for the messages.
+# SC2310: hides_uses is a predicate, so its status is the answer.
+# shellcheck disable=SC2094,SC2310
+function check_file() {
+    local file="$1" line value number=0
+    local comment_line='^[[:space:]]*#'
+    # uses: value, with the value bare or quoted, then at most a comment.
+    local plain="^[[:space:]]*(-[[:space:]]+)?uses:[[:space:]]+(\"[^\"]*\"|'[^']*'|[^[:space:]\"'#]+)([[:space:]]+#.*)?[[:space:]]*$"
+
+    case "$seen" in
+        *$'\n'"$file"$'\n'*) return 0 ;;
+        *) seen+="$file"$'\n' ;;
+    esac
+    verbose_print "Checking $file"
+
+    while IFS= read -r line || [[ -n $line ]]; do
+        number=$((number + 1))
+        line="${line%$'\r'}"
+        if [[ $line == *$'\r'* ]]; then
+            fail "$file" "$number" 'cannot read a line break that is a lone carriage return'
+        elif [[ $line =~ $comment_line ]]; then
+            continue
+        elif [[ $line =~ $plain ]]; then
+            value="${BASH_REMATCH[2]}"
+            if [[ $value == \"*\" || $value == \'*\' ]]; then
+                value="${value:1:${#value}-2}"
+            fi
+            check_reference "$file" "$number" "$value"
+        elif hides_uses "$line"; then
+            fail "$file" "$number" 'cannot read this uses entry; write it as "uses: value" on one line'
+        fi
+    done < "$file"
+}
+
+function main() {
+    trap 'script_trap_err "$?" "$LINENO" "$BASH_COMMAND"' ERR
+    trap script_trap_exit EXIT
+
+    script_init "$@"
+    parse_params "$@"
+    cron_init
+    colour_init
+
+    local file found=''
+    failures=0
+    seen=$'\n'
+    shopt -s nullglob dotglob
+    for file in "$workflow_dir"/*.yml "$workflow_dir"/*.yaml; do
+        found=true
+        check_file "$file"
+    done
+
+    [[ -n $found ]] || script_exit "no workflow files in $workflow_dir" 1
+    [[ $failures -eq 0 ]] || exit 1
+}
+
+if ! (return 0 2> /dev/null); then
+    main "$@"
+fi

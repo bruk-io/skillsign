@@ -1,0 +1,155 @@
+"""Run scripts/check-pins on temporary workflow directories."""
+
+import subprocess
+from pathlib import Path
+
+import pytest
+
+pytestmark = pytest.mark.integration
+
+SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "check-pins"
+SHA = "0123456789abcdef0123456789abcdef01234567"
+DIGEST = "sha256:" + "ab" * 32
+HEADER = "jobs:\n  a:\n    steps:\n"
+
+
+def run(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    """Run the script from the directory that local references start at."""
+    return subprocess.run(
+        [str(SCRIPT), *args], cwd=root, check=False, capture_output=True, text=True
+    )
+
+
+def write(root: Path, name: str, text: str) -> None:
+    """Write a file below the root."""
+    path = root / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(text.encode())
+
+
+def workflow(root: Path, step: str) -> subprocess.CompletedProcess[str]:
+    """Check a workflow whose only step, on line 4, is the one given."""
+    write(root, ".github/workflows/ci.yml", HEADER + step + "\n")
+    return run(root)
+
+
+@pytest.mark.parametrize(
+    "step",
+    [
+        f"      - uses: actions/checkout@{SHA}",
+        f"      - uses: actions/checkout@{SHA} # v7.0.1",
+        f'      - uses: "actions/checkout@{SHA}" # v7.0.1',
+        f"      - uses: 'actions/checkout@{SHA}'",
+        f"        uses: owner/repo/path@{SHA}\r",
+        f"      - uses: docker://alpine@{DIGEST}",
+        "      # - uses: actions/checkout@v4",
+        "      - run: make # uses: nothing",
+        "      - run: echo statuses: write",
+    ],
+)
+def test_pinned_or_irrelevant_line_passes(tmp_path: Path, step: str) -> None:
+    result = workflow(tmp_path, step)
+
+    assert (result.returncode, result.stdout, result.stderr) == (0, "", "")
+
+
+@pytest.mark.parametrize(
+    "step",
+    [
+        "      - uses: actions/checkout@v4",
+        "      - uses: actions/checkout@main",
+        "      - uses: actions/checkout@0123456",
+        "      - uses: actions/checkout",
+        f"      - uses: actions/checkout@{SHA}8",
+        f"      - uses: actions/checkout@{SHA}-rc",
+        f"      - uses: actions/checkout@{SHA}#v4",
+        '      - uses: "actions/checkout@v4"',
+        "      - uses: docker://alpine:3",
+        f"      - uses: docker://alpine@{SHA}",
+    ],
+)
+def test_unpinned_reference_fails(tmp_path: Path, step: str) -> None:
+    result = workflow(tmp_path, step)
+
+    assert result.returncode == 1
+    assert result.stdout.startswith(".github/workflows/ci.yml:4: ")
+
+
+@pytest.mark.parametrize(
+    "step",
+    [
+        "      - {uses: actions/checkout@v4}",
+        "      - {name: 'a #', uses: actions/checkout@v4}",
+        '      - "uses": actions/checkout@v4',
+        "      - 'uses' : actions/checkout@v4",
+        "      - uses : actions/checkout@v4",
+        "      - Uses: actions/checkout@v4",
+        "      - uses:\n          actions/checkout@v4",
+        "      - ? uses\n        : actions/checkout@v4",
+        "      - ?\n          uses\n        : actions/checkout@v4",
+        '      - "u\\x73es": actions/checkout@v4',
+        f"      - name: a\r        uses: actions/checkout@{SHA}",
+    ],
+)
+def test_uses_in_another_form_fails(tmp_path: Path, step: str) -> None:
+    result = workflow(tmp_path, step)
+
+    assert result.returncode == 1
+    assert result.stdout.startswith(".github/workflows/ci.yml:4: ")
+
+
+def test_every_failure_is_reported_in_yaml_files_too(tmp_path: Path) -> None:
+    write(tmp_path, "flows/a.yml", "- uses: a/b@v1\n- uses: a/b@v2\n")
+    write(tmp_path, "flows/b.yaml", "- uses: a/b@v3")
+
+    result = run(tmp_path, "flows")
+
+    assert result.returncode == 1
+    where = [line.split(": ")[0] for line in result.stdout.splitlines()]
+    assert where == ["flows/a.yml:1", "flows/a.yml:2", "flows/b.yaml:1"]
+
+
+@pytest.mark.parametrize("name", ["action.yml", "action.yaml"])
+def test_local_action_using_a_tagged_one_fails(tmp_path: Path, name: str) -> None:
+    write(tmp_path, f".github/actions/outer/{name}", "- uses: ./inner\n")
+    write(tmp_path, "inner/action.yml", "- uses: a/b@v1\n- uses: ./inner\n")
+
+    result = workflow(tmp_path, "      - uses: ./.github/actions/outer")
+
+    assert result.returncode == 1
+    assert result.stdout.splitlines() == [
+        "./inner/action.yml:1: not pinned to a commit SHA: a/b@v1"
+    ]
+
+
+def test_local_workflow_is_followed(tmp_path: Path) -> None:
+    write(tmp_path, "shared/build.yml", "- uses: a/b@v1\n")
+
+    result = workflow(tmp_path, "      - uses: ./shared/build.yml")
+
+    assert result.returncode == 1
+    assert result.stdout.startswith("./shared/build.yml:1: ")
+
+
+def test_missing_local_action_fails(tmp_path: Path) -> None:
+    result = workflow(tmp_path, "      - uses: ./.github/actions/gone")
+
+    assert result.returncode == 1
+    assert result.stdout.startswith(".github/workflows/ci.yml:4: ")
+
+
+@pytest.mark.parametrize("make", [True, False])
+def test_directory_without_workflows_fails(tmp_path: Path, make: bool) -> None:
+    if make:
+        (tmp_path / ".github" / "workflows").mkdir(parents=True)
+
+    result = run(tmp_path)
+
+    assert result.returncode == 1
+    assert "no workflow files" in result.stderr
+
+
+def test_repository_workflows_are_pinned() -> None:
+    result = run(SCRIPT.parents[1])
+
+    assert (result.returncode, result.stdout, result.stderr) == (0, "", "")
