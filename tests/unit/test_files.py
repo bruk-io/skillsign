@@ -200,7 +200,66 @@ def test_pattern_over_too_many_linked_paths_raises(tmp_path: Path) -> None:
         for other in names:
             if other != name:
                 (tmp_path / name / f"to-{other}").symlink_to(tmp_path / other)
-    _assert_exit_10(tmp_path, "**/SKILL.md")
+    with pytest.raises(SkillSignError) as exc_info:
+        expand_paths([f"{tmp_path}/**/SKILL.md"], max_repeats=20)
+    assert exc_info.value.exit_code == 10
+
+
+@pytest.mark.parametrize("pattern", ["skills/**/*.md", "skills/*/SKILL.md"])
+def test_existing_directory_above_a_pattern_is_searched_as_typed(
+    tmp_path: Path, pattern: str
+) -> None:
+    _touch(tmp_path, "proj[1]/skills/x/SKILL.md")
+    assert _expand(tmp_path, f"proj[1]/{pattern}") == ["proj[1]/skills/x/SKILL.md"]
+
+
+@pytest.mark.parametrize(
+    "arg",
+    [
+        "proj[1]/skills/**/*.md",
+        "proj[1]/skills/*/SKILL.md",
+        "proj[1]/skills/x/SKILL.md",
+        "proj[1]/skills/x/missing.md",
+    ],
+)
+def test_directory_name_that_also_matches_another_directory_raises(
+    tmp_path: Path, arg: str
+) -> None:
+    _touch(tmp_path, "proj[1]/skills/x/notes.txt", "proj1/skills/x/SKILL.md")
+    (tmp_path / "proj1" / "skills" / "x" / "missing.md").write_text("# skill\n")
+    _assert_exit_10(tmp_path, arg)
+
+
+def test_missing_file_below_a_bracketed_directory_raises(tmp_path: Path) -> None:
+    _touch(tmp_path, "proj[1]/skills/x/notes.txt")
+    _assert_exit_10(tmp_path, "proj[1]/skills/x/SKILL.md")
+
+
+def test_escaped_directory_name_picks_it_over_the_other_match(tmp_path: Path) -> None:
+    _touch(tmp_path, "proj[1]/skills/x/SKILL.md", "proj1/skills/x/SKILL.md")
+    assert _expand(tmp_path, "proj[[]1]/skills/*/SKILL.md") == [
+        "proj[1]/skills/x/SKILL.md"
+    ]
+
+
+@pytest.mark.parametrize("name", ["*", "?"])
+def test_directory_named_as_a_wildcard_does_not_narrow_the_search(
+    tmp_path: Path, name: str
+) -> None:
+    _touch(tmp_path, f"skills/{name}/SKILL.md", "skills/a/SKILL.md")
+    _assert_exit_10(tmp_path, f"skills/{name}/SKILL.md.bak")
+    _assert_exit_10(tmp_path, f"skills/{name}/*.md")
+
+
+def test_directory_named_double_star_does_not_narrow_the_search(
+    tmp_path: Path,
+) -> None:
+    _touch(tmp_path, "skills/**/SKILL.md", "skills/loose.md", "skills/a/SKILL.md")
+    assert _expand(tmp_path, "skills/**/*.md") == [
+        "skills/**/SKILL.md",
+        "skills/a/SKILL.md",
+        "skills/loose.md",
+    ]
 
 
 @pytest.mark.parametrize("link", ["deploy[1]/SKILL.md", "deploy[1]"])
