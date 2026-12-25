@@ -1,5 +1,6 @@
 """Unit tests for the trust policy: parsing and evaluation on plain values."""
 
+import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -376,3 +377,61 @@ def test_effective_mode_refuses(
         effective_mode(policy, strict=strict, offline=offline, offline_age_skip=skip)
 
     assert error.value.exit_code == 10
+
+
+_HIDING = [
+    ("\r", "U+000D"),
+    ("\x85", "U+0085"),
+    ("\u2028", "U+2028"),
+    ("\u2029", "U+2029"),
+]
+
+
+@pytest.mark.parametrize(("break_", "code"), _HIDING)
+def test_parse_refuses_an_allow_rule_hidden_in_a_comment(
+    break_: str, code: str
+) -> None:
+    hidden = f"# old{break_}  - allow:{break_}      signer_org: evil\n"
+
+    with pytest.raises(
+        SkillSignError, match=f"line 7 holds {re.escape(code)}"
+    ) as error:
+        _parse(_VALID + hidden)
+
+    assert error.value.exit_code == 10
+
+
+@pytest.mark.parametrize(("break_", "code"), _HIDING)
+def test_parse_refuses_a_deny_rule_narrowed_by_a_comment(
+    break_: str, code: str
+) -> None:
+    text = (
+        _HEAD
+        + "rules:\n  - deny:\n      signer_org: acme\n"
+        + f"# was{break_}      skill_id: {_SKILL}\n"
+    )
+
+    with pytest.raises(SkillSignError, match=f"line 6 holds {re.escape(code)}"):
+        _parse(text)
+
+
+@pytest.mark.parametrize(
+    "character", ["\x00", "\x0b", "\x0c", "\x1b", "\x7f", "\u200b", "\u202e", "\ufeff"]
+)
+def test_parse_refuses_other_hidden_characters(character: str) -> None:
+    code = f"U\\+{ord(character):04X}"
+
+    with pytest.raises(SkillSignError, match=f"line 7 holds {code}"):
+        _parse(_VALID + f"# a{character}b\n")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        _VALID.replace("\n", "\r\n"),
+        "\ufeff" + _VALID,
+        _VALID + "#\ta tab, and an accent: caf\u00e9\n",
+    ],
+)
+def test_parse_accepts_what_editors_write(text: str) -> None:
+    assert _parse(text) == _parse(_VALID)
