@@ -30,7 +30,9 @@ views {
     skillsign.cli.verificationEngine -> skillConsumer {
       title 'IDENTITY_MISMATCH, exit code 1'
       notes '''
-        The signature is genuine or not, but not by whom you named.
+        The signature, timestamp and certificate chain passed, but the
+        certificate's identity or issuer is not the expected one, or its
+        identity differs from the signer in the sidecar.
       '''
     }
   }
