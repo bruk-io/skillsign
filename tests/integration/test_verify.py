@@ -22,7 +22,11 @@ from cryptography.hazmat.primitives.hashes import SHA256
 
 from skillsign.domain.digest import compute_skill_digest
 from skillsign.domain.errors import SkillSignError
-from skillsign.domain.verify import ExpectedSigner, VerificationResult, exit_code_for
+from skillsign.domain.identity import ExpectedSigner
+from skillsign.domain.verify import (
+    VerificationResult,
+    exit_code_for,
+)
 from skillsign.presentation.skills import read_skill_tree
 from tests.adapters import log_entry_from_sidecar, read_sidecar, verify_skill
 from tests.conftest import (

@@ -355,7 +355,8 @@ def verify(
     SKILL.md of its own is one skill. One without also checks the other *.md
     files directly in it, which are reported because they cannot be signed.
     """
-    from skillsign.domain.verify import ExpectedSigner, exit_code_for
+    from skillsign.domain.identity import ExpectedSigner
+    from skillsign.domain.verify import exit_code_for
     from skillsign.presentation.skills import expand_paths
     from skillsign.presentation.verify import verify_skill
 
