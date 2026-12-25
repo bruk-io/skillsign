@@ -8,7 +8,6 @@ from skillsign.digest import (
     EntryDifferences,
     FileEntry,
     compare_entries,
-    compute_digest,
     compute_skill_digest,
     escape_path,
     is_valid_path,
@@ -191,64 +190,6 @@ def test_skill_version_del_char_rejected() -> None:
         validate_skill_version("v1.0\x7f")
 
 
-# --- Digest computation ---
-
-
-def test_known_test_vector() -> None:
-    canonical = b"# Hello\n"
-    skill_id = "github.com/example-org/my-skill"
-    skill_version = "1.0.0"
-    digest = compute_digest(canonical, skill_id, skill_version)
-    expected = bytes.fromhex(
-        "b40d88ef422d3ff31afe31b422209f819d2f640ec8533c591ec8e5c30e92126d"
-    )
-    assert digest == expected
-
-
-def test_digest_is_32_bytes() -> None:
-    digest = compute_digest(b"content\n", "github.com/org/skill", "1.0.0")
-    assert len(digest) == 32
-
-
-def test_different_skill_id_different_digest() -> None:
-    canonical = b"same content\n"
-    d1 = compute_digest(canonical, "github.com/org/skill-a", "1.0.0")
-    d2 = compute_digest(canonical, "github.com/org/skill-b", "1.0.0")
-    assert d1 != d2
-
-
-def test_different_version_different_digest() -> None:
-    canonical = b"same content\n"
-    d1 = compute_digest(canonical, "github.com/org/skill", "1.0.0")
-    d2 = compute_digest(canonical, "github.com/org/skill", "2.0.0")
-    assert d1 != d2
-
-
-def test_case_sensitive_skill_id() -> None:
-    canonical = b"content\n"
-    d1 = compute_digest(canonical, "github.com/Org/skill", "1.0.0")
-    d2 = compute_digest(canonical, "github.com/org/skill", "1.0.0")
-    assert d1 != d2
-
-
-def test_canonical_bytes_null_byte_rejected() -> None:
-    with pytest.raises(SkillSignError, match="null") as exc_info:
-        compute_digest(b"content\x00\n", "github.com/org/skill", "1.0.0")
-    assert exc_info.value.exit_code == 10
-
-
-def test_skill_version_null_byte_rejected() -> None:
-    with pytest.raises(SkillSignError, match="null bytes") as exc_info:
-        compute_digest(b"content\n", "github.com/org/skill", "1.0\x000")
-    assert exc_info.value.exit_code == 10
-
-
-def test_skill_version_whitespace_trimmed() -> None:
-    d1 = compute_digest(b"c\n", "github.com/org/skill", "1.0.0")
-    d2 = compute_digest(b"c\n", "github.com/org/skill", "  1.0.0  ")
-    assert d1 == d2
-
-
 # --- version 2: the file list and its digest ---
 
 _SKILL = FileEntry("SKILL.md", "a" * 64, executable=False)
@@ -376,3 +317,22 @@ def test_escape_path_escapes_what_disguises_output(text: str, escaped: str) -> N
 def test_escape_path_keeps_ordinary_text() -> None:
     text = "dir/caf\u00e9 \\ \u00a0 \U0001f600.md"
     assert escape_path(text) == text
+
+
+@pytest.mark.parametrize(
+    ("skill_id", "version"),
+    [
+        ("github.com/org/other", "1.0.0"),
+        ("github.com/Org/skill", "1.0.0"),
+        ("github.com/org/skill", "2.0.0"),
+    ],
+)
+def test_skill_digest_covers_id_and_version(skill_id: str, version: str) -> None:
+    signed = compute_skill_digest([_SKILL], "github.com/org/skill", "1.0.0")
+    assert compute_skill_digest([_SKILL], skill_id, version) != signed
+
+
+@pytest.mark.parametrize("skill_id", ["github.com\n/org/skill", "github.com/org/a\n/b"])
+def test_skill_id_with_a_newline_rejected(skill_id: str) -> None:
+    with pytest.raises(SkillSignError):
+        validate_skill_id(skill_id)

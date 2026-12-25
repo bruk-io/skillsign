@@ -2,31 +2,83 @@
 
 Writer: Assembles sidecar dict into YAML and writes atomically.
 Reader: Parses .skillsign files with strict YAML restrictions and field validation.
+
+The bytes of a sidecar are not signed, so the reader accepts only the exact
+layout that the writer produces.
 """
 
 import base64
 import contextlib
 import datetime
+import errno
+import json
 import os
 import re
+import stat
 import tempfile
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from strictyaml import Int, Map, Str, YAMLError, load
+from cryptography import x509
+from strictyaml import Int, Map, Seq, Str, load
 from strictyaml import Optional as StrictOptional
 
-from skillsign.digest import validate_skill_id, validate_skill_version
-from skillsign.errors import MalformedSidecarError, SkillSignError
+from skillsign.digest import (
+    FileEntry,
+    escape_path,
+    is_valid_path,
+    validate_skill_id,
+    validate_skill_version,
+)
+from skillsign.errors import (
+    MalformedSidecarError,
+    SidecarNotRegularError,
+    SidecarTooLargeError,
+    SkillSignError,
+)
 
 # --- Constants ---
 
-_MAX_SIDECAR_SIZE = 65_536  # 64KB
+_SIDECAR_VERSION = 2
+_MAX_SIDECAR_SIZE = 512 * 1024
 _MAX_SIGNER_URL_LENGTH = 2048
-_HEX64_PATTERN = re.compile(r"^[0-9a-f]{64}$")
-_DIGEST_PATTERN = re.compile(r"^sha256:[0-9a-f]{64}$")
-_TIMESTAMP_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$")
+_MAX_FILES = 1_000
+_MAX_PEM_LINES = 200
+_HEX64_PATTERN = re.compile(r"[0-9a-f]{64}")
+_DIGEST_PATTERN = re.compile(r"sha256:[0-9a-f]{64}")
+_TIMESTAMP_PATTERN = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z")
+_OPEN_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+
+# What the layout check accepts, one line at a time
+_VERSION_LINE = re.compile(rb"^version: ([0-9]+)\r*$", re.MULTILINE)
+_SCALAR_KEYS = frozenset(
+    {
+        "version",
+        "skill_id",
+        "skill_version",
+        "signer",
+        "timestamp",
+        "digest",
+        "rekor_log_id",
+        "rekor_log_index",
+        "rekor_timestamp",
+        "rekor_set",
+        "signature",
+    }
+)
+_PEM_KEYS = frozenset({"certificate", "certificate_chain"})
+# A writer's scalar never starts a flow collection, which is costly to parse
+_SCALAR_LINE = re.compile(r"([a-z_]+): [^\[{ ].*")
+_PATH_PREFIX = "  - path: "
+_FILE_LINE = re.compile(
+    r'  - path: ".*"|    sha256: [0-9a-f]{64}|    executable: (?:true|false)'
+)
+# Characters that JSON leaves raw and YAML does not keep in a quoted scalar
+_YAML_ESCAPES = str.maketrans(
+    {c: f"\\u{ord(c):04x}" for c in "\u2028\u2029\ufeff\ufffe\uffff"}
+)
 
 _SIDECAR_SCHEMA = Map(
     {
@@ -43,6 +95,7 @@ _SIDECAR_SCHEMA = Map(
         "certificate": Str(),
         StrictOptional("certificate_chain"): Str(),
         "signature": Str(),
+        "files": Seq(Map({"path": Str(), "sha256": Str(), "executable": Str()})),
     }
 )
 
@@ -56,15 +109,21 @@ def write_sidecar(sidecar_data: dict[str, Any], output_path: Path) -> None:
     Writes fields in the canonical order defined by Section 6.1:
     version, skill_id, skill_version, signer, timestamp, digest,
     rekor_log_id, rekor_timestamp, rekor_set, certificate,
-    certificate_chain (if present), signature.
+    certificate_chain (if present), signature, files.
 
     PEM fields (certificate, certificate_chain) use YAML literal block
-    scalar style. All other fields are plain scalars on a single line.
+    scalar style, and each file path is a double-quoted scalar. All other
+    fields are plain scalars on a single line.
 
     Raises:
         SkillSignError: The sidecar cannot be written.
     """
     yaml_content = _build_yaml(sidecar_data)
+    size = len(yaml_content.encode("utf-8"))
+    if size > _MAX_SIDECAR_SIZE:
+        raise SkillSignError(
+            f"Sidecar would be {size} bytes, over the 512 KiB limit", exit_code=10
+        )
 
     tmp_path: Path | None = None
     try:
@@ -72,7 +131,7 @@ def write_sidecar(sidecar_data: dict[str, Any], output_path: Path) -> None:
         fd, tmp_str = tempfile.mkstemp(dir=dir_path, suffix=".skillsign.tmp")
         tmp_path = Path(tmp_str)
         try:
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
+            with os.fdopen(fd, "w", encoding="utf-8", newline="") as f:
                 f.write(yaml_content)
         except BaseException:
             # fdopen takes ownership of fd; if it fails, fd may still be open
@@ -112,6 +171,7 @@ def _build_yaml(data: dict[str, Any]) -> str:
         _append_literal_block(lines, "certificate_chain", data["certificate_chain"])
 
     _append_scalar(lines, "signature", data["signature"])
+    _append_files(lines, data["files"])
 
     return "\n".join(lines) + "\n"
 
@@ -148,6 +208,16 @@ def _append_literal_block(lines: list[str], key: str, pem: str) -> None:
     lines.append(f"{key}: |")
     for pem_line in pem.splitlines():
         lines.append(f"  {pem_line}")
+
+
+def _append_files(lines: list[str], entries: Sequence[FileEntry]) -> None:
+    """Append the file list in block style."""
+    lines.append("files:")
+    for entry in entries:
+        path = json.dumps(entry.path, ensure_ascii=False).translate(_YAML_ESCAPES)
+        lines.append(f"{_PATH_PREFIX}{path}")
+        lines.append(f"    sha256: {entry.sha256}")
+        lines.append(f"    executable: {'true' if entry.executable else 'false'}")
 
 
 # --- Reader ---
@@ -237,7 +307,7 @@ def _validate_timestamp(ts: str) -> None:
     Raises:
         MalformedSidecarError: The value is invalid.
     """
-    if not _TIMESTAMP_PATTERN.match(ts):
+    if not _TIMESTAMP_PATTERN.fullmatch(ts):
         raise MalformedSidecarError(
             f"timestamp must be ISO 8601 UTC with Z suffix (got {ts!r})"
         )
@@ -255,7 +325,7 @@ def _validate_digest(digest: str) -> None:
     Raises:
         MalformedSidecarError: The value is invalid.
     """
-    if not _DIGEST_PATTERN.match(digest):
+    if not _DIGEST_PATTERN.fullmatch(digest):
         raise MalformedSidecarError(
             "digest must be 'sha256:' followed by 64 lowercase hex characters"
         )
@@ -267,7 +337,7 @@ def _validate_rekor_log_id(log_id: str) -> None:
     Raises:
         MalformedSidecarError: The value is invalid.
     """
-    if not _HEX64_PATTERN.match(log_id):
+    if not _HEX64_PATTERN.fullmatch(log_id):
         raise MalformedSidecarError(
             "rekor_log_id must be exactly 64 lowercase hex characters"
         )
@@ -310,32 +380,174 @@ def _validate_pem(value: str, field_name: str) -> None:
         raise MalformedSidecarError(f"{field_name} must contain PEM CERTIFICATE footer")
 
 
+def _read_regular_file(path: Path) -> bytes:
+    """Return the first bytes of a regular file, one more than the size limit.
+
+    Nothing is read from a link or a special file, and nothing blocks on one.
+
+    Raises:
+        SidecarNotRegularError: The path is not a regular file.
+        SkillSignError: The file is missing or cannot be read.
+    """
+    refusal = f"sidecar is not a regular file: {escape_path(str(path))}"
+    try:
+        if not stat.S_ISREG(os.lstat(path).st_mode):
+            raise SidecarNotRegularError(refusal)
+        fd = os.open(path, _OPEN_FLAGS)
+        try:
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                raise SidecarNotRegularError(refusal)
+            raw = bytearray()
+            while chunk := os.read(fd, _MAX_SIDECAR_SIZE + 1 - len(raw)):
+                raw += chunk
+        finally:
+            os.close(fd)
+    except FileNotFoundError as e:
+        raise SkillSignError(
+            f"Sidecar not found: {escape_path(str(path))}", exit_code=10
+        ) from e
+    except OSError as e:
+        # The file was replaced by a link since lstat
+        if e.errno == errno.ELOOP:
+            raise SidecarNotRegularError(refusal) from e
+        raise SkillSignError(f"Cannot read sidecar: {e.strerror}", exit_code=10) from e
+    return bytes(raw)
+
+
+def _require_current_version(raw: bytes, sidecar_name: str) -> None:
+    """Read the version before anything else about a sidecar is judged.
+
+    Raises:
+        MalformedSidecarError: It is not version 2.
+    """
+    versions = _VERSION_LINE.findall(raw)
+    if len(versions) != 1:
+        raise MalformedSidecarError("sidecar must have exactly one version line")
+    if versions[0] == b"1":
+        raise MalformedSidecarError(_version_1_message(sidecar_name))
+    if versions[0] != str(_SIDECAR_VERSION).encode():
+        raise MalformedSidecarError(f"unknown sidecar version: {versions[0].decode()}")
+
+
+def _version_1_message(sidecar_name: str) -> str:
+    """Return what to do about a version 1 sidecar of this name."""
+    message = (
+        "sidecar version 1 signs only SKILL.md and is no longer accepted, "
+        "so nothing was verified. "
+    )
+    if sidecar_name.casefold() != "skill.md.skillsign":
+        return message + (
+            "Only a SKILL.md can be signed, and this sidecar is beside another "
+            "file: remove it with 'skillsign unsign'"
+        )
+    return message + (
+        "If you use this skill, get a newly signed copy from its author. If you "
+        "are the author, review every file of the skill, then run "
+        "'skillsign sign --force'"
+    )
+
+
+def _require_writer_layout(text: str) -> None:
+    """Check every line against what the writer produces, before any parsing.
+
+    This bounds what a crafted sidecar can cost to parse.
+
+    Raises:
+        MalformedSidecarError: A line is one the writer does not produce.
+        SidecarTooLargeError: It lists more files than a skill may have.
+    """
+    lines = text.removesuffix("\n").split("\n")
+    seen: set[str] = set()
+    block: str | None = None
+    block_lines = 0
+    files = 0
+    for number, line in enumerate(lines, start=1):
+        refusal = f"line {number} of the sidecar is not as sign writes it"
+        if not line.startswith(" "):
+            key = line.partition(":")[0]
+            if key in _PEM_KEYS and line == f"{key}: |" or line == "files:":
+                block, block_lines = key, 0
+            elif _SCALAR_LINE.fullmatch(line) and key in _SCALAR_KEYS:
+                block = None
+            else:
+                raise MalformedSidecarError(refusal)
+            if key in seen:
+                raise MalformedSidecarError(f"sidecar repeats {key}")
+            seen.add(key)
+        elif block in _PEM_KEYS:
+            block_lines += 1
+            if not line.startswith("  ") or block_lines > _MAX_PEM_LINES:
+                raise MalformedSidecarError(refusal)
+        elif block == "files" and _FILE_LINE.fullmatch(line):
+            files += line.startswith(_PATH_PREFIX)
+            if files > _MAX_FILES:
+                raise SidecarTooLargeError(
+                    f"sidecar lists more than {_MAX_FILES} files"
+                )
+        else:
+            raise MalformedSidecarError(refusal)
+
+
+def _parse_files(items: list[dict[str, str]]) -> tuple[FileEntry, ...]:
+    """Return the file list of a parsed sidecar.
+
+    Raises:
+        MalformedSidecarError: A path or hash is bad, or the list is not one
+            that sign writes: sorted by path, with no path twice.
+    """
+    entries: list[FileEntry] = []
+    for item in items:
+        path = item["path"]
+        if not is_valid_path(path):
+            raise MalformedSidecarError(f"invalid path in files: {escape_path(path)}")
+        if entries and path <= entries[-1].path:
+            raise MalformedSidecarError(
+                f"files is repeated or out of order at: {escape_path(path)}"
+            )
+        if not _HEX64_PATTERN.fullmatch(item["sha256"]):
+            raise MalformedSidecarError("sha256 must be 64 lowercase hex characters")
+        if item["executable"] not in ("true", "false"):
+            raise MalformedSidecarError("executable must be true or false")
+        entries.append(FileEntry(path, item["sha256"], item["executable"] == "true"))
+    return tuple(entries)
+
+
+def _require_parsable_certificate(pem: str, field_name: str) -> None:
+    """Require a certificate whose parts can all be read.
+
+    Raises:
+        MalformedSidecarError: It cannot be parsed.
+    """
+    try:
+        for cert in x509.load_pem_x509_certificates(pem.encode()):
+            _ = cert.subject, cert.issuer, cert.extensions, cert.public_key()
+    except Exception as e:
+        raise MalformedSidecarError(f"{field_name} cannot be parsed: {e}") from e
+
+
 def read_sidecar(sidecar_path: Path) -> dict[str, Any]:
     """Read and validate a .skillsign sidecar file per Section 6.2.
 
     Parse with YAML 1.2 semantics and Section 6.1 restrictions:
     no duplicate keys, no anchors/aliases, no tags, no multi-document streams,
-    max 64KB file size. Validate all required fields.
+    max 512 KiB file size. Validate all required fields, and require the bytes
+    to be exactly what the writer makes of them.
 
-    Returns a dict with all parsed and validated sidecar fields.
+    Returns a dict with all parsed and validated sidecar fields. A sidecar that
+    is a link or a special file is a SidecarNotRegularError, and one that is
+    missing or cannot be read is a SkillSignError with exit code 10.
 
     Raises:
-        SkillSignError: The sidecar cannot be read.
+        SidecarTooLargeError: It is past the size or file limit.
         MalformedSidecarError: Its content is invalid.
     """
-    # Read raw bytes for size check
-    try:
-        raw = sidecar_path.read_bytes()
-    except FileNotFoundError as e:
-        raise SkillSignError(f"Sidecar not found: {sidecar_path}", exit_code=10) from e
-    except OSError as e:
-        raise SkillSignError(f"Cannot read sidecar: {e}", exit_code=10) from e
+    raw = _read_regular_file(sidecar_path)
 
     # Size check (Section 6.1)
     if len(raw) > _MAX_SIDECAR_SIZE:
-        raise MalformedSidecarError(
-            f"sidecar exceeds 64KB size limit ({len(raw)} bytes)"
-        )
+        raise SidecarTooLargeError("sidecar exceeds the 512 KiB size limit")
+
+    _require_current_version(raw, sidecar_path.name)
 
     # Decode as UTF-8
     try:
@@ -343,18 +555,20 @@ def read_sidecar(sidecar_path: Path) -> dict[str, Any]:
     except UnicodeDecodeError as e:
         raise MalformedSidecarError(f"sidecar contains invalid UTF-8: {e}") from e
 
+    _require_writer_layout(text)
+
     # Parse with strictyaml (enforces YAML 1.2, rejects duplicates,
-    # anchors, aliases, tags, and multi-document streams)
+    # anchors, aliases, tags, and multi-document streams). It can fail with
+    # other errors than its own, such as on a raw U+FFFE.
     try:
         parsed = load(text, _SIDECAR_SCHEMA)
-    except YAMLError as e:
+    except Exception as e:
         raise MalformedSidecarError(f"invalid sidecar YAML: {e}") from e
 
     data = parsed.data
 
-    # version: must be integer 1
     version = data["version"]
-    if version != 1:
+    if version != _SIDECAR_VERSION:
         raise MalformedSidecarError(f"unknown sidecar version: {version}")
 
     # skill_id: reuse validate_skill_id from digest.py
@@ -399,14 +613,26 @@ def read_sidecar(sidecar_path: Path) -> dict[str, Any]:
 
     # certificate: must contain PEM header/footer
     _validate_pem(data["certificate"], "certificate")
+    _require_parsable_certificate(data["certificate"], "certificate")
 
     # certificate_chain: optional; if present, must contain PEM content
     cert_chain: str | None = data.get("certificate_chain")
     if cert_chain is not None:
         _validate_pem(cert_chain, "certificate_chain")
+        _require_parsable_certificate(cert_chain, "certificate_chain")
 
     # signature: non-empty Base64
     _validate_base64(data["signature"], "signature")
+
+    files = _parse_files(data["files"])
+
+    # The values as parsed, so that nothing trimmed or reread can differ
+    try:
+        written = _build_yaml({**data, "files": files})
+    except SkillSignError as e:
+        raise MalformedSidecarError(str(e)) from e
+    if written != text:
+        raise MalformedSidecarError("sidecar is not exactly as sign writes it")
 
     result: dict[str, Any] = {
         "version": version,
@@ -421,6 +647,7 @@ def read_sidecar(sidecar_path: Path) -> dict[str, Any]:
         "rekor_set": data["rekor_set"],
         "certificate": data["certificate"],
         "signature": data["signature"],
+        "files": files,
     }
     if cert_chain is not None:
         result["certificate_chain"] = cert_chain

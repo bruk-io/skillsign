@@ -8,7 +8,7 @@ Subsequent test runs within 24h reuse the cache — no browser prompt needed.
 import json
 import os
 import time
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -76,6 +76,8 @@ def _load_cached() -> SignedArtifacts | None:
         raw = json.loads(_CACHE_FILE.read_text())
         if time.time() - raw["timestamp"] > _CACHE_MAX_AGE:
             return None
+        if raw["sidecar_fields"]["version"] != 2:
+            return None
         return SignedArtifacts(
             skill_content=raw["skill_content"],
             manifest_content=raw["manifest_content"],
@@ -90,6 +92,10 @@ def _load_cached() -> SignedArtifacts | None:
 def _save_cache(artifacts: SignedArtifacts) -> None:
     """Save artifacts to disk cache."""
     _CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    # The file list is dataclasses, which JSON cannot hold
+    fields = artifacts.sidecar_fields | {
+        "files": [asdict(entry) for entry in artifacts.sidecar_fields["files"]]
+    }
     _CACHE_FILE.write_text(
         json.dumps(
             {
@@ -98,7 +104,7 @@ def _save_cache(artifacts: SignedArtifacts) -> None:
                 "manifest_content": artifacts.manifest_content,
                 "sidecar_text": artifacts.sidecar_text,
                 "signer": artifacts.signer,
-                "sidecar_fields": artifacts.sidecar_fields,
+                "sidecar_fields": fields,
             },
             indent=2,
         )
@@ -146,6 +152,7 @@ def setup_signed_copy(signed: SignedArtifacts, dest: Path) -> Path:
     """Copy signed artifacts to dest directory. Returns skill file path."""
     skill_file = dest / "SKILL.md"
     skill_file.write_text(signed.skill_content)
+    (dest / "skillsign.yaml").write_text(signed.manifest_content)
     sidecar_path = Path(str(skill_file) + ".skillsign")
     sidecar_path.write_text(signed.sidecar_text)
     return skill_file

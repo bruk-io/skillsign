@@ -1,4 +1,8 @@
-"""Signed input digest computation per Section 5.2 of the SkillSign spec."""
+"""Signed input digest computation per Section 5.2 of the SkillSign spec.
+
+The signed input is the list of a skill's files, its skill_id and its
+skill_version. Nothing here does I/O.
+"""
 
 import hashlib
 import re
@@ -10,10 +14,9 @@ import rfc8785
 
 from skillsign.errors import SkillSignError
 
-DOMAIN_SEPARATOR = b"skillsign:v1"
 SKILL_DOMAIN_SEPARATOR = b"skillsign:v2"
 NULL_SEP = b"\x00"
-_SEGMENT_PATTERN = re.compile(r"^[a-zA-Z0-9._-]+$")
+_SEGMENT_PATTERN = re.compile(r"[a-zA-Z0-9._-]+")
 _MAX_SKILL_ID_LENGTH = 255
 _MAX_SKILL_VERSION_LENGTH = 255
 # Control, format, line and paragraph separators, and lone surrogates
@@ -81,7 +84,7 @@ def validate_skill_id(skill_id: str) -> str:
 
     # Each segment matches [a-zA-Z0-9._-]+
     for i, segment in enumerate(segments):
-        if not _SEGMENT_PATTERN.match(segment):
+        if not _SEGMENT_PATTERN.fullmatch(segment):
             raise SkillSignError(
                 f"skill_id segment {i + 1} contains invalid characters: {segment!r}",
                 exit_code=10,
@@ -136,42 +139,6 @@ def validate_skill_version(skill_version: str) -> str:
             )
 
     return trimmed
-
-
-def compute_digest(canonical_bytes: bytes, skill_id: str, skill_version: str) -> bytes:
-    """Compute SHA-256 digest over domain-separated input per Section 5.2.
-
-    Returns the 32-byte digest.
-
-    Raises:
-        SkillSignError: An input fails validation.
-    """
-    # Defensive: reject null bytes in canonical input
-    if b"\x00" in canonical_bytes:
-        raise SkillSignError("canonical bytes contain null bytes", exit_code=10)
-
-    # Validate and trim skill_id
-    skill_id_trimmed = validate_skill_id(skill_id)
-
-    # Validate and trim skill_version
-    skill_version_trimmed = validate_skill_version(skill_version)
-
-    # Encode fields
-    skill_id_bytes = skill_id_trimmed.encode("utf-8")
-    skill_version_bytes = skill_version_trimmed.encode("utf-8")
-
-    # Assemble: domain + \x00 + canonical + \x00 + id + \x00 + version
-    signed_input = (
-        DOMAIN_SEPARATOR
-        + NULL_SEP
-        + canonical_bytes
-        + NULL_SEP
-        + skill_id_bytes
-        + NULL_SEP
-        + skill_version_bytes
-    )
-
-    return hashlib.sha256(signed_input).digest()
 
 
 def manifest_bytes(entries: Iterable[FileEntry]) -> bytes:

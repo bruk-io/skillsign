@@ -15,7 +15,9 @@ entry for this signature.
 import base64
 import datetime
 import logging
+import os
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
@@ -39,9 +41,12 @@ from OpenSSL.crypto import (
     X509StoreContextError,
 )
 
-from skillsign.canonical import canonicalize
-from skillsign.digest import compute_digest
-from skillsign.errors import SkillSignError
+from skillsign.digest import FileEntry, compute_skill_digest, escape_path
+from skillsign.errors import (
+    SidecarNotRegularError,
+    SidecarTooLargeError,
+    SkillSignError,
+)
 from skillsign.exit_codes import EXIT_CLI_ERROR
 from skillsign.infra.rekor import query_rekor_entry, verify_set
 from skillsign.infra.tuf import get_trusted_root as _get_trusted_root
@@ -52,6 +57,7 @@ from skillsign.log_entry import (
     set_payload,
 )
 from skillsign.sidecar import read_sidecar
+from skillsign.skill_tree import find_sidecar, read_skill_tree, sidecar_exists
 
 _logger = logging.getLogger(__name__)
 
@@ -323,7 +329,7 @@ def _verify_strict_rekor(
 
 
 def _verify_parsed_inputs(
-    canonical_bytes: bytes,
+    found: Sequence[FileEntry],
     sidecar: dict[str, Any],
     cert: x509.Certificate | None,
     trusted_root: Any,
@@ -336,25 +342,29 @@ def _verify_parsed_inputs(
     pre-computed and no I/O occurs. In strict mode, step 10 performs a live
     Rekor query (the only network call in this function).
 
-    canonical_bytes: canonicalized skill file content (step 3 output)
+    found: the files of the skill on disk (step 3 output)
     sidecar: validated sidecar dict from read_sidecar()
     cert: parsed leaf certificate, or None to parse from sidecar["certificate"]
     trusted_root: Sigstore TrustedRoot for chain validation, or None
     expected_signer: the identity and issuer the certificate must carry
     strict: when True, perform live Rekor verification (step 10)
     """
-    meta: dict[str, Any] = {
-        "signer": sidecar["signer"],
-        "skill_id": sidecar["skill_id"],
-        "skill_version": sidecar["skill_version"],
-    }
+    meta = _sidecar_meta(sidecar)
 
     # Step 4: Compute digest
-    digest_bytes = compute_digest(
-        canonical_bytes, sidecar["skill_id"], sidecar["skill_version"]
+    digest_bytes = compute_skill_digest(
+        found, sidecar["skill_id"], sidecar["skill_version"]
     )
 
-    # Step 5: Compare digest against sidecar
+    # Step 5: Compare the files and the digest against the sidecar
+    if tuple(found) != sidecar["files"]:
+        return (
+            VerificationResult.TAMPERED,
+            {
+                **meta,
+                "error": "Mismatch: the skill's files differ from the signed file list",
+            },
+        )
     expected_digest = f"sha256:{digest_bytes.hex()}"
     if expected_digest != sidecar["digest"]:
         return (
@@ -444,6 +454,15 @@ def _verify_parsed_inputs(
     return (VerificationResult.VERIFIED, meta)
 
 
+def _sidecar_meta(sidecar: dict[str, Any]) -> dict[str, Any]:
+    """Return what a result says about the sidecar it judged."""
+    return {
+        "signer": sidecar["signer"],
+        "skill_id": sidecar["skill_id"],
+        "skill_version": sidecar["skill_version"],
+    }
+
+
 def verify_skill(
     skill_file: Path,
     *,
@@ -451,19 +470,19 @@ def verify_skill(
     offline: bool = False,
     strict: bool = False,
 ) -> tuple[VerificationResult, dict[str, Any]]:
-    """Verify a SKILL.md file against its sidecar per Section 8.2.
+    """Verify a skill directory against the sidecar of its SKILL.md.
 
     Returns (result_code, metadata_dict). The metadata dict always contains
     whatever fields could be extracted before the failure, and an 'error' key
     if the result is not VERIFIED.
 
     Steps implemented:
-      1. Locate sidecar: <filename>.md.skillsign
+      1. Locate sidecar: <filename>.skillsign, ignoring case
       2. Parse sidecar via read_sidecar()
-      3. Read skill file and compute canonical form
+      3. Read every file of the skill directory
       4-11. Delegate to _verify_parsed_inputs()
 
-    The expected_signer is who the caller trusts to have signed the file.
+    The expected_signer is who the caller trusts to have signed the skill.
     With offline=True the cached trust root is used without refreshing it.
     The strict parameter enables live Rekor verification (step 10).
 
@@ -476,31 +495,49 @@ def verify_skill(
         )
 
     # Step 1: Locate sidecar
-    sidecar_path = Path(str(skill_file) + ".skillsign")
-    if not sidecar_path.exists():
+    location = find_sidecar(skill_file)
+    if not sidecar_exists(location):
         return (VerificationResult.UNSIGNED, {})
 
     # Step 2: Parse sidecar
     try:
-        sidecar = read_sidecar(sidecar_path)
+        sidecar = read_sidecar(location.path)
+    except (SidecarNotRegularError, SidecarTooLargeError) as e:
+        return (VerificationResult.TAMPERED, {"error": str(e)})
     except SkillSignError as e:
         if e.exit_code == 10:
             raise
         return (VerificationResult.MALFORMED_SIDECAR, {"error": str(e)})
 
-    # Step 3: Read skill file and compute canonical form
-    try:
-        raw = skill_file.read_bytes()
-    except OSError as e:
-        raise SkillSignError(f"Cannot read skill file: {e}", exit_code=10) from e
+    meta = _sidecar_meta(sidecar)
+    if skill_file.name.casefold() != "skill.md":
+        return (
+            VerificationResult.MALFORMED_SIDECAR,
+            {**meta, "error": "MALFORMED_SIDECAR: only a SKILL.md can be signed"},
+        )
 
-    canonical_bytes = canonicalize(raw)
+    # Step 3: Read every file of the skill
+    if not os.path.lexists(skill_file):
+        raise SkillSignError(
+            f"Cannot read skill file: {escape_path(str(skill_file))}", exit_code=10
+        )
+    tree = read_skill_tree(skill_file)
+    if tree.limit is not None:
+        return (VerificationResult.TAMPERED, {**meta, "error": tree.limit})
+    if tree.refused:
+        listed = ", ".join(
+            f"{escape_path(entry.path)}: {entry.reason}" for entry in tree.refused
+        )
+        return (
+            VerificationResult.TAMPERED,
+            {**meta, "error": f"The skill holds {listed}"},
+        )
 
     # Steps 4-11: Verification (strict mode does one Rekor query in step 10).
     trusted_root = _get_trusted_root(offline=offline)
 
     return _verify_parsed_inputs(
-        canonical_bytes, sidecar, None, trusted_root, expected_signer, strict=strict
+        tree.entries, sidecar, None, trusted_root, expected_signer, strict=strict
     )
 
 

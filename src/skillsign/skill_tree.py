@@ -137,6 +137,14 @@ def find_sidecar(skill_file: Path) -> SidecarLocation:
     return SidecarLocation(directory / matches[0], matches)
 
 
+def sidecar_exists(location: SidecarLocation) -> bool:
+    """Return True if there is an entry of any kind where the sidecar is.
+
+    A link to nothing counts, so a skill with one is not taken as unsigned.
+    """
+    return bool(location.matches) or os.path.lexists(location.path)
+
+
 def read_skill_tree(skill_file: Path) -> SkillTree:
     """Walk the directory of ``skill_file`` and hash every file a signature covers.
 
