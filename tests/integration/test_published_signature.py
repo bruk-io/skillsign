@@ -77,10 +77,7 @@ def _verify(document: dict[str, Any]) -> Outcome | None:
     entry = _verify_signed_timestamp(_SIDECAR, root, Details())
     if not isinstance(entry, LogEntry):
         return entry
-    failure, _ = _verify_cert_chain(
-        _CERT, Details(), _SIDECAR, root=root, signed_at=_SIGNED_AT
-    )
-    return failure
+    return _verify_cert_chain(_CERT, Details(), root=root, signed_at=_SIGNED_AT)
 
 
 def test_the_rebuilt_log_entry_is_the_published_one() -> None:
