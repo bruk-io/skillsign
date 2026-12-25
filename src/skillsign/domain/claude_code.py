@@ -328,11 +328,17 @@ def _text(fields: dict[str, Any], key: str) -> str:
 def _load(event: dict[str, Any], name: str, *, source: str | None) -> SkillLoad:
     """Return the load of a name.
 
+    Claude Code may trim a name before it looks it up, so one with space around it
+    could load a directory that was not judged.
+
     Raises:
-        SkillSignError: The name could reach outside a skills directory.
+        SkillSignError: The name could reach outside a skills directory, or starts
+            or ends with whitespace or U+FEFF.
     """
     if not name or "/" in name or "\\" in name or ".." in name:
         raise SkillSignError(f"not a skill name that can be looked for: {name!r}")
+    if name != name.strip().strip("\ufeff"):
+        raise SkillSignError(f"not a skill name, space surrounds it: {name!r}")
     return SkillLoad(
         name=name,
         cwd=_text(event, "cwd"),

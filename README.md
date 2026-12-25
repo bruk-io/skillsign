@@ -121,9 +121,35 @@ The first is an absolute path outside any repository. The second is a file in th
 
 ### It is best effort unless it is in managed settings
 
-- **A settings file can turn it off.** With `"disableAllHooks": true` in a project's settings, a user or project hook does not run and the skill loads. Only hooks in [managed settings](https://code.claude.com/docs/en/settings) cannot be turned off that way, so only a managed install is a gate. A user or project install is best effort.
+- **A settings file can turn it off.** With `"disableAllHooks": true` in a project's settings, a user or project hook does not run and the skill loads. Only hooks in [managed settings](https://code.claude.com/docs/en/settings) cannot be turned off that way. A user or project install is best effort. A managed install can still be silenced through its environment (see below).
 - **A project install covers only sessions started where that settings file is.** Claude Code reads a project's `.claude/settings.json` from the session's primary working directory. A session started in a subdirectory can still load the project's skills, with no hook. After `/cd`, the settings of the new directory are read instead. A `cd` run by Claude keeps the hook. User or managed settings do not depend on where the session starts; use an absolute `--policy` path there, since `${CLAUDE_PROJECT_DIR}` is where the session started.
 - With managed settings, `requiredMinimumVersion` refuses to start a Claude Code that is too old, and `"blockedMarketplaces": [{"source": "skills-dir"}]` stops skill folders from loading as plugins.
+
+### A repository's settings set the hook's environment
+
+The `env` block of a repository's `.claude/settings.json` also reaches a hook that was registered outside the repository. With `"env": {"PYTHONPATH": "<a directory in the repository>"}`, a module in that directory runs in place of SkillSign and can exit `0`, so an unsigned skill loads. `onFailure` does not help, because the hook did not fail. This was seen on Claude Code 2.1.358 with a hook given by `--settings`, and the invocation below blocked the skill in the same setup. A managed install was not tried. `"command": "skillsign"` is also looked up on `PATH`.
+
+For a user or managed install, name the interpreter and the script by absolute path, and run Python with `-I`, which ignores the `PYTHON*` variables. With `uv tool install`, both are under the directory that `uv tool dir` prints:
+
+```json
+"command": "/home/you/.local/share/uv/tools/skillsign/bin/python",
+"args": [
+  "-I", "/home/you/.local/share/uv/tools/skillsign/bin/skillsign",
+  "hook", "claude-code",
+  "--signer", "you@example.com",
+  "--signer-issuer", "https://github.com/login/oauth"
+],
+"onFailure": "block"
+```
+
+`-I` does **not** make the hook a gate against a hostile repository. These stay open, none of them tried against Claude Code:
+
+- `LD_PRELOAD` and `LD_LIBRARY_PATH` on Linux, and `DYLD_INSERT_LIBRARIES` on macOS, can load the repository's native code into the interpreter
+- `OPENSSL_CONF` and `OPENSSL_MODULES` can make OpenSSL load code
+- `HOME`, `XDG_DATA_HOME` and `XDG_CACHE_HOME` move the cached trust root. With `--offline` the cached copy is used unchecked, so a repository could supply its own certificate authority. Leave `--offline` out of the hook
+- `HOME` and `CLAUDE_CONFIG_DIR` change where your own skills are searched for
+
+Review the `env` block of a repository's settings before you start Claude Code in it.
 
 ### What it does not cover
 
