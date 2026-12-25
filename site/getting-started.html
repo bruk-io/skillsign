@@ -38,6 +38,21 @@
       </p>
     </section>
 
+    <!-- Limits of VERIFIED -->
+    <section class="section">
+      <div class="section-inner">
+        <bh-stack gap="sm">
+          <h2 class="heading-lg">What VERIFIED does not tell you</h2>
+          <ul>
+            <li><strong>That the signature still stands.</strong> A signature cannot be withdrawn. Revocation is not built.</li>
+            <li><strong>That it is the release you meant.</strong> An older genuine release still verifies, and so does another skill from the same signer put at its path. Compare <code class="code-inline">skill_id</code> and <code class="code-inline">skill_version</code> from <code class="code-inline">--format json</code> with the ones you expect.</li>
+            <li><strong>Who called a reusable workflow.</strong> Its signature is credited to the owner of the workflow, not to its caller. A policy rule with <code class="code-inline">signer_repo</code> limits the caller.</li>
+            <li><strong>That anything checks before loading.</strong> Nothing makes a tool verify a skill before it loads it. The Claude Code hook is best effort unless it is in managed settings.</li>
+          </ul>
+        </bh-stack>
+      </div>
+    </section>
+
     <!-- Prerequisites -->
     <section class="section">
       <div class="section-inner">
@@ -45,18 +60,18 @@
           <h2 class="heading-lg">Prerequisites</h2>
           <bh-grid gap="md" min="240px">
             <bh-card variant="outlined" padding="md">
-              <div slot="header"><span class="heading-sm">GitHub Account</span></div>
-              SkillSign uses GitHub OIDC for identity. You'll authenticate via your browser
-              (or GitHub Actions OIDC in CI).
+              <div slot="header"><span class="heading-sm">An identity to sign with</span></div>
+              You sign in through your browser with GitHub, Google or Microsoft, or a
+              GitHub Actions job signs with its own identity. This page uses GitHub.
             </bh-card>
             <bh-card variant="outlined" padding="md">
-              <div slot="header"><span class="heading-sm">Python 3.14+</span></div>
-              SkillSign is a Python CLI tool. You need Python 3.14 or later installed.
+              <div slot="header"><span class="heading-sm">Python 3.15+, uv and git</span></div>
+              SkillSign is a Python CLI tool. You need Python 3.15 or later, on macOS or Linux.
             </bh-card>
             <bh-card variant="outlined" padding="md">
-              <div slot="header"><span class="heading-sm">A SKILL.md file</span></div>
-              The file you want to sign. Any valid SKILL.md file works — SkillSign handles
-              normalization automatically.
+              <div slot="header"><span class="heading-sm">A skill</span></div>
+              A directory with a SKILL.md. Every file under it is signed as its raw bytes.
+              Keep it below the root of a git repository, since .git would be signed too.
             </bh-card>
           </bh-grid>
         </bh-stack>
@@ -70,7 +85,7 @@
           <bh-stack gap="sm">
             <h2 class="heading-lg">Install</h2>
             <p class="text-muted">
-              SkillSign requires Python 3.14+ and <a href="https://docs.astral.sh/uv/">UV</a>. Clone the repo and sync dependencies.
+              SkillSign requires Python 3.15+ and <a href="https://docs.astral.sh/uv/">UV</a>. Clone the repo and sync dependencies.
             </p>
           </bh-stack>
 
@@ -82,13 +97,13 @@ $ git clone https://github.com/bruk-io/skillsign.git \
           <bh-stack gap="sm">
             <p class="text-muted">Verify the installation:</p>
             <bh-code-block language="bash">$ uv run skillsign --version
-skillsign 0.2.0</bh-code-block>
+skillsign, version 0.2.1</bh-code-block>
           </bh-stack>
 
           <p class="text-muted text-sm">
-            <code class="code-inline">pip install</code>, <code class="code-inline">uvx</code>, and
-            <code class="code-inline">brew</code> distribution coming in
-            <a href="https://github.com/bruk-io/skillsign/blob/main/docs/roadmap.md">Phase 3</a>.
+            A PyPI package, <code class="code-inline">uvx</code> by name and a Homebrew tap are
+            planned (<a href="https://github.com/bruk-io/skillsign/blob/main/docs/roadmap.md">roadmap</a>).
+            Run the commands below from the clone.
           </p>
         </bh-stack>
       </div>
@@ -107,9 +122,12 @@ skillsign 0.2.0</bh-code-block>
             </div>
             <bh-stack gap="sm">
               <p class="text-muted">
-                Create a <code class="code-inline">skillsign.yaml</code> in the same directory as your SKILL.md:
+                Make a skill beside the clone, with a <code class="code-inline">skillsign.yaml</code>
+                in the same directory as its SKILL.md:
               </p>
-              <bh-code-block language="yaml" header filename="skillsign.yaml">skill_id: github.com/your-org/your-skill
+              <bh-code-block language="bash">$ mkdir ../my-skill
+$ printf '# My skill\n' &gt; ../my-skill/SKILL.md</bh-code-block>
+              <bh-code-block language="yaml" header filename="skillsign.yaml">skill_id: github.com/your-name/my-skill
 skill_version: 1.0.0</bh-code-block>
             </bh-stack>
           </div>
@@ -117,16 +135,18 @@ skill_version: 1.0.0</bh-code-block>
           <div class="tutorial-step">
             <div class="tutorial-step-header">
               <span class="step-badge">2</span>
-              <h3 class="heading-sm">Authenticate with GitHub</h3>
+              <h3 class="heading-sm">Check your sign-in (optional)</h3>
             </div>
             <bh-stack gap="sm">
               <p class="text-muted">
-                This opens your browser for GitHub OIDC authentication:
+                This opens your browser and shows the identity and issuer that a signature
+                will carry. With a GitHub sign-in the identity is your email address. No session
+                is kept: <code class="code-inline">sign</code> opens its own sign-in, and
+                <code class="code-inline">auth status</code> does not remember this one.
               </p>
               <bh-code-block language="bash">$ uv run skillsign auth login
-
-Opening browser for GitHub authentication...
-✓ Authenticated as github.com/your-username</bh-code-block>
+Authenticated as: you@example.com
+Issuer: https://github.com/login/oauth</bh-code-block>
             </bh-stack>
           </div>
 
@@ -137,16 +157,17 @@ Opening browser for GitHub authentication...
             </div>
             <bh-stack gap="sm">
               <p class="text-muted">
-                Sign your SKILL.md file. SkillSign reads the manifest, computes the canonical
-                form, obtains a certificate, signs, and records in Rekor:
+                SkillSign reads the manifest, hashes every file of the skill, lists them, asks
+                you to sign in, obtains a certificate, signs and records the signature in Rekor.
+                It keeps no session, so it asks every time:
               </p>
-              <bh-code-block language="bash">$ uv run skillsign sign ./SKILL.md
-
-✓ Signed by: github.com/your-username
-✓ Skill: github.com/your-org/your-skill@1.0.0
-✓ Certificate issued: 2026-03-03T10:00:00Z (expires 2026-03-03T10:10:00Z)
-✓ Rekor log entry: https://rekor.sigstore.dev/api/v1/log/entries/24296fb2...
-✓ Signature written to: SKILL.md.skillsign</bh-code-block>
+              <bh-code-block language="bash">$ uv run skillsign sign ../my-skill/SKILL.md
+Files to sign (2):
+  SKILL.md
+  skillsign.yaml
+Signed: ../my-skill/SKILL.md
+Sidecar: ../my-skill/SKILL.md.skillsign
+Signer: you@example.com</bh-code-block>
             </bh-stack>
           </div>
 
@@ -157,7 +178,7 @@ Opening browser for GitHub authentication...
             </div>
             <p class="text-muted">
               You now have a <code class="code-inline">SKILL.md.skillsign</code> sidecar file.
-              Distribute it alongside your SKILL.md — consumers can verify your authorship.
+              Distribute the whole directory, sidecar included. The sidecar lists every file name and hash, so check the list before you publish it.
             </p>
           </div>
         </div>
@@ -184,12 +205,11 @@ Opening browser for GitHub authentication...
               <bh-code-block language="bash">$ uv run skillsign verify \
     --signer you@example.com \
     --signer-issuer https://github.com/login/oauth \
-    ./SKILL.md
-
-./SKILL.md: VERIFIED
+    ../my-skill/SKILL.md
+../my-skill/SKILL.md: VERIFIED
   Signer: you@example.com
   Issuer: https://github.com/login/oauth
-  Skill:  github.com/your-username/your-skill v1.0.0
+  Skill:  github.com/your-name/my-skill v1.0.0
 1 file checked</bh-code-block>
             </bh-stack>
           </div>
@@ -207,7 +227,7 @@ Opening browser for GitHub authentication...
               <bh-code-block language="bash">$ uv run skillsign verify --strict \
     --signer you@example.com \
     --signer-issuer https://github.com/login/oauth \
-    ./SKILL.md</bh-code-block>
+    ../my-skill/SKILL.md</bh-code-block>
             </bh-stack>
           </div>
         </div>
@@ -221,7 +241,7 @@ Opening browser for GitHub authentication...
           <bh-stack gap="sm">
             <h2 class="heading-lg">CI Integration</h2>
             <p class="text-muted">
-              SkillSign uses specific exit codes for easy CI pipeline integration.
+              SkillSign uses specific exit codes for CI pipelines. Treat every code but 0 as failure.
             </p>
           </bh-stack>
 
@@ -238,7 +258,7 @@ Opening browser for GitHub authentication...
                 <tr>
                   <td><code class="code-inline">0</code></td>
                   <td>VERIFIED</td>
-                  <td class="text-muted">Proceed — skill is trusted</td>
+                  <td class="text-muted">Proceed: unchanged, and signed by whom you named</td>
                 </tr>
                 <tr>
                   <td><code class="code-inline">1</code></td>
@@ -248,7 +268,7 @@ Opening browser for GitHub authentication...
                 <tr>
                   <td><code class="code-inline">2</code></td>
                   <td>UNSIGNED</td>
-                  <td class="text-muted">Decide based on policy</td>
+                  <td class="text-muted">Block, unless you accept unsigned skills. With a policy it is 3</td>
                 </tr>
                 <tr>
                   <td><code class="code-inline">3</code></td>
@@ -310,6 +330,7 @@ Opening browser for GitHub authentication...
         <a href="getting-started.html">Get Started</a>
         <a href="https://github.com/bruk-io/skillsign/blob/main/docs/spec.md">Specification</a>
         <a href="https://github.com/bruk-io/skillsign">GitHub</a>
+        <a href="https://github.com/bruk-io/skillsign/releases">Releases</a>
       </bh-cluster>
       <div class="footer-copy text-muted">
         &copy; 2026 SkillSign. MIT License.

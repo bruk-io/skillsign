@@ -5,7 +5,7 @@ views {
     description 'How a skill consumer verifies a SKILL.md signature using the SkillSign CLI (Section 8.2)'
     variant sequence
 
-    skillConsumer -> skillsign.cli.verificationEngine 'Runs: skillsign verify ./SKILL.md'
+    skillConsumer -> skillsign.cli.verificationEngine 'Runs: skillsign verify --signer you@example.com --signer-issuer https://github.com/login/oauth ./SKILL.md'
 
     skillsign.cli.verificationEngine -> skillsign.cli.sidecarManager {
       title 'Reads and parses sidecar (steps 1-2)'

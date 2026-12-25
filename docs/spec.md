@@ -342,7 +342,7 @@ Before it asks for a token, `sign` lists every covered path and their count on s
 On success, the CLI outputs on stdout:
 
 ```
-Signed: ./SKILL.md
+Signed: SKILL.md
 Sidecar: SKILL.md.skillsign
 Signer: user@example.com
 ```
@@ -630,7 +630,7 @@ No rule names a digest or a version (Section 11).
   run: |
     skillsign verify \
       --policy .skillsign-policy.yaml \
-      --policy-digest sha256:<SHA-256 of the policy file> \
+      --policy-digest sha256:<hex> \
       '**/SKILL.md'
 ```
 

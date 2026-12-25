@@ -6,7 +6,7 @@ views {
     variant sequence
 
     skillConsumer -> skillsign.cli.verificationEngine {
-      title 'Runs: skillsign verify ./SKILL.md'
+      title 'Runs: skillsign verify --signer you@example.com --signer-issuer https://github.com/login/oauth ./SKILL.md'
       navigateTo verificationFlow
       notes '''
         Click to see full verification flow.
