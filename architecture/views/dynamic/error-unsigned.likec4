@@ -1,32 +1,26 @@
 views {
 
   dynamic view errorUnsigned {
-    title 'Flows / Skill Consumer / UNSIGNED — No Sidecar Found'
-    description 'Verification finds no .skillsign sidecar adjacent to the SKILL.md file (Section 8.2 step 1)'
+    title 'Flows / Skill Consumer / UNSIGNED'
+    description 'No sidecar is beside the SKILL.md (Section 8.2 step 1)'
     variant sequence
 
     skillConsumer -> skillsign.cli.verificationEngine {
-      title 'Runs: skillsign verify ./SKILL.md'
+      title 'Runs: skillsign verify --signer you@example.com --signer-issuer https://github.com/login/oauth ./SKILL.md'
       navigateTo verificationFlow
-      notes '''
-        Click to see full verification flow.
-      '''
     }
 
-    skillsign.cli.verificationEngine -> skillsign.cli.sidecarManager 'Reads and parses sidecar'
+    skillsign.cli.verificationEngine -> skillsign.cli.sidecarManager 'Looks for the sidecar'
 
-    skillsign.cli.sidecarManager -> skillsign.skillFiles {
-      title 'Looks for SKILL.md.skillsign — file not found'
+    skillsign.cli.sidecarManager -> skillsign.skillFiles 'Finds no SKILL.md.skillsign'
+
+    skillsign.cli.verificationEngine -> skillConsumer {
+      title 'UNSIGNED, exit code 2'
       notes '''
-        The CLI looks for a sidecar file at the exact path: <filename>.md.skillsign
-        If the sidecar does not exist, verification cannot proceed.
-        This is NOT a hard failure by default — consumers who require
-        verification must enforce it via policy (default: deny) or
-        by treating exit code 2 as a failure in their pipelines.
+        Exit code 3 under --policy or --signer-org. Treat every code but 0 as
+        failure where skills must be signed.
       '''
     }
-
-    skillsign.cli.verificationEngine -> skillConsumer 'UNSIGNED — exit code 2'
   }
 
 }

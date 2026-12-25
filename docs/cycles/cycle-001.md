@@ -1,5 +1,7 @@
 # Cycle 001
 
+Dated record: this note describes the project at the time it was written.
+
 ## Batch
 - Issues: #1, #2, #3 (scaffolding, canonical form, signed digest)
 - Agents: 1 implementation (solo), 4 review (code, crypto, input-surface, consistency)

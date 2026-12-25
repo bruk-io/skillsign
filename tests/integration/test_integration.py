@@ -27,6 +27,7 @@ from tests.conftest import (
     ISSUER,
     TEST_CA_CERT,
     TEST_CA_KEY,
+    TEST_CT_KEY,
     TEST_LOG_ID,
     sign_set,
 )
@@ -36,6 +37,7 @@ from tests.integration.fake_edges import (
     make_jwt,
     trust_config,
 )
+from tests.sigstore_material import with_sct
 
 # ---------------------------------------------------------------------------
 # Shared fixtures
@@ -91,7 +93,7 @@ def _make_cert_and_key(
         )
         .sign(TEST_CA_KEY, hashes.SHA256())
     )
-    return cert, key
+    return with_sct(cert, TEST_CA_KEY, TEST_CT_KEY), key
 
 
 def _make_mock_bundle(

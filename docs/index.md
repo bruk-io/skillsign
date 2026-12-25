@@ -10,33 +10,46 @@ SkillSign establishes **authorship**, **integrity**, and a **chain of custody** 
 
 ## Quick Start
 
-```bash
-# Install
-uv tool install skillsign
+You need Python 3.15+, [uv](https://docs.astral.sh/uv/) and git, on macOS or Linux. Install from a clone: a PyPI package and a Homebrew tap are planned.
 
-# Sign a skill (authenticates via GitHub OIDC)
-skillsign sign ./SKILL.md
+```bash
+git clone https://github.com/bruk-io/skillsign.git
+cd skillsign
+uv sync
+
+# A skill to try: a directory with a SKILL.md and a skillsign.yaml
+mkdir ../my-skill
+printf '# My skill\n' > ../my-skill/SKILL.md
+printf 'skill_id: github.com/your-name/my-skill\nskill_version: 1.0.0\n' > ../my-skill/skillsign.yaml
+
+# Sign it (opens a browser to sign in; no session is kept)
+uv run skillsign sign ../my-skill/SKILL.md
 
 # Verify it, stating who you expect to have signed it
-skillsign verify \
+uv run skillsign verify \
   --signer you@example.com \
   --signer-issuer https://github.com/login/oauth \
-  ./SKILL.md
+  ../my-skill/SKILL.md
 ```
+
+Replace `you@example.com` and the issuer with those of your sign-in.
 
 ## How It Works
 
-1. **Sign** — The author authenticates via GitHub OIDC, SkillSign obtains a short-lived certificate from Fulcio, signs the skill's canonical form, and logs the signature to Rekor's transparency log.
-2. **Verify** — A consumer checks the signature, certificate chain, identity, and transparency log entry to confirm the skill is authentic and untampered.
+1. **Sign**: the author signs in through OIDC. SkillSign obtains a short-lived certificate from Fulcio, signs a digest of the list of every file in the skill's directory, with its `skill_id` and `skill_version`, and records the signature in Rekor's transparency log.
+2. **Verify**: a consumer states whom they trust. SkillSign checks the files, the signature, the signed timestamp of the log, the certificate chain and the signer.
 
-The signature is stored in a detached `.skillsign` sidecar file alongside the `SKILL.md`.
+The signature is stored in a detached `SKILL.md.skillsign` sidecar file beside the `SKILL.md`.
+
+A `VERIFIED` result does not say that the signature still stands (none can be withdrawn), that this is the release you meant, or who called a reusable workflow, and nothing makes a tool verify before it loads a skill. The [specification](spec.md) has the limits in Sections 11 and 12.
 
 ## Architecture
 
-Explore the interactive [architecture diagrams](architecture/) built with [LikeC4](https://likec4.dev/).
+Explore the interactive [architecture diagrams](../architecture/) built with [LikeC4](https://likec4.dev/).
 
 ## Links
 
 - [Specification](spec.md) — The full v0.2 draft specification
 - [Roadmap](roadmap.md) — Development phases and deliverables
+- [Releases](https://github.com/bruk-io/skillsign/releases) — Versions
 - [GitHub](https://github.com/bruk-io/skillsign) — Source code

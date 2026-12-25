@@ -2,28 +2,28 @@
 
 SkillSign's architecture is modeled using the [C4 methodology](https://c4model.com/) and built with [LikeC4](https://likec4.dev/).
 
-The interactive architecture site is available at [architecture/](architecture/).
+The interactive architecture site is available at [architecture/](../../architecture/).
 
 ## Overview
 
 The model covers four levels:
 
-- **System Context** — Actors (skill author, skill consumer, CI pipeline), the SkillSign system, and external systems (Sigstore, GitHub OIDC, TUF)
+- **System Context** — Actors (skill author, skill consumer), the SkillSign system, and external systems (Claude Code, GitHub Actions OIDC, Sigstore Dex, Fulcio, Rekor, TUF root)
 - **Containers** — CLI tool, skill files, TUF cache
-- **Components** — 9 components inside the CLI (canonical form processor, signing engine, verification engine, policy engine, sidecar manager, manifest reader, TUF client, Rekor client, auth handler)
-- **Dynamic Views** — 14 flows covering signing, verification, policy evaluation, and all error paths
+- **Components** — 11 components inside the CLI (auth handler, skill tree and digest, signing engine, Sigstore signer, verification engine, policy engine, sidecar manager, manifest reader, TUF client, Rekor client, Claude Code hook)
+- **Dynamic Views** — 14 flows covering signing, verification, policy evaluation and the error paths
 
 ## Verification Results
 
-All 8 verification result codes have dedicated dynamic views:
+The dynamic views show how each of the 8 verification results comes about:
 
 | Result | Exit Code | Meaning |
 |--------|-----------|---------|
 | `VERIFIED` | 0 | Signature valid, identity confirmed |
-| `TAMPERED` | 1 | Content modified after signing |
-| `INVALID_CERT` | 1 | Certificate chain or timing failure |
-| `IDENTITY_MISMATCH` | 1 | SAN doesn't match expected signer |
-| `SKILL_ID_MISMATCH` | 1 | Embedded skill_id doesn't match file path |
+| `TAMPERED` | 1 | A file changed, added or removed after signing |
+| `INVALID_CERT` | 1 | Signed timestamp, certificate chain or trust root failure |
+| `IDENTITY_MISMATCH` | 1 | Certificate does not match the expected signer and issuer, or the sidecar |
+| `SKILL_ID_MISMATCH` | 1 | The `skill_id` owner is not the signer's owner |
 | `MALFORMED_SIDECAR` | 1 | Sidecar file is unparseable or missing fields |
-| `UNSIGNED` | 2 | No sidecar file found |
+| `UNSIGNED` | 2 | No sidecar file found (3 under a policy) |
 | `POLICY_FAIL` | 3 | Signature valid but policy rejects it |

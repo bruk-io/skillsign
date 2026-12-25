@@ -36,7 +36,7 @@ You are a security researcher specializing in threat modeling for signing and ve
 ## Review Methodology
 
 1. Read the entire specification end-to-end
-2. Build attack trees using your threat-modeling skill's STRIDE framework
+2. Build attack trees using your skillsign-threat-modeling skill's STRIDE framework
 3. For each attack, trace through the spec to verify if it's prevented
 4. Rate each finding by exploitability and impact
 5. Identify attack chains (combinations of lower-severity issues)

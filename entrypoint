@@ -68,15 +68,19 @@ function cmd_check() {
     # Import the e2e tests without running them: nothing here can sign.
     env -u SKILLSIGN_E2E uv run pytest tests/e2e --collect-only -q
     make build
+    # The links of what was just built, which must be there
+    SKILLSIGN_DOCS_BUILT=1 uv run pytest tests/integration/test_docs.py
     smoke_built_wheel
     scripts/check-pins
 }
 
 # A subshell, so that its trap removes the wheel however it ends.
+# The wheel is built from a source distribution, as publishing does: built from
+# the checkout, it would hold what a stale build/ still has of deleted modules.
 function smoke_built_wheel() (
     wheel_dir="$(mktemp -d)"
     trap 'rm -rf "$wheel_dir"' EXIT
-    uv build --wheel --out-dir "$wheel_dir"
+    uv build --out-dir "$wheel_dir"
     scripts/smoke-wheel "$wheel_dir"/*.whl
 )
 

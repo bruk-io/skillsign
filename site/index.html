@@ -34,14 +34,14 @@
     <!-- Hero -->
     <section class="hero">
       <div class="hero-inner">
-        <bh-badge variant="primary" size="sm">v0.2 — Sigstore Keyless Signing</bh-badge>
+        <bh-badge variant="primary" size="sm">v0.2.1 — Sigstore Keyless Signing</bh-badge>
         <h1 class="heading-xl">
           Cryptographic trust for<br>
           <span class="text-primary">Claude Code skills</span>
         </h1>
         <p class="hero-subtitle text-muted">
-          Sign SKILL.md files with your GitHub identity. Verify authorship and integrity
-          before execution. No long-lived keys — powered by Sigstore.
+          Sign skills with your GitHub or email sign-in. Verify who signed a skill and that it
+          is unchanged before you use it. No long-lived keys — powered by Sigstore.
         </p>
         <bh-cluster gap="md">
           <bh-button variant="primary" size="lg" onclick="window.location.href='getting-started.html'">
@@ -52,15 +52,16 @@
           </bh-button>
         </bh-cluster>
         <bh-stack gap="md" class="hero-install">
-          <bh-code-block language="bash" header copy-button>$ git clone https://github.com/bruk-io/skillsign.git \
+          <bh-code-block language="bash" header copy-button>git clone https://github.com/bruk-io/skillsign.git \
   && cd skillsign \
   && uv sync
 
-$ uv run skillsign --version
-skillsign 0.2.0</bh-code-block>
+uv run skillsign --version</bh-code-block>
+          <bh-code-block language="text" header filename="output">skillsign, version 0.2.1</bh-code-block>
           <p class="text-muted text-center text-sm">
-            <code class="code-inline">pip install</code>, <code class="code-inline">uvx</code>, and
-            <code class="code-inline">brew</code> distribution coming in Phase 3.
+            The clone follows <code class="code-inline">main</code>, the development branch.
+            A PyPI package, <code class="code-inline">uvx</code> by name and a Homebrew tap are planned.
+            Today you install from a clone.
           </p>
         </bh-stack>
       </div>
@@ -81,8 +82,8 @@ skillsign 0.2.0</bh-code-block>
               <div class="step-number">1</div>
               <h3 class="heading-sm">Sign</h3>
               <p class="text-muted">
-                Authenticate with GitHub via OIDC. Sigstore issues a short-lived certificate
-                binding your identity to an ephemeral key. Sign your SKILL.md — the key is discarded.
+                Sign in through OIDC. Sigstore issues a short-lived certificate binding your
+                identity to an ephemeral key, which signs your skill's whole directory and is discarded.
               </p>
             </div>
             <div class="step-arrow">→</div>
@@ -99,8 +100,9 @@ skillsign 0.2.0</bh-code-block>
               <div class="step-number">3</div>
               <h3 class="heading-sm">Verify</h3>
               <p class="text-muted">
-                Consumers verify the signature, certificate chain, and identity before execution.
-                Tampered files, expired certs, and identity mismatches are caught automatically.
+                Consumers run <code class="code-inline">verify</code>, naming the signer they expect.
+                It reports changed files, bad certificates and identity mismatches. Nothing runs it
+                for them unless they set it up.
               </p>
             </div>
           </div>
@@ -125,6 +127,7 @@ skillsign 0.2.0</bh-code-block>
         <a href="getting-started.html">Get Started</a>
         <a href="https://github.com/bruk-io/skillsign/blob/main/docs/spec.md">Specification</a>
         <a href="https://github.com/bruk-io/skillsign">GitHub</a>
+        <a href="https://github.com/bruk-io/skillsign/releases">Releases</a>
       </bh-cluster>
       <div class="footer-copy text-muted">
         &copy; 2026 SkillSign. MIT License.

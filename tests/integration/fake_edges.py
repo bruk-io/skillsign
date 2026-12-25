@@ -19,7 +19,7 @@ from skillsign.app import real_edges
 from skillsign.domain.skill_tree import MAX_BYTES, MAX_DEPTH, MAX_ENTRIES, MAX_FILES
 from skillsign.infra.signer import Signed
 from skillsign.presentation.edges import Edges
-from tests.conftest import SIGNER_URL, TEST_LOG_ID, FakeTrustedRoot, make_test_cert
+from tests.conftest import SIGNER_URL, TEST_LOG_ID, make_test_cert, make_trust_root
 
 # The third-party calls that go to the network, or ask the provider or CI
 AMBIENT = "id.detect_credential"
@@ -29,7 +29,7 @@ REKOR = "urllib.request.urlopen"
 
 
 def trust_config(
-    source: Callable[[bool], Any] = lambda offline: FakeTrustedRoot(),
+    source: Callable[[bool], Any] = lambda offline: make_trust_root(),
 ) -> Any:
     """Replace the fetch of Sigstore's trust configuration.
 
@@ -119,7 +119,7 @@ def fake_edges(**changes: Any) -> Edges:
     """Return edges that reach nothing: a test trust root and a test signer."""
     edges = dataclasses.replace(
         real_edges(),
-        trust_root=lambda *, offline: FakeTrustedRoot(),
+        trust_root=lambda *, offline: make_trust_root(),
         identity_token=object,
         sign=_sign,
     )

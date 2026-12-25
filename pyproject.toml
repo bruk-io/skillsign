@@ -9,7 +9,7 @@ dependencies = [
     "click>=8.1",
     "pyopenssl>=24",
     "rfc8785>=0.1.2",
-    "sigstore>=4.2.0",
+    "sigstore==4.6.0",
     "strictyaml>=1.7.3",
 ]
 

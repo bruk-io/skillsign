@@ -34,8 +34,9 @@ import sigstore.oidc
 import sigstore.sign
 from click.testing import CliRunner
 from cryptography import x509
-from sigstore._internal.trust import Keyring, KeyringPurpose, RekorKeyring
-from sigstore_models.common import v1 as common_v1
+from sigstore.models import TrustedRoot
+
+from tests.sigstore_material import trusted_root
 
 pytestmark = pytest.mark.integration
 
@@ -92,23 +93,15 @@ def _token(**claims: Any) -> str:
     return jwt.encode(payload, "k" * 64, algorithm="HS256")
 
 
-class _TrustedRoot:
-    """A trust root holding the test CA and the test Rekor key."""
-
-    def __init__(self, world: World) -> None:
-        self.world = world
-
-    def get_fulcio_certs(self) -> list[x509.Certificate]:
-        if self.world.trust == "no_certs":
-            raise RuntimeError("no certificate authorities")
-        return [x509.load_pem_x509_certificate(_MATERIAL["ca_certificate"].encode())]
-
-    def rekor_keyring(self, purpose: KeyringPurpose) -> RekorKeyring:
-        public_key = common_v1.PublicKey(
-            raw_bytes=_MATERIAL["rekor_public_key"].encode(),
-            key_details=common_v1.PublicKeyDetails.PKIX_ECDSA_P256_SHA_256,
-        )
-        return RekorKeyring(Keyring([public_key]))
+def _trusted_root(world: World) -> TrustedRoot:
+    """Return the trust root the recorded signatures were made under."""
+    since = {"start": "2000-01-01T00:00:00Z"}
+    ca = x509.load_pem_x509_certificate(_MATERIAL["ca_certificate"].encode())
+    return trusted_root(
+        authorities=[] if world.trust == "no_certs" else [([ca], since)],
+        rekor_keys=[(base64.b64decode(_MATERIAL["rekor_public_key"]), since)],
+        ct_keys=[(base64.b64decode(_MATERIAL["ct_public_key"]), since)],
+    )
 
 
 class _Signer:
@@ -203,7 +196,7 @@ def _replace_edge(patch: pytest.MonkeyPatch, world: World) -> None:
     def production(*args: Any, offline: bool = False, **kwargs: Any) -> Any:
         if world.trust == "unavailable":
             raise OSError("TUF repository unreachable")
-        return SimpleNamespace(trusted_root=_TrustedRoot(world))
+        return SimpleNamespace(trusted_root=_trusted_root(world))
 
     def from_trust_config(*args: Any, **kwargs: Any) -> Any:
         return SimpleNamespace(signer=lambda token: _Signer(world))

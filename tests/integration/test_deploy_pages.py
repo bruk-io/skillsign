@@ -33,6 +33,11 @@ def git_env(home: Path) -> dict[str, str]:
         "GIT_AUTHOR_EMAIL": "test@example.com",
         "GIT_COMMITTER_NAME": "Test",
         "GIT_COMMITTER_EMAIL": "test@example.com",
+        # A commit can start maintenance in the background, whose lock file
+        # would then come or go between two snapshots
+        "GIT_CONFIG_COUNT": "1",
+        "GIT_CONFIG_KEY_0": "maintenance.auto",
+        "GIT_CONFIG_VALUE_0": "false",
     }
     return env
 
@@ -98,6 +103,10 @@ def assert_refused(repo: Path, version: str, build: str) -> None:
     assert "ERROR" in result.stderr
     assert snapshot(repo.parent) == before
     assert git(repo, "branch", "--list", "gh-pages") == ""
+
+
+def test_git_runs_no_background_maintenance(repo: Path) -> None:
+    assert git(repo, "config", "maintenance.auto") == "false\n"
 
 
 @pytest.mark.parametrize("version", ["main", "v1.2.3"])

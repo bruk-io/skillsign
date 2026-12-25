@@ -1,40 +1,30 @@
 views {
 
   dynamic view errorTampered {
-    title 'Flows / Skill Consumer / TAMPERED — File Modified After Signing'
-    description 'Verification detects that SKILL.md was modified after signing (Section 8.2 steps 3-5)'
+    title 'Flows / Skill Consumer / TAMPERED'
+    description 'The skill differs from what was signed (Section 8.2 steps 3-6)'
     variant sequence
 
     skillConsumer -> skillsign.cli.verificationEngine {
-      title 'Runs: skillsign verify ./SKILL.md'
+      title 'Runs: skillsign verify --signer you@example.com --signer-issuer https://github.com/login/oauth ./SKILL.md'
       navigateTo verificationFlow
-      notes '''
-        Click to see full verification flow.
-      '''
     }
 
-    skillsign.cli.verificationEngine -> skillsign.cli.sidecarManager {
-      title 'Reads and parses sidecar — OK'
-      notes '''
-        Sidecar parsing succeeds (valid YAML, all required fields present,
-        version is 1). Same steps as the base verification flow.
-      '''
-    }
+    skillsign.cli.verificationEngine -> skillsign.cli.sidecarManager 'Reads and parses the sidecar'
 
-    skillsign.cli.sidecarManager -> skillsign.skillFiles 'Reads .skillsign sidecar'
+    skillsign.cli.sidecarManager -> skillsign.skillFiles 'Reads SKILL.md.skillsign'
 
-    skillsign.cli.verificationEngine -> skillsign.cli.canonicalProcessor 'Recomputes canonical form and digest'
+    skillsign.cli.verificationEngine -> skillsign.cli.skillTree 'Reads and hashes the files'
 
-    skillsign.cli.verificationEngine -> skillsign.skillFiles 'Reads SKILL.md file bytes'
+    skillsign.cli.skillTree -> skillsign.skillFiles 'Reads the skill directory'
 
     skillsign.cli.verificationEngine -> skillConsumer {
-      title 'TAMPERED — exit code 1'
+      title 'TAMPERED, exit code 1'
       notes '''
-        The canonical form of the modified file produces a different
-        SHA-256 digest than what was recorded in the sidecar at signing time.
-        Any change to content, headings, or code blocks invalidates the signature.
-        Whitespace-only changes (trailing spaces, line endings) are absorbed
-        by normalization and do NOT cause a mismatch.
+        A file changed, added or removed, an execute bit changed, a link or
+        special file, a limit passed, or a signature that does not verify. Files
+        are compared byte for byte. The files that differ are named once the
+        signed list is authenticated; past a limit, the limit is named instead.
       '''
     }
   }

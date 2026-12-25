@@ -1,6 +1,6 @@
 site_name: SkillSign
 site_description: Cryptographic signing and verification for Claude Code SKILL.md files
-site_url: https://bruk-io.github.io/skillsign/
+site_url: https://skillsign.ai/latest/docs/
 repo_url: https://github.com/bruk-io/skillsign
 repo_name: bruk-io/skillsign
 
@@ -33,6 +33,8 @@ theme:
     repo: fontawesome/brands/github
 
 exclude_docs: |
+  # A draft, until the owner publishes it
+  advisory-v0.2.0.md
   Makefile
   _build/
 

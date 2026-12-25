@@ -14,6 +14,7 @@ from unittest.mock import patch
 
 import pytest
 from click.testing import CliRunner, Result
+from sigstore.models import TrustedRoot
 from sigstore.oidc import Issuer
 
 from skillsign.app import cli
@@ -26,9 +27,9 @@ from tests.conftest import (
     ISSUER,
     SIGNER_EMAIL,
     SIGNER_URL,
-    FakeTrustedRoot,
     file_entry,
     make_signed_sidecar,
+    make_trust_root,
     write_sidecar_yaml,
 )
 from tests.integration.conftest import make_skill, setup_files, sign_to_disk
@@ -1480,9 +1481,13 @@ def _never(*_: object, **__: object) -> None:
     raise AssertionError("an edge that reaches the network was called")
 
 
-def _offline_only(*, offline: bool) -> FakeTrustedRoot:
+def _offline_only(*, offline: bool) -> TrustedRoot:
     assert offline, "an offline run asked for refreshed trust data"
-    return FakeTrustedRoot()
+    return make_trust_root()
+
+
+def _cached_trust_root(*, offline: bool) -> TrustedRoot:
+    return make_trust_root()
 
 
 def _cached_edges(**changes: Any) -> Edges:
@@ -1677,3 +1682,18 @@ def test_unusable_source_rule_exits_10(tmp_path: Path, rules: str) -> None:
 
     assert result.exit_code == 10, result.output
     assert result.stdout == ""
+
+
+@pytest.mark.parametrize("mode", [[], ["--strict"], ["--offline"]])
+def test_a_certificate_with_no_sct_is_refused_in_every_mode(
+    tmp_path: Path, mode: list[str]
+) -> None:
+    skill, _ = setup_files(tmp_path, ct_key=None)
+    trust_root = _offline_only if mode == ["--offline"] else _cached_trust_root
+    edges = fake_edges(trust_root=trust_root, rekor_entry=_never)
+
+    result = _run("--format", "json", "verify", *mode, *_EXPECT, skill, edges=edges)
+
+    assert result.exit_code == 1, result.output
+    assert _rows(result)[0]["result"] == "INVALID_CERT"
+    assert "(SCT) does not verify" in _rows(result)[0]["error"]

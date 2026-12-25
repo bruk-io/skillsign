@@ -5,6 +5,7 @@ root and the Rekor query.
 """
 
 import base64
+import dataclasses
 import hashlib
 import io
 import json
@@ -40,8 +41,8 @@ from tests.conftest import (
     SIGNER_URL,
     SKILL_ID,
     SKILL_VERSION,
-    FakeTrustedRoot,
     make_signed_sidecar,
+    make_trust_root,
     sign_set,
     write_sidecar_yaml,
 )
@@ -214,7 +215,7 @@ def test_failed_refresh_fails_without_reading_offline_data(tmp_path: Path) -> No
 
     def source(offline: bool) -> Any:
         asked.append(offline)
-        return FakeTrustedRoot() if offline else None
+        return make_trust_root() if offline else None
 
     with trust_config(source):
         result, meta = verify_skill(skill_path, trust=Trust(_EXPECTED, None))
@@ -228,7 +229,7 @@ def test_offline_reads_offline_data(tmp_path: Path) -> None:
     skill_path, _ = setup_files(tmp_path)
 
     def source(offline: bool) -> Any:
-        return FakeTrustedRoot() if offline else None
+        return make_trust_root() if offline else None
 
     with trust_config(source):
         result, meta = verify_skill(
@@ -576,8 +577,53 @@ def test_certificate_source_reaches_the_judgement(tmp_path: Path) -> None:
         read_skill_tree(skill_path),
         sidecar,
         None,
-        as_trust_root(FakeTrustedRoot()),
+        as_trust_root(make_trust_root()),
         Trust(_EXPECTED, None),
     )
 
     assert judged.source == CertificateSource("caller-org/app", "refs/heads/main")
+
+
+@pytest.mark.parametrize("call", ["fulcio_certs", "check_set", "check_sct"])
+@pytest.mark.parametrize("error", [RuntimeError, SkillSignError, KeyError, OSError])
+def test_an_error_from_the_trust_root_is_invalid_cert(
+    tmp_path: Path, call: str, error: type[Exception]
+) -> None:
+    def fail(*_: object) -> None:
+        raise error("the check broke")
+
+    skill_path, _ = setup_files(tmp_path)
+    root = as_trust_root(make_trust_root())
+    assert root is not None
+
+    judged = judge(
+        read_skill_tree(skill_path),
+        read_skill_sidecar(find_sidecar(skill_path).path),
+        None,
+        dataclasses.replace(root, **{call: fail}),
+        Trust(_EXPECTED, None),
+    )
+
+    assert judged.entry is None
+    assert judged.outcome.result is VerificationResult.INVALID_CERT
+    assert "the check broke" in str(judged.outcome.details.error)
+
+
+def test_an_error_while_building_the_chain_is_invalid_cert(tmp_path: Path) -> None:
+    # What is no certificate fails in pyOpenSSL with a TypeError, not with the
+    # error that a chain that does not verify raises
+    skill_path, _ = setup_files(tmp_path)
+    root = as_trust_root(make_trust_root())
+    assert root is not None
+
+    judged = judge(
+        read_skill_tree(skill_path),
+        read_skill_sidecar(find_sidecar(skill_path).path),
+        None,
+        dataclasses.replace(root, fulcio_certs=lambda _: [object()]),
+        Trust(_EXPECTED, None),
+    )
+
+    assert judged.entry is None
+    assert judged.outcome.result is VerificationResult.INVALID_CERT
+    assert "Certificate chain validation failed" in str(judged.outcome.details.error)

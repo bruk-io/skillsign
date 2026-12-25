@@ -4,12 +4,12 @@ model {
 
     container cli 'SkillSign CLI' {
       technology 'Python, Click'
-      description 'Command-line tool for signing and verifying SKILL.md files. Also provides auth status, inspect, and unsign subcommands (Section 9.1)'
+      description 'Command-line tool with sign, verify, inspect, unsign, auth login, auth status and hook claude-code commands (Section 9.1)'
     }
 
     container skillFiles 'Skill File Store' {
       technology 'Local File System'
-      description 'SKILL.md files, skillsign.yaml manifests, .skillsign sidecars, and .skillsign-policy.yaml trust policies on disk'
+      description 'Skill directories with their skillsign.yaml manifests and .skillsign sidecars, and trust policy files'
       style {
         shape storage
       }
@@ -17,7 +17,7 @@ model {
 
     container tufCache 'TUF Root Cache' {
       technology 'Local File System'
-      description 'Local cache of bundled and fetched Sigstore TUF root metadata and Fulcio root certificates'
+      description 'Sigstore trust data that the sigstore library fetches and keeps. With --offline it is used unchecked'
       style {
         shape storage
       }
@@ -29,9 +29,9 @@ model {
   // Component-level relationships in components.likec4 provide further detail.
   skillAuthor -> skillsign.cli 'Signs SKILL.md files via CLI'
   skillConsumer -> skillsign.cli 'Verifies skill signatures via CLI'
-  claudeCode -> skillsign.cli 'Invokes verification before loading skills'
+  claudeCode -> skillsign.cli 'Runs the hook before loading a skill, when configured'
 
-  skillsign.cli -> skillsign.skillFiles 'Reads and writes SKILL.md files, manifests, sidecars, and policies'
+  skillsign.cli -> skillsign.skillFiles 'Reads skills, manifests and policies, and writes sidecars'
   skillsign.cli -> skillsign.tufCache 'Reads and writes cached TUF metadata'
   skillsign.cli -> github 'Authenticates CI workflows via OIDC/HTTPS'
   skillsign.cli -> sigstoreDex 'Authenticates developers via browser-based OAuth/HTTPS'
