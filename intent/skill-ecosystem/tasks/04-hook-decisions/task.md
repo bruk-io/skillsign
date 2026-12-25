@@ -36,6 +36,6 @@ Tests with no mocks and no I/O go in `tests/unit/test_claude_code.py`; they take
 - The decision blocks an unknown name and allows it with `--allow`; it blocks with `--allow` when a command file claims the name, a `name` is unreadable or `command_source` is a project or user one; it blocks when any one of several results is not VERIFIED.
 - A typed `bundled`, `builtin` or `plugin` name that is listed in `--allow` is allowed.
 - A VERIFIED match by frontmatter `name` only is blocked, with and without `--allow`, and so is a VERIFIED directory match in another case. A unit test uses the case the security review observed.
-- A VERIFIED directory of exactly the requested name is allowed, beside a command file that claims the name too.
+- A VERIFIED directory of exactly the requested name is allowed. It is blocked while a command file claims the name or a searched place holds a workflow script. (Changed on 2026-12-25: this line said it was allowed beside a command file that claims the name. Claude Code loads such a command in place of a skill with `disable-model-invocation` or unmatched `paths`; see the design in `spec.md`.)
 - Control characters in a skill name or path are escaped in the message.
 - `./entrypoint check` passes, and nothing under `tests/e2e/` was run (it signs against real Sigstore).
