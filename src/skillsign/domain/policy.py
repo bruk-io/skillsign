@@ -15,7 +15,6 @@ from typing import Any
 from urllib.parse import unquote
 
 from strictyaml import Map, Optional, Seq, Str, load
-from strictyaml.ruamel import Loader, ScalarToken, scan
 
 from skillsign.domain.digest import validate_skill_id
 from skillsign.domain.errors import PolicyError, SkillSignError
@@ -25,7 +24,7 @@ from skillsign.domain.identity import (
     is_github_owner,
     is_signer_identity,
 )
-from skillsign.domain.text import find_hidden_character
+from skillsign.domain.text import find_hidden_character, find_multiline_value
 
 MAX_POLICY_SIZE = 65_536  # 64KB
 
@@ -179,7 +178,7 @@ def parse_policy(data: bytes) -> Policy:
         document: Mapping[str, Any] = load(text, _POLICY_SCHEMA).data
     except Exception as e:
         raise PolicyError(f"invalid YAML: {e}") from e
-    if line := _find_multiline_value(text):
+    if line := find_multiline_value(text):
         raise PolicyError(
             f"a value that starts on line {line} does not end on it. It would take "
             "in the lines below it, rules among them"
@@ -210,23 +209,6 @@ def parse_policy(data: bytes) -> Policy:
     return Policy(
         rules=tuple(_parse_rule(entry) for entry in document["rules"]),
         require_signer_id_match=require_match,
-    )
-
-
-def _find_multiline_value(text: str) -> int | None:
-    """Return the line of a key or value written over several lines, or None.
-
-    YAML joins such lines into one value, quoted or not, so a line that reads as
-    a rule can be part of the value above it. ``text`` has already parsed.
-    """
-    return next(
-        (
-            token.start_mark.line + 1
-            for token in scan(text, Loader)
-            if isinstance(token, ScalarToken)
-            and token.start_mark.line != token.end_mark.line
-        ),
-        None,
     )
 
 

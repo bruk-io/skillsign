@@ -16,7 +16,7 @@ Changes since v0.2.0. Read "Breaking changes" before upgrading: skills signed wi
 - A directory argument now checks every `SKILL.md` at any depth. Patterns also match hidden directories and ignore case. An argument that matches nothing exits `10`, even when others match.
 - A trust root that cannot be refreshed now fails. v0.2.0 fell back to the cache. `--offline` asks for the cache.
 - Text output shows the issuer and ends with the number of files checked. JSON rows of `verify` add `issuer` and `warnings`, and `sign` adds `files`.
-- `skillsign.yaml` is refused if it holds a control, format or line separator character.
+- `skillsign.yaml` is refused if it holds a control, format or line separator character, or a key or value written over several lines.
 - Python 3.15 or later is required. Windows is not supported: commands that read skills exit `10`.
 
 ### Verification
@@ -25,7 +25,6 @@ Changes since v0.2.0. Read "Breaking changes" before upgrading: skills signed wi
 - `--strict` requires the log entry's signature, certificate and digest to be those of the sidecar. v0.2.0 compared the digest only.
 - The certificate must name the signer and issuer you expect, or ones a policy allows.
 - Characters that could disguise output are escaped.
-
 - `sigstore` is required at exactly 4.6.0.
 
 ### Added
@@ -39,6 +38,7 @@ Changes since v0.2.0. Read "Breaking changes" before upgrading: skills signed wi
 
 - A link loop or an unlistable directory inside one signed skill no longer ends a `verify` of several skills.
 - A policy value written over several lines is refused. It could take in the rules below it.
+- A path with `..` is no longer taken to be inside a signed skill when it leads out of it. An unsearchable directory reached that way was dropped without a message, with exit `0`.
 
 ### Library API
 

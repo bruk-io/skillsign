@@ -1,5 +1,7 @@
 """The manifest reader (Section 7.3), on real files."""
 
+from pathlib import Path
+
 import pytest
 
 from skillsign.domain.errors import SkillSignError
@@ -162,6 +164,25 @@ def test_file_exactly_64kb_passes(tmp_path: pytest.TempPathFactory) -> None:
     manifest.write_text(content)
     skill_id, _ = read_manifest(manifest)
     assert skill_id == "github.com/org/skill"
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        'skill_id: github.com/org/skill\nskill_version: "1\n  2"\n',
+        "skill_id: github.com/org/skill\nskill_version: 1\n  2\n",
+        "skill_id: github.com/org/skill\nskill_version: |\n  1.0\n",
+        "skill_id: >-\n  github.com/org/skill\nskill_version: 1.0\n",
+    ],
+)
+def test_value_over_several_lines_rejected(tmp_path: Path, content: str) -> None:
+    manifest = tmp_path / "skillsign.yaml"
+    manifest.write_text(content)
+
+    with pytest.raises(SkillSignError, match="does not end on it") as error:
+        read_manifest(manifest)
+
+    assert error.value.exit_code == 10
 
 
 # --- skill_id validation (delegated to digest.validate_skill_id) ---
