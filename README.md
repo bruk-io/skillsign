@@ -162,7 +162,7 @@ Review the `env` block of a repository's settings before you start Claude Code i
 - A skill folder with `.claude-plugin/plugin.json`, which can load as a plugin with its own agents, hooks and MCP servers, with no event for them
 - Nested `.claude/skills` below the working directory, `--add-dir` directories, enterprise skills, skills synced from claude.ai and plugin skills, none of which are searched. One of them can share a name with a signed skill that is
 
-The hook searches `.claude/skills` in the working directory, the project directory and each of their parents, and the skills in your Claude configuration directory.
+The hook searches `.claude/skills` in the working directory, the project directory and each of their parents, and the skills in your Claude configuration directory. When one of those directories is in a linked git worktree (`claude --worktree`, `git worktree add`), it also searches the main checkout's `.claude/skills` and `.claude/commands`, which Claude Code loads in a worktree that has none of its own. It searches them in every linked worktree, so a skill there must verify too, even when the worktree has its own copy. A skill found only in the main checkout does not let a name load while the worktree has a `.claude/skills` of its own.
 
 ### What it blocks that you might not expect
 
@@ -173,6 +173,7 @@ The hook searches `.claude/skills` in the working directory, the project directo
 - **A skill whose name a command file elsewhere claims**, by its path or its frontmatter `name`, or may claim because that `name` cannot be read. Claude Code can load the command of a parent directory while the verified skill sits in a subdirectory. A command file in the same `.claude` directory as the verified skill does not block it.
 - A skill that is the root of its own repository, since `.git` is covered by the signature.
 - Every skill, while the policy, the trust root or a skills directory cannot be read.
+- **Every skill, in a linked worktree whose main checkout cannot be found**: one of a bare repository, of a submodule, or of a repository made with `--separate-git-dir`, and one that was moved or copied by hand (`git worktree repair` fixes a moved one). The same applies while a `.git` file cannot be followed.
 
 `--signer` and `--signer-issuer` do not limit which repository calls a reusable workflow: its certificate names the workflow's repository. Where others can call it, use a policy rule with `signer_repo`:
 
