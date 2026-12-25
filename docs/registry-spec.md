@@ -50,12 +50,14 @@ A record holds the exact `skill_id` that may be signed.
 
 ### 3.2 Proof
 
-The proof is a GitHub Actions OIDC token, sent to the registry by a workflow that
-runs in a claim repository of the owner: `{owner}/.skillsign-namespace`. This works
-for organisations and for personal accounts. The registry accepts a claim only when:
+The proof is a GitHub Actions OIDC token, sent to the registry with the publisher
+list of Section 3.3 by a workflow that runs in a claim repository of the owner:
+`{owner}/.skillsign-namespace`. This works for organisations and for personal
+accounts. The registry accepts a claim only when:
 
 - the token verifies against GitHub's published keys, has not expired, has not been
-  used before and names the registry as its audience;
+  used before and has the audience of a claim for exactly that publisher list
+  (Section 4.1);
 - `repository_owner` equals the owner of the namespace, ignoring case;
 - `repository` is the claim repository;
 - `ref` is that repository's default branch, and the event is `push` or
@@ -71,25 +73,53 @@ repository can claim the namespace. Owners should protect its default branch.
 | Field | Purpose |
 |---|---|
 | `namespace` | `github.com/{owner}` |
-| `owner_id` | The numeric `repository_owner_id` from the token |
-| `publishers` | The signers allowed to release under the namespace: each a signer identity and issuer, optionally limited to a source repository and ref, and to named skills |
+| `owner_id` | The numeric `repository_owner_id` from the claim token |
+| `publishers` | The workflows allowed to release under the namespace (below) |
 | `verified_at` | When ownership was last proved |
 
 The publisher list is what the signer of a release is checked against. It is changed
-only by a new proof from the claim repository.
+only by a new proof from the claim repository. Each entry holds:
+
+| Field | Required | Compared with |
+|---|---|---|
+| Signer identity | Yes | The certificate's SAN, exactly |
+| Issuer | Yes | The certificate's OIDC issuer, which is `https://token.actions.githubusercontent.com` |
+| Source repository owner ID | Yes | Source Repository Owner Identifier, `1.3.6.1.4.1.57264.1.17` |
+| Source repository ID | Yes | Source Repository Identifier, `1.3.6.1.4.1.57264.1.15` |
+| Workflow commits | For a reusable workflow of another repository | Build Signer Digest, `1.3.6.1.4.1.57264.1.10` |
+| Source ref, skill names | No | Source Repository Ref, `1.3.6.1.4.1.57264.1.14`, and the `skill_id` |
+
+The signer identity and the issuer are built from names, which can be given up and
+taken by someone else. The two IDs are not. The owner states them in the list; the
+registry does not look them up by name. A certificate that lacks an extension an
+entry compares, or holds an empty or different value, does not match the entry.
 
 For a reusable workflow, the certificate's identity names the workflow's repository,
-not the caller's. A publisher entry for one MUST name the source repository, read
-from the certificate's Source Repository extension
-(`1.3.6.1.4.1.57264.1.12`), or anyone who can call the workflow can release.
+while the two IDs identify the caller. The IDs stop a re-registered caller name, and
+stop anyone else who calls the workflow. They say nothing about who holds the name
+that owns the workflow: whoever takes that name can put other code at the same path,
+and it runs in the publisher's own job. Fulcio records no ID for the workflow's
+repository, so an entry whose signer identity names a repository other than its
+source repository MUST list the workflow commits it accepts. A new version of the
+workflow takes a new claim.
+
+An email identity cannot be a publisher in this draft. Its certificate carries
+neither ID, and it cannot give the proof of Section 4.1. In a namespace that the
+registry covers, a skill signed only with an email identity is therefore not
+verified.
 
 ### 3.4 Renames, transfers and reuse
 
 A GitHub name can be given up and registered by someone else. The registry therefore
-binds a namespace to `owner_id`. A token with the right name and a different ID is
-refused, and the namespace is frozen until a registry operator has reviewed it. A
-renamed owner claims the new name as a new namespace, and the old one accepts no new
-releases.
+binds a namespace to `owner_id`. A claim token with the right name and a different ID
+is refused, and the namespace is frozen until a registry operator has reviewed it.
+
+Someone who takes the name need not submit a claim. Their repository and workflow can
+have the same signer identity and issuer as before, so releases are held to the
+publisher's IDs (Section 3.3), which they do not have.
+
+A renamed owner claims the new name as a new namespace, and the old one accepts no
+new releases.
 
 A proof expires after a period the registry sets. An expired namespace accepts no new
 releases until it is proved again. Releases already recorded stay valid.
@@ -98,19 +128,50 @@ releases until it is proved again. Releases already recorded stay valid.
 
 ### 4.1 Publishing
 
-A publisher sends the registry the skill's sidecar and the number of the release it
-replaces. The registry records the release only when:
+Sidecars and release numbers are public, so holding them shows nothing about who is
+asking. Every request from an owner or a publisher therefore carries a fresh GitHub
+Actions OIDC token whose audience covers the request:
+
+```
+{registry}/{action}/{SHA-256 of the request as RFC 8785 canonical JSON}
+```
+
+`action` is `claim`, `release` or `withdraw`. A token cannot be used for another
+request, and the registry accepts each token once.
+
+To release, a publisher sends the skill's sidecar and a release token. The request
+that the token covers holds the `skill_id`, the digest, the SHA-256 of the sidecar
+and the number of the release it replaces, which is `0` for a first release. The
+registry records the release only when:
 
 1. the signature, certificate and signed entry timestamp in the sidecar verify over
-   the digest that its file list, `skill_id` and `skill_version` produce;
-2. the signer and issuer match a publisher of the namespace;
-3. the stated previous release number is the current one, so that a delayed or
-   replayed upload cannot move the record back;
-4. the digest has never been released under this `skill_id`, and the
+   the digest that its file list, `skill_id` and `skill_version` produce, and its
+   format is not below `min_sidecar_version`;
+2. the certificate matches a publisher entry of the `skill_id`'s namespace, on every
+   field the entry holds (Section 3.3);
+3. the release token verifies against GitHub's published keys, has not expired or
+   been used, has the audience of this request, comes from a `push`, `release` or
+   `workflow_dispatch` event, and matches the same publisher entry:
+   `https://github.com/` followed by its `job_workflow_ref` is the signer identity, and
+   its issuer, `repository_owner_id`, `repository_id` and, where the entry holds them,
+   `job_workflow_sha` and `ref` agree;
+4. the stated previous release number is the current one, so that a request made
+   before another release cannot overwrite it;
+5. the digest has never been released under this `skill_id`, and the
    `skill_version` has not either.
 
-Releasing earlier content again therefore takes a new `skill_version`, which gives a
-new digest and a new release number.
+Condition 3 is what stops someone else from submitting a genuine sidecar that was
+never recorded, such as a build that was never released, and making it the current
+release. Condition 4 alone would not: the current number is public.
+
+Releasing earlier content again takes a new `skill_version`, which gives a new digest
+and a new release number.
+
+A claim records no releases, and the registry takes none from a transparency log or
+anywhere else. A skill signed before its namespace was registered is not verified
+until a publisher releases it under the conditions above. Its existing sidecar can be
+used if it meets them; one signed with an email identity, or whose certificate lacks
+an extension the entry compares, has to be signed again by a publisher.
 
 ### 4.2 The release record
 
@@ -149,23 +210,30 @@ For a skill in a namespace its configuration assigns to the registry, the client
 
 1. refreshes the TUF metadata and reads the record for the `skill_id`. No record
    means not verified;
-2. requires the sidecar's bytes to hash to `sidecar_sha256` and its digest to equal
+2. rejects the skill when the record's `release` is listed in `withdrawn`;
+3. rejects a sidecar whose format version is below `min_sidecar_version`;
+4. requires the sidecar's bytes to hash to `sidecar_sha256` and its digest to equal
    `digest`;
-3. requires `release` to be at least the highest it has accepted before for this
+5. requires `release` to be at least the highest it has accepted before for this
    `skill_id`, which it stores locally;
-4. then verifies the signature as the specification says.
+6. then verifies the signature as the specification says.
 
-So an old sidecar served with its old files fails at step 2, and an old record served
+So an old sidecar served with its old files fails at step 4, and an old record served
 with them fails on TUF expiry or, on a machine that has seen the newer one, at
-step 3.
+step 5.
 
-A consumer may deliberately stay on an older release by naming its digest in their
-own configuration. It is accepted only if the registry has recorded it and has not
-withdrawn it. A skill or sidecar cannot ask for this.
+A client accepts only the current release. A record holds nothing about earlier ones
+beyond the withdrawn numbers, so there is no way to stay on an older release of a
+skill in a namespace the registry covers.
 
-Withdrawing a release is how a bad one is refused. It takes a publisher of the
-namespace or a registry operator, and it cannot be undone: the content is released
-again under a new number.
+### 4.5 Withdrawal
+
+Withdrawing a release is how a bad one is refused (step 2). A publisher of the
+namespace does it with a withdraw token, whose request holds the `skill_id` and the
+release number, and which must match a publisher entry for that skill as in
+condition 3 of Section 4.1. A registry operator can also withdraw a release on
+their own authority. Withdrawal cannot be undone. Until a newer release is recorded, the skill is not verified at all; fixed
+content is released under a new `skill_version`.
 
 ## 5. Format and version downgrade
 
@@ -187,8 +255,10 @@ also require a minimum `skillsign` version where it is installed.
 
 ## 6. What a registry does not solve
 
-- **A compromised publisher.** Whoever can release as a listed publisher can release
-  anything under that namespace. Withdrawal is a remedy after the fact.
+- **A compromised publisher.** Whoever can run a listed publisher workflow, or
+  change what it runs, can release anything it is listed for, including an old build
+  that was never released. A workflow commit pin does not cover what that commit
+  calls by name. Withdrawal is a remedy after the fact.
 - **A compromised registry.** Its online keys can point a skill at any release
   signed by a signer the consumer already trusts, including an old one that a new
   client has not seen. Offline root keys allow recovery. A public log of records,
@@ -208,3 +278,7 @@ also require a minimum `skillsign` version where it is installed.
 3. Are private skills supported? Records would make their names, versions and file
    hashes visible to whoever can read the registry.
 4. Which result names and exit codes does a client report for a registry failure?
+5. Should an email identity be able to publish? It needs immutable identity and a
+   proof for each request that its issuers can give.
+6. Should a consumer be able to stay on an older release? Records would need a
+   signed history of the number, digest and sidecar hash of each release.
