@@ -21,7 +21,6 @@ from skillsign.domain import skill_tree
 from skillsign.domain.errors import SkillSignError
 from skillsign.domain.manifest import Manifest
 from skillsign.domain.signing import SignedEntry, assemble_sidecar
-from skillsign.infra import clock
 from skillsign.infra.signer import read_bundle
 from tests.adapters import fields as typed_fields
 from tests.adapters import sign_skill
@@ -399,14 +398,13 @@ def test_sign_skill_uri_san_preferred_over_email(
     assert result["signer"] == "https://github.com/test-user"
 
 
-def _assemble_from(*, bundle, timestamp=None, **fields):
+def _assemble_from(*, bundle, **fields):
     """Assemble a sidecar from what the signer reads out of a bundle."""
     manifest = Manifest(fields.pop("skill_id"), fields.pop("skill_version"))
     assembled = assemble_sidecar(
         SignedEntry(**vars(read_bundle(bundle))),
         manifest=manifest,
         **fields,
-        timestamp=timestamp or clock.now().strftime("%Y-%m-%dT%H:%M:%SZ"),
     )
     return typed_fields(assembled)
 
@@ -452,31 +450,33 @@ def test_assemble_sidecar_fixed_timestamp_is_deterministic() -> None:
     assert result1 == result2
 
 
-def test_assemble_sidecar_no_timestamp_uses_datetime_now() -> None:
-    """_assemble_sidecar without a timestamp calls datetime.now()."""
-    cert = _make_test_cert()
-    mock_bundle = _make_mock_bundle(cert)
-    digest_bytes = b"\x02" * 32
+@patch("skillsign.infra.auth.get_identity_token")
+@patch("skillsign.infra.signer.ClientTrustConfig")
+@patch("skillsign.infra.signer.SigningContext")
+def test_sign_skill_takes_the_timestamp_from_datetime_now(
+    mock_ctx_cls: MagicMock,
+    mock_trust_cls: MagicMock,
+    mock_get_token: MagicMock,
+    tmp_path: pytest.TempPathFactory,
+) -> None:
+    """Signing stamps the sidecar with what datetime.now() says."""
+    skill_file, _, _ = _setup_skill_dir(tmp_path)
+    mock_signer = MagicMock()
+    mock_signer.sign_artifact.return_value = _make_mock_bundle(_make_test_cert())
+    mock_ctx = MagicMock()
+    mock_ctx.signer.return_value.__enter__ = MagicMock(return_value=mock_signer)
+    mock_ctx.signer.return_value.__exit__ = MagicMock(return_value=False)
+    mock_ctx_cls.from_trust_config.return_value = mock_ctx
 
     fixed_now = "2025-06-15T12:34:56Z"
 
     class _MockDatetime:
         @staticmethod
-        def now(tz: object = None) -> object:
-            class _DT:
-                def strftime(self, fmt: str) -> str:
-                    return fixed_now
-
-            return _DT()
+        def now(tz: object = None) -> datetime:
+            return datetime(2025, 6, 15, 12, 34, 56, tzinfo=UTC)
 
     with patch("skillsign.infra.clock.datetime", _MockDatetime):
-        result = _assemble_from(
-            bundle=mock_bundle,
-            skill_id="github.com/org/skill",
-            skill_version="1.0.0",
-            digest_bytes=digest_bytes,
-            entries=(),
-        )
+        result = sign_skill(skill_file)
 
     assert result["timestamp"] == fixed_now
 
