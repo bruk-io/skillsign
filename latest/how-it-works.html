@@ -35,8 +35,8 @@
     <section class="page-header">
       <h1 class="heading-xl">How It Works</h1>
       <p class="text-muted header-subtitle">
-        SkillSign uses Sigstore keyless signing to bind your GitHub identity to your SKILL.md files
-        without managing long-lived private keys.
+        SkillSign uses Sigstore keyless signing to bind an identity, yours or a CI workflow's, to a
+        skill without long-lived private keys.
       </p>
     </section>
 
@@ -50,13 +50,12 @@
             <bh-stack gap="sm">
               <p class="text-muted">
                 Today, anyone can create a <code class="code-inline">skill_id</code> and sign it with their own identity.
-                Verification confirms <em>who</em> signed a skill and that the content hasn't been tampered with — but
-                it does not confirm that the signer is <em>trustworthy</em>.
+                Verification confirms that the signer <em>you named</em>, or your policy allows, signed the skill and
+                that it is unchanged. Whether that signer is <em>trustworthy</em> is your decision.
               </p>
               <p class="text-muted">
-                A future <strong>skill registry</strong> will bind <code class="code-inline">skill_id</code> ownership
-                to specific signers, closing this gap. Until then, consumers should verify the signer's identity
-                matches who they expect, not just that a valid signature exists.
+                A <strong>skill registry</strong> that binds <code class="code-inline">skill_id</code> ownership
+                to specific signers is planned. It is drafted and not built.
               </p>
             </bh-stack>
           </bh-card>
@@ -75,7 +74,7 @@
                   <h2 class="heading-lg">Signing Flow</h2>
                   <p class="text-muted">
                     The signing protocol produces a detached sidecar file containing the signature,
-                    certificate, and transparency log entry. The SKILL.md file is never modified.
+                    certificate, log entry and file list. No file of the skill is modified.
                   </p>
                   <likec4-view view-id="signingFlow"></likec4-view>
                 </bh-stack>
@@ -119,12 +118,11 @@
                           When a developer runs <code class="code-inline">skillsign sign</code> locally, they
                           authenticate via browser-based OIDC. The certificate SAN encodes their personal identity:
                         </p>
-                        <bh-code-block language="text">GitHub OAuth:  https://github.com/{username}
-Email OAuth:   user@example.com</bh-code-block>
+                        <bh-code-block language="text">user@example.com</bh-code-block>
                         <p class="text-muted">
-                          This ties the signature to an <strong>individual</strong>. Only someone who can
-                          authenticate as that GitHub user can produce the signature. The trust boundary is
-                          the person's account security.
+                          The address is that of the account used to sign in, also with GitHub: the
+                          certificate does not carry your GitHub URL. This ties the signature to an
+                          <strong>individual</strong>. The trust boundary is that account's security.
                         </p>
                       </bh-stack>
                     </bh-card>
@@ -134,7 +132,8 @@ Email OAuth:   user@example.com</bh-code-block>
                     <h3 class="heading-sm">Why signing alone isn't enough</h3>
                     <p class="text-muted text-sm">
                       Today, signing proves identity but not authorization. Anyone can sign any <code class="code-inline">skill_id</code>.
-                      A future registry will enforce who is allowed to sign what.
+                      A planned registry would enforce who is allowed to sign what. A trust policy can
+                      do so for one consumer today.
                     </p>
                     <p class="text-muted">
                       CI signatures prove <em>"this repo produced this artifact"</em> — but repos change hands,
@@ -143,17 +142,17 @@ Email OAuth:   user@example.com</bh-code-block>
                     </p>
                     <p class="text-muted">
                       Developer signatures prove <em>"this person endorsed this artifact."</em> Combined with a
-                      future registry that maps <code class="code-inline">skill_id</code> to authorized signers,
+                      planned registry that maps <code class="code-inline">skill_id</code> to authorized signers,
                       this enables a stronger trust model:
                     </p>
                     <ol class="registry-list">
-                      <li>A registry entry says <em>"skill <code class="code-inline">github.com/acme/deploy</code> may only be signed by <code class="code-inline">https://github.com/alice</code>"</em></li>
-                      <li>Even if the repo is compromised, an attacker can't produce a signature that matches the registry's authorized signer</li>
-                      <li>Consumers verify both the signature <em>and</em> the signer-to-skill binding from the registry</li>
+                      <li>A registry entry would say <em>"skill <code class="code-inline">github.com/acme/deploy</code> may only be signed by <code class="code-inline">alice@example.com</code>"</em></li>
+                      <li>Even if the repo is compromised, an attacker couldn't produce a signature that matches the registry's authorized signer</li>
+                      <li>Consumers would verify both the signature <em>and</em> the signer-to-skill binding from the registry</li>
                     </ol>
                     <p class="text-muted">
                       <strong>CI signing is convenient for automation. Developer signing is stronger for trust</strong>
-                      — especially once a registry exists to enforce who is allowed to sign what.
+                      — especially once the planned registry can enforce who is allowed to sign what.
                     </p>
                   </bh-stack>
                 </bh-stack>
@@ -167,8 +166,8 @@ Email OAuth:   user@example.com</bh-code-block>
                 <bh-stack gap="md">
                   <h2 class="heading-lg">Verification Flow</h2>
                   <p class="text-muted">
-                    Verification checks the signature, certificate chain, signer identity, and optionally
-                    enforces a trust policy. Each failure produces a specific result code.
+                    Verification checks the files, signature, signed timestamp, certificate chain and signer
+                    identity, and applies a trust policy if you give one. Each failure has a result code.
                   </p>
                   <likec4-view view-id="verificationFlow"></likec4-view>
                 </bh-stack>
@@ -183,9 +182,8 @@ Email OAuth:   user@example.com</bh-code-block>
                     for CI integration.
                   </p>
                   <p class="text-muted text-sm">
-                    Remember: a <code class="code-inline">VERIFIED</code> result confirms the signature is valid and the
-                    signer's identity — but until a registry exists, it's up to you to confirm the signer is someone you trust
-                    for that particular skill.
+                    Remember: a <code class="code-inline">VERIFIED</code> result confirms that the signer you stated signed
+                    these files. It is up to you to state a signer you trust for that particular skill.
                   </p>
 
                   <bh-grid gap="md" min="320px">
@@ -194,7 +192,7 @@ Email OAuth:   user@example.com</bh-code-block>
                         <bh-badge variant="success">Exit 0</bh-badge>
                         <span class="heading-sm">VERIFIED</span>
                       </bh-cluster>
-                      Signature valid, signer identity confirmed, content unmodified.
+                      Signature valid, signer and issuer as stated, content unmodified.
                     </bh-card>
 
                     <bh-card variant="outlined" padding="md">
@@ -202,7 +200,7 @@ Email OAuth:   user@example.com</bh-code-block>
                         <bh-badge variant="danger">Exit 1</bh-badge>
                         <span class="heading-sm">TAMPERED</span>
                       </bh-cluster>
-                      Digest mismatch — the file has been modified after signing.
+                      The skill differs from what was signed: a file changed, added or removed.
                     </bh-card>
 
                     <bh-card variant="outlined" padding="md">
@@ -210,7 +208,7 @@ Email OAuth:   user@example.com</bh-code-block>
                         <bh-badge variant="danger">Exit 1</bh-badge>
                         <span class="heading-sm">INVALID_CERT</span>
                       </bh-cluster>
-                      Certificate cannot be verified against the Fulcio root.
+                      The certificate or signed timestamp does not verify, or the trust root is unavailable.
                     </bh-card>
 
                     <bh-card variant="outlined" padding="md">
@@ -218,7 +216,7 @@ Email OAuth:   user@example.com</bh-code-block>
                         <bh-badge variant="danger">Exit 1</bh-badge>
                         <span class="heading-sm">IDENTITY_MISMATCH</span>
                       </bh-cluster>
-                      Certificate SAN does not match the claimed signer.
+                      The certificate does not match the signer and issuer you expect, or the sidecar.
                     </bh-card>
 
                     <bh-card variant="outlined" padding="md">
@@ -226,7 +224,7 @@ Email OAuth:   user@example.com</bh-code-block>
                         <bh-badge variant="warning">Exit 2</bh-badge>
                         <span class="heading-sm">UNSIGNED</span>
                       </bh-cluster>
-                      No sidecar file found. Not a hard failure by default.
+                      No sidecar file found. Under a policy it exits 3.
                     </bh-card>
 
                     <bh-card variant="outlined" padding="md">
@@ -274,6 +272,7 @@ Email OAuth:   user@example.com</bh-code-block>
         <a href="getting-started.html">Get Started</a>
         <a href="https://github.com/bruk-io/skillsign/blob/main/docs/spec.md">Specification</a>
         <a href="https://github.com/bruk-io/skillsign">GitHub</a>
+        <a href="https://github.com/bruk-io/skillsign/releases">Releases</a>
       </bh-cluster>
       <div class="footer-copy text-muted">
         &copy; 2026 SkillSign. MIT License.

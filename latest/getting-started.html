@@ -34,8 +34,23 @@
     <section class="page-header">
       <h1 class="heading-xl">Getting Started</h1>
       <p class="text-muted header-subtitle">
-        Install SkillSign, sign your first skill, and verify it — all in under a minute.
+        Install SkillSign, sign your first skill, and verify it.
       </p>
+    </section>
+
+    <!-- Limits of VERIFIED -->
+    <section class="section">
+      <div class="section-inner">
+        <bh-stack gap="sm">
+          <h2 class="heading-lg">What VERIFIED does not tell you</h2>
+          <ul>
+            <li><strong>That the signature still stands.</strong> A signature cannot be withdrawn. Revocation is not built.</li>
+            <li><strong>That it is the release you meant.</strong> An older genuine release still verifies, and so does another skill from the same signer put at its path. Compare <code class="code-inline">skill_id</code> and <code class="code-inline">skill_version</code> from <code class="code-inline">--format json</code> with the ones you expect.</li>
+            <li><strong>Who called a reusable workflow.</strong> Its signature is credited to the owner of the workflow, not to its caller. A policy rule with <code class="code-inline">signer_repo</code> limits the caller.</li>
+            <li><strong>That anything checks before loading.</strong> Nothing makes a tool verify a skill before it loads it. The Claude Code hook is best effort unless it is in managed settings.</li>
+          </ul>
+        </bh-stack>
+      </div>
     </section>
 
     <!-- Prerequisites -->
@@ -45,18 +60,18 @@
           <h2 class="heading-lg">Prerequisites</h2>
           <bh-grid gap="md" min="240px">
             <bh-card variant="outlined" padding="md">
-              <div slot="header"><span class="heading-sm">GitHub Account</span></div>
-              SkillSign uses GitHub OIDC for identity. You'll authenticate via your browser
-              (or GitHub Actions OIDC in CI).
+              <div slot="header"><span class="heading-sm">An identity to sign with</span></div>
+              You sign in through your browser with GitHub, Google or Microsoft, or a
+              GitHub Actions job signs with its own identity. This page uses GitHub.
             </bh-card>
             <bh-card variant="outlined" padding="md">
-              <div slot="header"><span class="heading-sm">Python 3.14+</span></div>
-              SkillSign is a Python CLI tool. You need Python 3.14 or later installed.
+              <div slot="header"><span class="heading-sm">Python 3.15+, uv and git</span></div>
+              SkillSign is a Python CLI tool. You need Python 3.15 or later, on macOS or Linux.
             </bh-card>
             <bh-card variant="outlined" padding="md">
-              <div slot="header"><span class="heading-sm">A SKILL.md file</span></div>
-              The file you want to sign. Any valid SKILL.md file works — SkillSign handles
-              normalization automatically.
+              <div slot="header"><span class="heading-sm">A skill</span></div>
+              A directory with a SKILL.md. Every file under it is signed as its raw bytes.
+              Keep it below the root of a git repository, since .git would be signed too.
             </bh-card>
           </bh-grid>
         </bh-stack>
@@ -70,23 +85,28 @@
           <bh-stack gap="sm">
             <h2 class="heading-lg">Install</h2>
             <p class="text-muted">
-              SkillSign requires Python 3.14+ and <a href="https://docs.astral.sh/uv/">UV</a>. Clone the repo and sync dependencies.
+              SkillSign requires Python 3.15+ and <a href="https://docs.astral.sh/uv/">UV</a>. Clone the repo and sync dependencies.
             </p>
           </bh-stack>
 
           <bh-code-block language="bash" header copy-button>
-$ git clone https://github.com/bruk-io/skillsign.git \
+git clone https://github.com/bruk-io/skillsign.git \
   && cd skillsign \
   && uv sync</bh-code-block>
+          <p class="text-muted text-sm">
+            The clone follows <code class="code-inline">main</code>, the development branch.
+          </p>
 
           <bh-stack gap="sm">
             <p class="text-muted">Verify the installation:</p>
-            <bh-code-block language="bash">$ uv run skillsign --version
-skillsign 0.1.0</bh-code-block>
+            <bh-code-block language="bash">uv run skillsign --version</bh-code-block>
+            <bh-code-block language="text" header filename="output">skillsign, version 0.2.1</bh-code-block>
           </bh-stack>
 
           <p class="text-muted text-sm">
-            SkillSign is not on PyPI and this page is out of date. See <a href="https://github.com/bruk-io/skillsign">https://github.com/bruk-io/skillsign</a>.
+            A PyPI package, <code class="code-inline">uvx</code> by name and a Homebrew tap are
+            planned (<a href="https://github.com/bruk-io/skillsign/blob/main/docs/roadmap.md">roadmap</a>).
+            Run the commands below from the clone.
           </p>
         </bh-stack>
       </div>
@@ -105,9 +125,12 @@ skillsign 0.1.0</bh-code-block>
             </div>
             <bh-stack gap="sm">
               <p class="text-muted">
-                Create a <code class="code-inline">skillsign.yaml</code> in the same directory as your SKILL.md:
+                Make a skill beside the clone, with a <code class="code-inline">skillsign.yaml</code>
+                in the same directory as its SKILL.md:
               </p>
-              <bh-code-block language="yaml" header filename="skillsign.yaml">skill_id: github.com/your-org/your-skill
+              <bh-code-block language="bash">mkdir ../my-skill
+printf '# My skill\n' &gt; ../my-skill/SKILL.md</bh-code-block>
+              <bh-code-block language="yaml" header filename="skillsign.yaml">skill_id: github.com/your-name/my-skill
 skill_version: 1.0.0</bh-code-block>
             </bh-stack>
           </div>
@@ -115,16 +138,18 @@ skill_version: 1.0.0</bh-code-block>
           <div class="tutorial-step">
             <div class="tutorial-step-header">
               <span class="step-badge">2</span>
-              <h3 class="heading-sm">Authenticate with GitHub</h3>
+              <h3 class="heading-sm">Check your sign-in (optional)</h3>
             </div>
             <bh-stack gap="sm">
               <p class="text-muted">
-                This opens your browser for GitHub OIDC authentication:
+                This opens your browser and shows the identity and issuer that a signature
+                will carry. With a GitHub sign-in the identity is your email address. No session
+                is kept: <code class="code-inline">sign</code> opens its own sign-in, and
+                <code class="code-inline">auth status</code> does not remember this one.
               </p>
-              <bh-code-block language="bash">$ uv run skillsign auth login
-
-Opening browser for GitHub authentication...
-✓ Authenticated as github.com/your-username</bh-code-block>
+              <bh-code-block language="bash">uv run skillsign auth login</bh-code-block>
+              <bh-code-block language="text" header filename="output">Authenticated as: you@example.com
+Issuer: https://github.com/login/oauth</bh-code-block>
             </bh-stack>
           </div>
 
@@ -135,16 +160,17 @@ Opening browser for GitHub authentication...
             </div>
             <bh-stack gap="sm">
               <p class="text-muted">
-                Sign your SKILL.md file. SkillSign reads the manifest, computes the canonical
-                form, obtains a certificate, signs, and records in Rekor:
+                SkillSign reads the manifest, hashes every file of the skill, lists them, asks
+                you to sign in, obtains a certificate, signs and records the signature in Rekor.
+                It keeps no session, so it asks every time:
               </p>
-              <bh-code-block language="bash">$ uv run skillsign sign ./SKILL.md
-
-✓ Signed by: github.com/your-username
-✓ Skill: github.com/your-org/your-skill@1.0.0
-✓ Certificate issued: 2026-03-03T10:00:00Z (expires 2026-03-03T10:10:00Z)
-✓ Rekor log entry: https://rekor.sigstore.dev/api/v1/log/entries/24296fb2...
-✓ Signature written to: SKILL.md.skillsign</bh-code-block>
+              <bh-code-block language="bash">uv run skillsign sign ../my-skill/SKILL.md</bh-code-block>
+              <bh-code-block language="text" header filename="output">Files to sign (2):
+  SKILL.md
+  skillsign.yaml
+Signed: ../my-skill/SKILL.md
+Sidecar: ../my-skill/SKILL.md.skillsign
+Signer: you@example.com</bh-code-block>
             </bh-stack>
           </div>
 
@@ -155,7 +181,7 @@ Opening browser for GitHub authentication...
             </div>
             <p class="text-muted">
               You now have a <code class="code-inline">SKILL.md.skillsign</code> sidecar file.
-              Distribute it alongside your SKILL.md — consumers can verify your authorship.
+              Distribute the whole directory, sidecar included. The sidecar lists every file name and hash, so check the list before you publish it.
             </p>
           </div>
         </div>
@@ -175,18 +201,19 @@ Opening browser for GitHub authentication...
             </div>
             <bh-stack gap="sm">
               <p class="text-muted">
-                Verify a skill file and its sidecar:
+                Verify a skill file and its sidecar, stating who you expect to have signed it.
+                Both <code class="code-inline">--signer</code> and
+                <code class="code-inline">--signer-issuer</code> are required:
               </p>
-              <bh-code-block language="bash">$ uv run skillsign verify ./SKILL.md
-
-✓ Sidecar parsed (version: 1)
-✓ Digest verified (sha256:e3b0c4...)
-✓ Signature valid (ECDSA P-256)
-✓ Certificate chain verified
-✓ Identity: https://github.com/your-username
-✓ Rekor entry confirmed
-
-VERIFIED — signed by github.com/your-username</bh-code-block>
+              <bh-code-block language="bash">uv run skillsign verify \
+    --signer you@example.com \
+    --signer-issuer https://github.com/login/oauth \
+    ../my-skill/SKILL.md</bh-code-block>
+              <bh-code-block language="text" header filename="output">../my-skill/SKILL.md: VERIFIED
+  Signer: you@example.com
+  Issuer: https://github.com/login/oauth
+  Skill:  github.com/your-name/my-skill v1.0.0
+1 file checked</bh-code-block>
             </bh-stack>
           </div>
 
@@ -200,23 +227,10 @@ VERIFIED — signed by github.com/your-username</bh-code-block>
                 For higher assurance, use <code class="code-inline">--strict</code> to require
                 live Rekor confirmation:
               </p>
-              <bh-code-block language="bash">$ uv run skillsign verify --strict ./SKILL.md</bh-code-block>
-            </bh-stack>
-          </div>
-
-          <div class="tutorial-step">
-            <div class="tutorial-step-header">
-              <span class="step-badge">3</span>
-              <h3 class="heading-sm">With trust policy (optional)</h3>
-            </div>
-            <bh-stack gap="sm">
-              <p class="text-muted">
-                Enforce organizational trust rules:
-              </p>
-              <bh-code-block language="bash">$ uv run skillsign verify --policy .skillsign-policy.yaml ./SKILL.md</bh-code-block>
-              <p class="text-muted">
-                Policy files can restrict which signers, organizations, and signature ages are acceptable.
-              </p>
+              <bh-code-block language="bash">uv run skillsign verify --strict \
+    --signer you@example.com \
+    --signer-issuer https://github.com/login/oauth \
+    ../my-skill/SKILL.md</bh-code-block>
             </bh-stack>
           </div>
         </div>
@@ -230,7 +244,7 @@ VERIFIED — signed by github.com/your-username</bh-code-block>
           <bh-stack gap="sm">
             <h2 class="heading-lg">CI Integration</h2>
             <p class="text-muted">
-              SkillSign uses specific exit codes for easy CI pipeline integration.
+              SkillSign uses specific exit codes for CI pipelines. Treat every code but 0 as failure.
             </p>
           </bh-stack>
 
@@ -247,7 +261,7 @@ VERIFIED — signed by github.com/your-username</bh-code-block>
                 <tr>
                   <td><code class="code-inline">0</code></td>
                   <td>VERIFIED</td>
-                  <td class="text-muted">Proceed — skill is trusted</td>
+                  <td class="text-muted">Proceed: unchanged, and signed by whom you named</td>
                 </tr>
                 <tr>
                   <td><code class="code-inline">1</code></td>
@@ -257,7 +271,7 @@ VERIFIED — signed by github.com/your-username</bh-code-block>
                 <tr>
                   <td><code class="code-inline">2</code></td>
                   <td>UNSIGNED</td>
-                  <td class="text-muted">Decide based on policy</td>
+                  <td class="text-muted">Block, unless you accept unsigned skills. With a policy it is 3</td>
                 </tr>
                 <tr>
                   <td><code class="code-inline">3</code></td>
@@ -276,8 +290,127 @@ VERIFIED — signed by github.com/your-username</bh-code-block>
           <bh-stack gap="sm">
             <h3 class="heading-sm">GitHub Actions example</h3>
             <p class="text-muted">
-              SkillSign is not on PyPI and this page is out of date. See <a href="https://github.com/bruk-io/skillsign">https://github.com/bruk-io/skillsign</a>.
+              Save the workflow below as <code class="code-inline">.github/workflows/verify-skills.yml</code>.
+              The policy file goes with it: copy
+              <a href="https://github.com/bruk-io/skillsign/blob/main/example/ci/.skillsign-policy.yaml">.skillsign-policy.yaml</a>
+              to the root of your repository, put your signer in it and update the digest in the workflow.
+              Never run the verifier with <code class="code-inline">uv run</code> from inside the
+              repository being checked: a file there can run in its place.
             </p>
+            <p class="text-muted">
+              The workflow pins a SkillSign commit from before policy rules had
+              <code class="code-inline">signer_repo</code> and <code class="code-inline">signer_ref</code>.
+              With either in your policy, the job fails with exit code 10. To use them, change
+              <code class="code-inline">ref:</code> to the full id of a later SkillSign commit that you have reviewed.
+            </p>
+            <bh-code-block language="yaml" header filename="verify-skills.yml"># Verify every SKILL.md in a repository on pull requests and pushes to main.
+#
+# Where the files go in your repository:
+#   verify-skills.yml        .github/workflows/verify-skills.yml
+#   .skillsign-policy.yaml   .skillsign-policy.yaml, at the root
+#
+# Edit the signer in the policy, then put the new digest after
+# --policy-digest below. Compute it with either of:
+#   sha256sum .skillsign-policy.yaml
+#   shasum -a 256 .skillsign-policy.yaml
+#
+# Review both files: a pull request that changes both of them changes whom you
+# trust, and the digest does not stop it.
+#
+# If the signer you name is a reusable workflow, anyone able to call it can
+# sign as it.
+#
+# Keep each skill in a directory below the repository root: a signature covers
+# every file in the skill's directory, .git included.
+#
+# Only the files that the checkout puts on the runner are verified. A submodule
+# is not checked out, so the job fails in a repository that has one.
+#
+# A pull request that adds or changes a skill fails until that skill is signed
+# again. The workflow signer in the shipped policy does not do that for a pull
+# request: it names sign.yml on main. To sign on your own machine instead:
+#
+#   1. In the policy, name each person who signs, by email address and the
+#      issuer of their sign-in. For a sign-in with GitHub:
+#        - allow:
+#            signer: you@example.com
+#            issuer: https://github.com/login/oauth
+#      "skillsign auth login" prints both values. The address is published in
+#      the sidecar and in the public transparency log.
+#   2. Beside SKILL.md, write skillsign.yaml with a skill_id of the form
+#      host/owner/name and a version:
+#        skill_id: github.com/my-org/my-skill
+#        skill_version: 1.0.0
+#      With an email signer the owner in skill_id is not checked against the
+#      signer. With a workflow signer it must be the workflow's owner.
+#   3. Get SkillSign at the commit below, outside your repository, and run it
+#      by path. "uv run" inside a repository can run a file of that repository.
+#        uv sync --frozen --no-dev --python 3.15 --project /path/to/skillsign
+#        /path/to/skillsign/.venv/bin/skillsign sign path/to/SKILL.md
+#      It opens a browser to sign in. Add --force to sign a skill again.
+#   4. Commit SKILL.md.skillsign with the files it lists, which are all those in
+#      the skill's directory. Check that there is nothing else there.
+
+name: Verify skills
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+
+    steps:
+      # Your repository and SkillSign sit side by side, so that the search below
+      # does not find SkillSign's own SKILL.md files.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: repo
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: bruk-io/skillsign
+          ref: b8b06635dfef8643b83ff791de30b5cc0c50bf69
+          path: skillsign
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.12"
+          require-checksums: "true"
+          enable-cache: false
+
+      # uv sync --frozen installs the dependencies locked at that commit, which
+      # uvx would ignore. It runs here, outside your repository, so that uv
+      # reads none of your files.
+      - name: Install SkillSign
+        run: uv sync --frozen --no-dev --python 3.15 --project skillsign
+
+      # A submodule is an empty directory here: its skills would be passed over.
+      - name: Refuse submodules
+        working-directory: repo
+        run: |
+          files="$(git ls-files -s)"
+          if grep '^160000 ' &lt;&lt;&lt; "$files"; then
+            echo 'Submodules are not checked out, so their skills cannot be verified.'
+            exit 1
+          fi
+
+      # The verifier is named by its path. "uv run skillsign" would run a file
+      # called skillsign in your repository instead.
+      - name: Verify skills
+        working-directory: repo
+        run: |
+          ../skillsign/.venv/bin/skillsign verify \
+            --policy .skillsign-policy.yaml \
+            --policy-digest sha256:ce52cc5d23f3fa6f2351b995bd94c932e43b3b96e1576d763a672ad391058dd8 \
+            '**/SKILL.md'</bh-code-block>
           </bh-stack>
         </bh-stack>
       </div>
@@ -316,6 +449,7 @@ VERIFIED — signed by github.com/your-username</bh-code-block>
         <a href="getting-started.html">Get Started</a>
         <a href="https://github.com/bruk-io/skillsign/blob/main/docs/spec.md">Specification</a>
         <a href="https://github.com/bruk-io/skillsign">GitHub</a>
+        <a href="https://github.com/bruk-io/skillsign/releases">Releases</a>
       </bh-cluster>
       <div class="footer-copy text-muted">
         &copy; 2026 SkillSign. MIT License.

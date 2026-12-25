@@ -1,47 +1,51 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
     <url>
-         <loc>https://bruk-io.github.io/skillsign/</loc>
-         <lastmod>2026-03-31</lastmod>
+         <loc>https://skillsign.ai/latest/docs/</loc>
+         <lastmod>2026-12-25</lastmod>
     </url>
     <url>
-         <loc>https://bruk-io.github.io/skillsign/architecture/</loc>
-         <lastmod>2026-03-31</lastmod>
+         <loc>https://skillsign.ai/latest/docs/architecture/</loc>
+         <lastmod>2026-12-25</lastmod>
     </url>
     <url>
-         <loc>https://bruk-io.github.io/skillsign/roadmap/</loc>
-         <lastmod>2026-03-31</lastmod>
+         <loc>https://skillsign.ai/latest/docs/registry-spec/</loc>
+         <lastmod>2026-12-25</lastmod>
     </url>
     <url>
-         <loc>https://bruk-io.github.io/skillsign/spec/</loc>
-         <lastmod>2026-03-31</lastmod>
+         <loc>https://skillsign.ai/latest/docs/roadmap/</loc>
+         <lastmod>2026-12-25</lastmod>
     </url>
     <url>
-         <loc>https://bruk-io.github.io/skillsign/cycles/cycle-001/</loc>
-         <lastmod>2026-03-31</lastmod>
+         <loc>https://skillsign.ai/latest/docs/spec/</loc>
+         <lastmod>2026-12-25</lastmod>
     </url>
     <url>
-         <loc>https://bruk-io.github.io/skillsign/cycles/cycle-002/</loc>
-         <lastmod>2026-03-31</lastmod>
+         <loc>https://skillsign.ai/latest/docs/cycles/cycle-001/</loc>
+         <lastmod>2026-12-25</lastmod>
     </url>
     <url>
-         <loc>https://bruk-io.github.io/skillsign/cycles/cycle-003/</loc>
-         <lastmod>2026-03-31</lastmod>
+         <loc>https://skillsign.ai/latest/docs/cycles/cycle-002/</loc>
+         <lastmod>2026-12-25</lastmod>
     </url>
     <url>
-         <loc>https://bruk-io.github.io/skillsign/cycles/cycle-004/</loc>
-         <lastmod>2026-03-31</lastmod>
+         <loc>https://skillsign.ai/latest/docs/cycles/cycle-003/</loc>
+         <lastmod>2026-12-25</lastmod>
     </url>
     <url>
-         <loc>https://bruk-io.github.io/skillsign/cycles/cycle-005/</loc>
-         <lastmod>2026-03-31</lastmod>
+         <loc>https://skillsign.ai/latest/docs/cycles/cycle-004/</loc>
+         <lastmod>2026-12-25</lastmod>
     </url>
     <url>
-         <loc>https://bruk-io.github.io/skillsign/cycles/cycle-006/</loc>
-         <lastmod>2026-03-31</lastmod>
+         <loc>https://skillsign.ai/latest/docs/cycles/cycle-005/</loc>
+         <lastmod>2026-12-25</lastmod>
     </url>
     <url>
-         <loc>https://bruk-io.github.io/skillsign/cycles/patterns/</loc>
-         <lastmod>2026-03-31</lastmod>
+         <loc>https://skillsign.ai/latest/docs/cycles/cycle-006/</loc>
+         <lastmod>2026-12-25</lastmod>
+    </url>
+    <url>
+         <loc>https://skillsign.ai/latest/docs/cycles/patterns/</loc>
+         <lastmod>2026-12-25</lastmod>
     </url>
 </urlset>

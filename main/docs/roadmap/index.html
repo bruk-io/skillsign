@@ -10,10 +10,10 @@
       
       
       
-        <link rel="canonical" href="https://bruk-io.github.io/skillsign/roadmap/">
+        <link rel="canonical" href="https://skillsign.ai/latest/docs/roadmap/">
       
       
-        <link rel="prev" href="../spec/">
+        <link rel="prev" href="../registry-spec/">
       
       
         <link rel="next" href="../architecture/">
@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.6">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -31,10 +31,10 @@
       
     
     
-      <link rel="stylesheet" href="../assets/stylesheets/main.484c7ddc.min.css">
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
       
         
-        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
       
       
 
@@ -53,7 +53,7 @@
       
     
     
-    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -259,6 +259,25 @@
   
   
   
+  
+    <li class="md-tabs__item">
+      <a href="../registry-spec/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Registry draft
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
     
   
   
@@ -382,6 +401,33 @@
     
   
     Specification
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../registry-spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Registry draft
   
 
     
@@ -527,6 +573,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#not-built" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Not Built
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#how-to-contribute" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -665,6 +722,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#not-built" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Not Built
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#how-to-contribute" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -696,321 +764,309 @@
 
 
 <h1 id="skillsign-roadmap">SkillSign Roadmap<a class="headerlink" href="#skillsign-roadmap" title="Permanent link">&para;</a></h1>
-<p>This roadmap organizes SkillSign development into phases based on what unblocks users at each stage. Each phase maps to a GitHub Milestone with individual issues as deliverables.</p>
+<p>This roadmap organizes SkillSign development into phases based on what unblocks users at each stage.</p>
 <p>Prioritization criteria:
 - <strong>Who's blocked without this?</strong> Everyone → P0, some users → P1, edge cases → P2
 - <strong>Can we add it later without breaking changes?</strong> If yes, defer
 - <strong>What's the blast radius of getting it wrong?</strong> Crypto/identity decisions are hard to change later</p>
 <hr />
 <h2 id="phase-1-mvp-can-anyone-sign-and-verify-a-skill">Phase 1: MVP — "Can anyone sign and verify a skill?"<a class="headerlink" href="#phase-1-mvp-can-anyone-sign-and-verify-a-skill" title="Permanent link">&para;</a></h2>
-<p><strong>Milestone:</strong> <code>v0.1-mvp</code></p>
-<p>The minimum to prove the spec works end-to-end. One signer, one verifier, happy path only.</p>
+<p><strong>Built.</strong></p>
 <table>
 <thead>
 <tr>
 <th>#</th>
 <th>Deliverable</th>
-<th>Notes</th>
+<th>Outcome</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td>1</td>
 <td>Project scaffolding (pyproject, CI, test harness)</td>
-<td>Python + Click per CLAUDE.md conventions</td>
+<td>Built</td>
 </tr>
 <tr>
 <td>2</td>
-<td>Canonical form processor (Section 5.1)</td>
-<td>BOM strip, line ending normalization, whitespace trim, null byte check, 1MB limit</td>
+<td>Canonical form processor</td>
+<td>Built, then replaced: every file of the skill is signed as raw bytes (Section 5)</td>
 </tr>
 <tr>
 <td>3</td>
 <td>Signed input digest (Section 5.2)</td>
-<td>Domain separator + canonical + skill_id + skill_version → SHA-256</td>
+<td>Built</td>
 </tr>
 <tr>
 <td>4</td>
 <td>Manifest reader (Section 7.3)</td>
-<td>Strict YAML 1.2 parsing, skill_id/skill_version validation</td>
+<td>Built</td>
 </tr>
 <tr>
 <td>5</td>
-<td>OIDC auth flow (Section 4.1)</td>
-<td>GitHub OIDC → Fulcio certificate → ephemeral keypair</td>
+<td>OIDC sign-in (Section 4.1)</td>
+<td>Built</td>
 </tr>
 <tr>
 <td>6</td>
 <td>Signing engine (Section 7.2.1)</td>
-<td>Full signing algorithm: steps 1-11</td>
+<td>Built</td>
 </tr>
 <tr>
 <td>7</td>
-<td>Sidecar writer (Section 6.1-6.2)</td>
-<td>Write .skillsign YAML with all required fields</td>
+<td>Sidecar writer (Section 6)</td>
+<td>Built</td>
 </tr>
 <tr>
 <td>8</td>
-<td>Sidecar reader/parser</td>
-<td>Strict YAML parsing, field validation, version check</td>
+<td>Sidecar reader</td>
+<td>Built</td>
 </tr>
 <tr>
 <td>9</td>
 <td>Verification engine (Section 8.2)</td>
-<td>Steps 1-9: sidecar parse, digest, ECDSA, cert chain, SAN, EKU, SET</td>
+<td>Built</td>
 </tr>
 <tr>
 <td>10</td>
 <td>TUF client</td>
-<td>Fetch Sigstore TUF root, Fulcio root certs, Rekor public key</td>
+<td>Built</td>
 </tr>
 <tr>
 <td>11</td>
 <td><code>skillsign sign</code> command</td>
-<td>CLI entry point for signing</td>
+<td>Built</td>
 </tr>
 <tr>
 <td>12</td>
 <td><code>skillsign verify</code> command</td>
-<td>CLI entry point for verification (basic, no policy)</td>
+<td>Built</td>
 </tr>
 <tr>
 <td>13</td>
 <td><code>skillsign auth login</code> / <code>auth status</code></td>
-<td>OIDC authentication commands</td>
+<td>Built. No session is kept</td>
 </tr>
 <tr>
 <td>14</td>
 <td>Exit codes (Section 9.3)</td>
-<td>All 5 exit codes: 0, 1, 2, 3, 10</td>
+<td>Built</td>
 </tr>
 <tr>
 <td>15</td>
-<td>Unit + integration test suite</td>
-<td>Cover canonical form edge cases, digest computation, sidecar round-trip</td>
+<td>Unit and integration tests</td>
+<td>Built</td>
 </tr>
 </tbody>
 </table>
-<p><strong>Exit criteria:</strong> A developer can <code>skillsign sign ./SKILL.md</code> and another developer can <code>skillsign verify ./SKILL.md</code> — end to end through real Sigstore infrastructure.</p>
 <hr />
 <h2 id="phase-2-hardening-can-we-trust-it">Phase 2: Hardening — "Can we trust it?"<a class="headerlink" href="#phase-2-hardening-can-we-trust-it" title="Permanent link">&para;</a></h2>
-<p><strong>Milestone:</strong> <code>v0.1-hardening</code></p>
-<p>Security-critical features and error handling. This is where the spec's defensive requirements land.</p>
+<p><strong>Built.</strong></p>
 <table>
 <thead>
 <tr>
 <th>#</th>
 <th>Deliverable</th>
-<th>Notes</th>
+<th>Outcome</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td>16</td>
-<td>SKILL_ID_MISMATCH check (Section 8.3)</td>
-<td>Owner-path consistency, percent-decode bypass prevention</td>
+<td><code>SKILL_ID_MISMATCH</code> check (Section 8.3)</td>
+<td>Built</td>
 </tr>
 <tr>
 <td>17</td>
 <td><code>--strict</code> mode (Section 8.2 step 10)</td>
-<td>Live Rekor confirmation of log entry</td>
+<td>Built</td>
 </tr>
 <tr>
 <td>18</td>
-<td>Sidecar-exists guard (Section 7.2.1 step 3)</td>
-<td>Prevent accidental re-signing, <code>--force</code> flag</td>
+<td>Sidecar-exists guard and <code>--force</code> (Section 7.2.1)</td>
+<td>Built</td>
 </tr>
 <tr>
 <td>19</td>
-<td>All error flows with correct exit codes</td>
-<td>TAMPERED, INVALID_CERT, IDENTITY_MISMATCH, MALFORMED_SIDECAR, UNSIGNED</td>
+<td>Error results with their exit codes</td>
+<td>Built</td>
 </tr>
 <tr>
 <td>20</td>
 <td><code>skillsign inspect</code> command</td>
-<td>Show signature metadata without verifying</td>
+<td>Built</td>
 </tr>
 <tr>
 <td>21</td>
 <td><code>skillsign unsign</code> command</td>
-<td>Delete sidecar file</td>
+<td>Built</td>
 </tr>
 <tr>
 <td>22</td>
 <td><code>--format json</code> output</td>
-<td>Machine-readable output for all commands</td>
+<td>Built</td>
 </tr>
 <tr>
 <td>23</td>
 <td><code>--quiet</code> flag</td>
-<td>Suppress output, exit codes only</td>
+<td>Built</td>
 </tr>
 <tr>
 <td>24</td>
 <td>Multi-file verification</td>
-<td>Glob support, per-file results, highest-severity exit code</td>
+<td>Built</td>
 </tr>
 </tbody>
 </table>
-<p><strong>Exit criteria:</strong> All verification result codes from Section 8.3 are exercised by tests. Error paths match the spec exactly.</p>
 <hr />
 <h2 id="phase-3-adoption-can-teams-use-it-in-ci">Phase 3: Adoption — "Can teams use it in CI?"<a class="headerlink" href="#phase-3-adoption-can-teams-use-it-in-ci" title="Permanent link">&para;</a></h2>
-<p><strong>Milestone:</strong> <code>v0.1-adoption</code></p>
-<p>Policy engine, CI integration, and the features that make SkillSign useful for organizations.</p>
 <table>
 <thead>
 <tr>
 <th>#</th>
 <th>Deliverable</th>
-<th>Notes</th>
+<th>Outcome</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td>27</td>
 <td>Policy engine (Section 10)</td>
-<td>version/default validation, first-match-wins, AND semantics, unknown field rejection</td>
+<td>Built</td>
 </tr>
 <tr>
 <td>28</td>
 <td><code>signer_org</code> matching (Section 10.2)</td>
-<td>Org extraction, lowercase normalization, individual-signer exclusion</td>
+<td>Built</td>
 </tr>
 <tr>
 <td>29</td>
-<td><code>max_age_days</code> enforcement (Section 10.1)</td>
-<td>Auto-enable strict mode, positive integer validation</td>
+<td><code>max_age_days</code> (Section 10.1)</td>
+<td>Built</td>
 </tr>
 <tr>
 <td>30</td>
 <td><code>--policy</code> and <code>--signer-org</code> flags</td>
-<td>CLI entry points for policy evaluation</td>
+<td>Built</td>
 </tr>
 <tr>
 <td>31</td>
 <td><code>--policy-digest</code> pinning</td>
-<td>SHA-256 pre-parse check to prevent policy tampering</td>
+<td>Built</td>
 </tr>
 <tr>
 <td>32</td>
 <td><code>--offline-age-skip</code> flag</td>
-<td>Acknowledge degraded max_age_days check in offline mode</td>
+<td>Built</td>
 </tr>
 <tr>
 <td>33</td>
 <td><code>--emit-canonical</code> flag (Section 9.1)</td>
-<td>TOCTOU mitigation — pipe verified bytes to stdout</td>
+<td>Planned</td>
 </tr>
 <tr>
 <td>34</td>
 <td><code>require_signer_id_match</code> policy field</td>
-<td>Configurable SKILL_ID_MISMATCH behavior per policy</td>
+<td>Built, for a whole policy file</td>
 </tr>
 <tr>
 <td>35</td>
 <td>GitHub Actions example workflow</td>
-<td><code>.github/workflows/verify-skills.yml</code> reference implementation</td>
+<td>Built: <a href="https://github.com/bruk-io/skillsign/tree/main/example/ci"><code>example/ci</code></a></td>
 </tr>
 <tr>
 <td>36</td>
-<td>Distribution: PyPI package</td>
-<td>SkillSign is not on PyPI and this page is out of date. See <a href="https://github.com/bruk-io/skillsign">https://github.com/bruk-io/skillsign</a>.</td>
+<td>PyPI package</td>
+<td>Planned</td>
 </tr>
 <tr>
 <td>37</td>
-<td>Distribution: Homebrew tap</td>
-<td><code>brew install bruk-io/tap/skillsign</code></td>
+<td>Homebrew tap</td>
+<td>Planned</td>
 </tr>
 </tbody>
 </table>
-<p><strong>Exit criteria:</strong> An org can set up a CI pipeline that verifies all skills on every PR using a policy file.</p>
 <hr />
 <h2 id="phase-4-ecosystem-can-the-community-build-on-it">Phase 4: Ecosystem — "Can the community build on it?"<a class="headerlink" href="#phase-4-ecosystem-can-the-community-build-on-it" title="Permanent link">&para;</a></h2>
-<p><strong>Milestone:</strong> <code>v0.2-planning</code></p>
-<p>Features from Section 12 (Known Limitations) and Section 13 (Forward Compatibility) that require spec changes.</p>
+<p>Features from Section 12 (Known Limitations) of the specification that required a decision.</p>
 <table>
 <thead>
 <tr>
 <th>#</th>
 <th>Deliverable</th>
 <th>Spec ref</th>
-<th>Notes</th>
+<th>Outcome</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td>38</td>
 <td>Co-signing support (signatures array)</td>
-<td>Section 13</td>
-<td>Author + CI pipeline dual signatures</td>
+<td>Section 14</td>
+<td><strong>Dropped:</strong> a second signature needs rules for how many signers must match, and nobody has asked for them. The sidecar is versioned, so it can be added later.</td>
 </tr>
 <tr>
 <td>39</td>
 <td>Dedicated exit code for structural errors</td>
 <td>Section 12</td>
-<td>Separate MALFORMED_SIDECAR from crypto failures</td>
+<td><strong>Dropped:</strong> <code>MALFORMED_SIDECAR</code> stays exit <code>1</code>. A separate code would break a script that tests for exit <code>1</code>, and the result name already tells the cases apart.</td>
 </tr>
 <tr>
 <td>40</td>
 <td><code>signer_repo</code> / <code>signer_ref</code> policy fields</td>
-<td>Section 10.4</td>
-<td>Granular CI trust (branch/repo pinning)</td>
+<td>Section 10.1</td>
+<td><strong>Built.</strong></td>
 </tr>
 <tr>
 <td>41</td>
 <td>TOFU / signer pinning (M3)</td>
 <td>Section 12</td>
-<td>Trust-on-first-use for recurring skills</td>
+<td><strong>Dropped:</strong> it would report success for a signer nobody stated, which <code>trust-policy.R1</code> forbids. A committed policy file is the reviewable pin.</td>
 </tr>
 <tr>
 <td>42</td>
 <td>NFC Unicode normalization (M12)</td>
 <td>Section 12</td>
-<td>Preprocessing step for canonical form</td>
+<td><strong>Dropped:</strong> it would let the bytes of a signed file change while the signature still verifies.</td>
 </tr>
 <tr>
 <td>43</td>
 <td>Registry specification</td>
 <td>Section 12 M1, M2</td>
-<td>Namespace ownership, sidecar rollback, version downgrade prevention</td>
+<td><strong>Specified:</strong> <a href="../registry-spec/">the registry draft</a>. Nothing in it is implemented.</td>
 </tr>
 <tr>
 <td>44</td>
 <td>Claude Code native integration</td>
-<td>Section 12 M4</td>
-<td>Verify-before-load enforcement point</td>
+<td>Section 9.4</td>
+<td><strong>Built</strong> as hooks.</td>
 </tr>
 <tr>
 <td>45</td>
 <td>Non-GitHub identity providers</td>
-<td>Section 2</td>
-<td>Expand beyond GitHub OIDC</td>
+<td>Section 4.2</td>
+<td><strong>Dropped:</strong> email identities from another provider already work when the signer and issuer are named. Other identity forms are not accepted, under <code>trusted-verification.R4</code>.</td>
 </tr>
 </tbody>
 </table>
 <p><strong>Exit criteria:</strong> v0.2 spec draft published. Breaking changes (if any) documented with migration path.</p>
 <hr />
 <h2 id="deferred">Deferred<a class="headerlink" href="#deferred" title="Permanent link">&para;</a></h2>
-<p>Descoped from current phases — may be revisited based on user demand:</p>
 <ul>
-<li><strong><code>--offline</code> mode</strong> — Bundled TUF root fallback, skip Rekor. Limited value while Sigstore is inherently online and no production users exist yet. TUF cache already handles transient network failures. Also defers <code>--offline</code> + <code>--strict</code> mutual exclusion and <code>--offline-age-skip</code>.</li>
-<li><strong><code>--allow-id-mismatch</code></strong> — CLI flag to downgrade SKILL_ID_MISMATCH to a warning. Subsumed by Phase 3 policy engine's <code>require_signer_id_match</code> per-rule config. No value as a standalone flag.</li>
+<li><strong><code>--allow-id-mismatch</code></strong>: planned, not built. A policy with <code>require_signer_id_match: false</code> does this today.</li>
 </ul>
 <h2 id="not-planned">Not Planned<a class="headerlink" href="#not-planned" title="Permanent link">&para;</a></h2>
-<p>These are explicitly out of scope or deferred indefinitely:</p>
 <ul>
-<li><strong>PGP/GPG support</strong> — Sigstore keyless model is the deliberate choice (Appendix A)</li>
-<li><strong>In-band signatures</strong> — Sidecar-only by design (Section 6)</li>
-<li><strong>Custom CA support</strong> — Fulcio-only for v0.1, keeps the trust model simple</li>
-<li><strong>Signature revocation</strong> — Short-lived certs make this unnecessary (Section 4.3)</li>
+<li><strong>PGP/GPG support</strong>: the Sigstore keyless model is the deliberate choice (Appendix A)</li>
+<li><strong>In-band signatures</strong>: sidecar only, by design (Section 6)</li>
+<li><strong>Custom CA support</strong>: Fulcio only, which keeps the trust model simple</li>
+</ul>
+<h2 id="not-built">Not Built<a class="headerlink" href="#not-built" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Signature revocation</strong>: a signature cannot be withdrawn (Section 4.3). A policy can refuse a signer or a <code>skill_id</code>, not one signature.</li>
 </ul>
 <hr />
 <h2 id="how-to-contribute">How to Contribute<a class="headerlink" href="#how-to-contribute" title="Permanent link">&para;</a></h2>
-<p>Each deliverable above maps to a GitHub Issue tagged with its milestone. Pick an unassigned issue, comment that you're working on it, and submit a PR.</p>
-<p>Issues are labeled:
-- <code>mvp</code> / <code>hardening</code> / <code>adoption</code> / <code>ecosystem</code> — phase
-- <code>cli</code> / <code>crypto</code> / <code>policy</code> / <code>infra</code> — area
-- <code>good-first-issue</code> — approachable without deep Sigstore knowledge</p>
+<p>Open work is in the <a href="https://github.com/bruk-io/skillsign/issues">issue tracker</a>. Comment that you are working on an issue, and submit a pull request.</p>
 
 
 
@@ -1066,10 +1122,10 @@
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.instant", "navigation.tabs", "navigation.sections", "navigation.expand", "navigation.top", "content.code.copy", "toc.follow"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.instant", "navigation.tabs", "navigation.sections", "navigation.expand", "navigation.top", "content.code.copy", "toc.follow"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../assets/javascripts/bundle.79ae519e.min.js"></script>
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

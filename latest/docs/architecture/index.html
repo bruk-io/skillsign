@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://bruk-io.github.io/skillsign/architecture/">
+        <link rel="canonical" href="https://skillsign.ai/latest/docs/architecture/">
       
       
         <link rel="prev" href="../roadmap/">
@@ -21,7 +21,7 @@
       
       
       <link rel="icon" href="../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.6">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -29,10 +29,10 @@
       
     
     
-      <link rel="stylesheet" href="../assets/stylesheets/main.484c7ddc.min.css">
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
       
         
-        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
       
       
 
@@ -51,7 +51,7 @@
       
     
     
-    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -259,6 +259,25 @@
   
   
     <li class="md-tabs__item">
+      <a href="../registry-spec/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Registry draft
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
       <a href="../roadmap/" class="md-tabs__link">
         
   
@@ -380,6 +399,33 @@
     
   
     Specification
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../registry-spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Registry draft
   
 
     
@@ -585,17 +631,17 @@
 
 <h1 id="architecture">Architecture<a class="headerlink" href="#architecture" title="Permanent link">&para;</a></h1>
 <p>SkillSign's architecture is modeled using the <a href="https://c4model.com/">C4 methodology</a> and built with <a href="https://likec4.dev/">LikeC4</a>.</p>
-<p>The interactive architecture site is available at <a href="architecture/">architecture/</a>.</p>
+<p>The interactive architecture site is available at <a href="../../architecture/">architecture/</a>.</p>
 <h2 id="overview">Overview<a class="headerlink" href="#overview" title="Permanent link">&para;</a></h2>
 <p>The model covers four levels:</p>
 <ul>
-<li><strong>System Context</strong> — Actors (skill author, skill consumer, CI pipeline), the SkillSign system, and external systems (Sigstore, GitHub OIDC, TUF)</li>
+<li><strong>System Context</strong> — Actors (skill author, skill consumer), the SkillSign system, and external systems (Claude Code, GitHub Actions OIDC, Sigstore Dex, Fulcio, Rekor, TUF root)</li>
 <li><strong>Containers</strong> — CLI tool, skill files, TUF cache</li>
-<li><strong>Components</strong> — 9 components inside the CLI (canonical form processor, signing engine, verification engine, policy engine, sidecar manager, manifest reader, TUF client, Rekor client, auth handler)</li>
-<li><strong>Dynamic Views</strong> — 14 flows covering signing, verification, policy evaluation, and all error paths</li>
+<li><strong>Components</strong> — 11 components inside the CLI (auth handler, skill tree and digest, signing engine, Sigstore signer, verification engine, policy engine, sidecar manager, manifest reader, TUF client, Rekor client, Claude Code hook)</li>
+<li><strong>Dynamic Views</strong> — 14 flows covering signing, verification, policy evaluation and the error paths</li>
 </ul>
 <h2 id="verification-results">Verification Results<a class="headerlink" href="#verification-results" title="Permanent link">&para;</a></h2>
-<p>All 8 verification result codes have dedicated dynamic views:</p>
+<p>The dynamic views show how each of the 8 verification results comes about:</p>
 <table>
 <thead>
 <tr>
@@ -613,22 +659,22 @@
 <tr>
 <td><code>TAMPERED</code></td>
 <td>1</td>
-<td>Content modified after signing</td>
+<td>A file changed, added or removed after signing</td>
 </tr>
 <tr>
 <td><code>INVALID_CERT</code></td>
 <td>1</td>
-<td>Certificate chain or timing failure</td>
+<td>Signed timestamp, certificate chain or trust root failure</td>
 </tr>
 <tr>
 <td><code>IDENTITY_MISMATCH</code></td>
 <td>1</td>
-<td>SAN doesn't match expected signer</td>
+<td>Certificate does not match the expected signer and issuer, or the sidecar</td>
 </tr>
 <tr>
 <td><code>SKILL_ID_MISMATCH</code></td>
 <td>1</td>
-<td>Embedded skill_id doesn't match file path</td>
+<td>The <code>skill_id</code> owner is not the signer's owner</td>
 </tr>
 <tr>
 <td><code>MALFORMED_SIDECAR</code></td>
@@ -638,7 +684,7 @@
 <tr>
 <td><code>UNSIGNED</code></td>
 <td>2</td>
-<td>No sidecar file found</td>
+<td>No sidecar file found (3 under a policy)</td>
 </tr>
 <tr>
 <td><code>POLICY_FAIL</code></td>
@@ -702,10 +748,10 @@
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.instant", "navigation.tabs", "navigation.sections", "navigation.expand", "navigation.top", "content.code.copy", "toc.follow"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.instant", "navigation.tabs", "navigation.sections", "navigation.expand", "navigation.top", "content.code.copy", "toc.follow"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../assets/javascripts/bundle.79ae519e.min.js"></script>
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://bruk-io.github.io/skillsign/">
+        <link rel="canonical" href="https://skillsign.ai/latest/docs/">
       
       
       
@@ -21,7 +21,7 @@
       
       
       <link rel="icon" href="assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.6">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -29,10 +29,10 @@
       
     
     
-      <link rel="stylesheet" href="assets/stylesheets/main.484c7ddc.min.css">
+      <link rel="stylesheet" href="assets/stylesheets/main.57a0d79d.min.css">
       
         
-        <link rel="stylesheet" href="assets/stylesheets/palette.ab4e12ef.min.css">
+        <link rel="stylesheet" href="assets/stylesheets/palette.fb2fffe2.min.css">
       
       
 
@@ -51,7 +51,7 @@
       
     
     
-    <script>__md_scope=new URL(".",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL(".",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -249,6 +249,25 @@
     
   
   Specification
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="registry-spec/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Registry draft
 
       </a>
     </li>
@@ -501,6 +520,33 @@
   
   
     <li class="md-nav__item">
+      <a href="registry-spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Registry draft
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="roadmap/" class="md-nav__link">
         
   
@@ -655,25 +701,40 @@
 <p>Claude Code skills — distributed as <code>SKILL.md</code> files — are increasingly being shared via npm, GitHub repositories, and informal channels. These files aren't documentation. When loaded by Claude Code, they execute as instructions with access to the filesystem, shell, network, and any configured tools.</p>
 <p>SkillSign establishes <strong>authorship</strong>, <strong>integrity</strong>, and a <strong>chain of custody</strong> for these files — without requiring authors to manage long-lived private keys.</p>
 <h2 id="quick-start">Quick Start<a class="headerlink" href="#quick-start" title="Permanent link">&para;</a></h2>
-<p>SkillSign is not on PyPI and this page is out of date. See <a href="https://github.com/bruk-io/skillsign">https://github.com/bruk-io/skillsign</a>.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="c1"># Sign a skill (authenticates via GitHub OIDC)</span>
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>skillsign<span class="w"> </span>sign<span class="w"> </span>./SKILL.md
-<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>
-<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="c1"># Verify a skill</span>
-<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>skillsign<span class="w"> </span>verify<span class="w"> </span>./SKILL.md
+<p>You need Python 3.15+, <a href="https://docs.astral.sh/uv/">uv</a> and git, on macOS or Linux. Install from a clone: a PyPI package and a Homebrew tap are planned.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>git<span class="w"> </span>clone<span class="w"> </span>https://github.com/bruk-io/skillsign.git
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="nb">cd</span><span class="w"> </span>skillsign
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>uv<span class="w"> </span>sync
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="c1"># A skill to try: a directory with a SKILL.md and a skillsign.yaml</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>mkdir<span class="w"> </span>../my-skill
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="nb">printf</span><span class="w"> </span><span class="s1">'# My skill\n'</span><span class="w"> </span>&gt;<span class="w"> </span>../my-skill/SKILL.md
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="nb">printf</span><span class="w"> </span><span class="s1">'skill_id: github.com/your-name/my-skill\nskill_version: 1.0.0\n'</span><span class="w"> </span>&gt;<span class="w"> </span>../my-skill/skillsign.yaml
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="c1"># Sign it (opens a browser to sign in; no session is kept)</span>
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>uv<span class="w"> </span>run<span class="w"> </span>skillsign<span class="w"> </span>sign<span class="w"> </span>../my-skill/SKILL.md
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="c1"># Verify it, stating who you expect to have signed it</span>
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>uv<span class="w"> </span>run<span class="w"> </span>skillsign<span class="w"> </span>verify<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="w">  </span>--signer<span class="w"> </span>you@example.com<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a><span class="w">  </span>--signer-issuer<span class="w"> </span>https://github.com/login/oauth<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a><span class="w">  </span>../my-skill/SKILL.md
 </code></pre></div>
+<p>Replace <code>you@example.com</code> and the issuer with those of your sign-in.</p>
 <h2 id="how-it-works">How It Works<a class="headerlink" href="#how-it-works" title="Permanent link">&para;</a></h2>
 <ol>
-<li><strong>Sign</strong> — The author authenticates via GitHub OIDC, SkillSign obtains a short-lived certificate from Fulcio, signs the skill's canonical form, and logs the signature to Rekor's transparency log.</li>
-<li><strong>Verify</strong> — A consumer checks the signature, certificate chain, identity, and transparency log entry to confirm the skill is authentic and untampered.</li>
+<li><strong>Sign</strong>: the author signs in through OIDC. SkillSign obtains a short-lived certificate from Fulcio, signs a digest of the list of every file in the skill's directory, with its <code>skill_id</code> and <code>skill_version</code>, and records the signature in Rekor's transparency log.</li>
+<li><strong>Verify</strong>: a consumer states whom they trust. SkillSign checks the files, the signature, the signed timestamp of the log, the certificate chain and the signer.</li>
 </ol>
-<p>The signature is stored in a detached <code>.skillsign</code> sidecar file alongside the <code>SKILL.md</code>.</p>
+<p>The signature is stored in a detached <code>SKILL.md.skillsign</code> sidecar file beside the <code>SKILL.md</code>.</p>
+<p>A <code>VERIFIED</code> result does not say that the signature still stands (none can be withdrawn), that this is the release you meant, or who called a reusable workflow, and nothing makes a tool verify before it loads a skill. The <a href="spec/">specification</a> has the limits in Sections 11 and 12.</p>
 <h2 id="architecture">Architecture<a class="headerlink" href="#architecture" title="Permanent link">&para;</a></h2>
-<p>Explore the interactive <a href="architecture/">architecture diagrams</a> built with <a href="https://likec4.dev/">LikeC4</a>.</p>
+<p>Explore the interactive <a href="../architecture/">architecture diagrams</a> built with <a href="https://likec4.dev/">LikeC4</a>.</p>
 <h2 id="links">Links<a class="headerlink" href="#links" title="Permanent link">&para;</a></h2>
 <ul>
-<li><a href="spec/">Specification</a> — The full v0.1 draft specification</li>
+<li><a href="spec/">Specification</a> — The full v0.2 draft specification</li>
 <li><a href="roadmap/">Roadmap</a> — Development phases and deliverables</li>
+<li><a href="https://github.com/bruk-io/skillsign/releases">Releases</a> — Versions</li>
 <li><a href="https://github.com/bruk-io/skillsign">GitHub</a> — Source code</li>
 </ul>
 
@@ -731,10 +792,10 @@
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": ".", "features": ["navigation.instant", "navigation.tabs", "navigation.sections", "navigation.expand", "navigation.top", "content.code.copy", "toc.follow"], "search": "assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": ".", "features": ["navigation.instant", "navigation.tabs", "navigation.sections", "navigation.expand", "navigation.top", "content.code.copy", "toc.follow"], "search": "assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="assets/javascripts/bundle.79ae519e.min.js"></script>
+      <script src="assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>
