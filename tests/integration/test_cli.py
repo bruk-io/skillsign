@@ -6,7 +6,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 from click.testing import CliRunner
@@ -18,6 +18,7 @@ from tests.conftest import ISSUER, SIGNER_EMAIL, SIGNER_URL
 from tests.integration.conftest import make_skill, setup_files, sign_to_disk
 from tests.integration.fake_edges import (
     AMBIENT,
+    RunOutToken,
     fake_edges,
     make_jwt,
     push_past,
@@ -247,16 +248,13 @@ def test_quiet_with_json_format_still_suppresses(
 
 
 def test_auth_status_expired_token(runner: CliRunner) -> None:
-    # sigstore refuses to read a token that has already expired, so this one
-    # stands for a token that runs out right after it was read
-    mock_token = MagicMock()
-    mock_token.in_validity_period.return_value = False
+    edges = fake_edges(
+        ambient_credential=lambda: "fake.jwt.token",
+        read_token=lambda raw_token: RunOutToken(),
+    )
 
-    with (
-        patch(AMBIENT, return_value="fake.jwt.token"),
-        patch("sigstore.oidc.IdentityToken", return_value=mock_token),
-    ):
-        result = runner.invoke(cli, ["auth", "status"])
+    result = runner.invoke(cli, ["auth", "status"], obj={"edges": edges})
+
     assert result.exit_code == 0
     assert "Token expired" in result.output
 
