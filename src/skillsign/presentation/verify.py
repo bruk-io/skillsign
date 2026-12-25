@@ -62,7 +62,13 @@ def as_trust_root(root: Any) -> TrustRoot | None:
         with translated():
             sigstore_trust.verify_set(root, log_id, payload, signature, signed_at)
 
-    return TrustRoot(fulcio_certs=fulcio_certs, check_set=check_set)
+    def check_sct(cert: x509.Certificate, issuers: list[x509.Certificate]) -> None:
+        with translated():
+            sigstore_trust.verify_sct(root, cert, issuers)
+
+    return TrustRoot(
+        fulcio_certs=fulcio_certs, check_set=check_set, check_sct=check_sct
+    )
 
 
 def _check_rekor(entry: LogEntry, details: Details, edges: Edges) -> Outcome | None:

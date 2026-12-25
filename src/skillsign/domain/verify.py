@@ -127,11 +127,13 @@ class TrustRoot:
     ``fulcio_certs(signed_at)`` gives the certificates of the authorities valid
     at that time. ``check_set(log_id, payload, signature, signed_at)`` raises
     SkillSignError unless the Rekor key that the log ID names was valid then and
-    verifies the signed entry timestamp.
+    verifies the signed entry timestamp. ``check_sct(cert, issuers)`` raises
+    SkillSignError unless a CT log key of the root verifies the certificate's SCT.
     """
 
     fulcio_certs: Callable[[datetime.datetime], Sequence[x509.Certificate]]
     check_set: Callable[[str, bytes, bytes, datetime.datetime], None]
+    check_sct: Callable[[x509.Certificate, list[x509.Certificate]], None]
 
 
 @dataclass(frozen=True)
@@ -204,7 +206,8 @@ def _verify_cert_chain(
 
     Validates the certificate, and its chain to the Fulcio CA certificates of
     the trust root, at signed_at. The caller must pass a time that the signed
-    entry timestamp has authenticated.
+    entry timestamp has authenticated. The certificate's SCT must verify, with
+    its issuer taken from the chain that was validated.
 
     The chain is built from those certificates alone, never from the sidecar's
     ``certificate_chain``: an intermediate of an authority that had ended would
@@ -249,7 +252,7 @@ def _verify_cert_chain(
     store_ctx = X509StoreContext(store, cert_ossl)
 
     try:
-        store_ctx.get_verified_chain()
+        chain = store_ctx.get_verified_chain()
     except X509StoreContextError as e:
         failure = Outcome(
             VerificationResult.INVALID_CERT,
@@ -260,6 +263,14 @@ def _verify_cert_chain(
                     f"Fulcio root: {e}"
                 ),
             ),
+        )
+        return failure
+
+    try:
+        root.check_sct(cert, [issuer.to_cryptography() for issuer in chain[1:]])
+    except Exception as e:
+        failure = Outcome(
+            VerificationResult.INVALID_CERT, replace(details, error=str(e))
         )
         return failure
 

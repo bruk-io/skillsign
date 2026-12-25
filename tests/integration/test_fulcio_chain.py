@@ -50,6 +50,20 @@ def _intermediate(name: str) -> _Authority:
         .not_valid_before(datetime.now(UTC) - timedelta(days=30))
         .not_valid_after(datetime.now(UTC) + timedelta(days=30))
         .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)
+        .add_extension(
+            x509.KeyUsage(
+                digital_signature=False,
+                content_commitment=False,
+                key_encipherment=False,
+                data_encipherment=False,
+                key_agreement=False,
+                key_cert_sign=True,
+                crl_sign=True,
+                encipher_only=False,
+                decipher_only=False,
+            ),
+            critical=True,
+        )
         .sign(TEST_CA_KEY, hashes.SHA256())
     )
     return cert, key
@@ -98,11 +112,15 @@ def _pem(cert: x509.Certificate) -> str:
 
 
 def _verify(
-    tmp_path: Path, root: TrustedRoot, authority: _Authority, *, carried: bool
+    tmp_path: Path,
+    root: TrustedRoot,
+    authority: _Authority,
+    *,
+    carried: x509.Certificate | None = None,
 ) -> tuple[VerificationResult, dict]:
     """Verify a skill whose certificate an intermediate issued.
 
-    With ``carried`` the sidecar holds that intermediate as its chain.
+    ``carried`` is the certificate that the sidecar holds as its chain.
     """
     skill = tmp_path / "SKILL.md"
     skill.write_bytes(_CONTENT)
@@ -111,8 +129,8 @@ def _verify(
     leaf = _issued_by(cert, authority)
     sidecar["certificate"] = _pem(leaf)
     sidecar["rekor_set"] = sign_set(sidecar)
-    if carried:
-        sidecar["certificate_chain"] = _pem(authority[0])
+    if carried is not None:
+        sidecar["certificate_chain"] = _pem(carried)
     write_sidecar_yaml(sidecar, Path(f"{skill}.skillsign"))
     with trust_config(lambda offline: root):
         return verify_skill(
@@ -124,9 +142,7 @@ def _verify(
 def test_the_intermediate_comes_from_the_trust_root(
     tmp_path: Path, authority: _Authority
 ) -> None:
-    result, meta = _verify(
-        tmp_path, _shared_root(old=_ALWAYS), authority, carried=False
-    )
+    result, meta = _verify(tmp_path, _shared_root(old=_ALWAYS), authority)
 
     assert result is VerificationResult.VERIFIED, meta
 
@@ -135,7 +151,17 @@ def test_the_intermediate_comes_from_the_trust_root(
 def test_an_ended_intermediate_cannot_reach_a_shared_root(
     tmp_path: Path, carried: bool
 ) -> None:
-    result, meta = _verify(tmp_path, _shared_root(old=_ENDED), _OLD, carried=carried)
+    chain = _OLD[0] if carried else None
+    result, meta = _verify(tmp_path, _shared_root(old=_ENDED), _OLD, carried=chain)
 
     assert result is VerificationResult.INVALID_CERT, meta
     assert "Certificate chain validation failed" in meta["error"]
+
+
+def test_the_sct_issuer_is_not_taken_from_the_sidecar(tmp_path: Path) -> None:
+    # The SCT names the issuer's key, so it verifies only with the right issuer
+    decoy, _ = _intermediate("Another Intermediate")
+
+    result, meta = _verify(tmp_path, _shared_root(old=_ALWAYS), _NEW, carried=decoy)
+
+    assert result is VerificationResult.VERIFIED, meta
