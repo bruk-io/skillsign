@@ -112,6 +112,15 @@ def test_directory_takes_direct_md_and_every_nested_skill_md(tmp_path: Path) -> 
     ]
 
 
+@pytest.mark.parametrize("name", ["n/\u017fkill.md", "n/S\u212aILL.MD"])
+def test_directory_takes_a_nested_skill_md_spelled_with_a_folding_letter(
+    tmp_path: Path, name: str
+) -> None:
+    # macOS opens either of these for a reader that asks for n/SKILL.md
+    _touch(tmp_path, "SKILL.md", name)
+    assert sorted(_expand(tmp_path, ".")) == sorted(["SKILL.md", name])
+
+
 def test_directory_follows_symlinked_directories_and_ends_loops(
     tmp_path: Path,
 ) -> None:

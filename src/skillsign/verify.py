@@ -59,7 +59,8 @@ _PEM_CERT_BEGIN = "-----BEGIN CERTIFICATE-----"
 _PEM_CERT_END = "-----END CERTIFICATE-----"
 
 _GITHUB_PREFIX = "https://github.com/"
-_GITHUB_OWNER = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*")
+# "_" is in the logins of GitHub Enterprise Managed Users, as in "octocat_corp"
+_GITHUB_OWNER = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
 
 # A local part of dot-separated atoms, without the "/" that would let a URL
 # pass, then a domain of two or more labels that ends in a top-level domain
