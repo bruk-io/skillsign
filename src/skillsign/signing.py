@@ -23,6 +23,7 @@ from skillsign.auth import get_identity_token
 from skillsign.digest import FileEntry, compute_skill_digest, escape_path
 from skillsign.errors import SkillSignError
 from skillsign.manifest import read_manifest
+from skillsign.sidecar import require_writable_skill_version
 from skillsign.skill_tree import (
     find_sidecar,
     find_skill_name,
@@ -64,6 +65,7 @@ def sign_skill(
 
     # Step 3: Read and validate manifest
     skill_id, skill_version = read_manifest(skill_file.parent / "skillsign.yaml")
+    require_writable_skill_version(skill_version)
 
     # Step 4: Check for existing sidecar (skipped when --force is set)
     location = find_sidecar(skill_file)

@@ -29,6 +29,7 @@ from skillsign.sidecar import (
     _validate_signer,
     _validate_timestamp,
     read_sidecar,
+    require_writable_skill_version,
     write_sidecar,
 )
 from tests.conftest import make_test_cert
@@ -741,6 +742,131 @@ def test_too_many_files_are_refused_before_parsing(tmp_path: Path) -> None:
     ):
         read_sidecar(path)
     parse.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        # One line to a split on newlines, many lines to YAML
+        ('path: "SKILL.md"', 'path: "a"' + "\r  - x" * 2000 + '\r  - "x"'),
+        ('path: "SKILL.md"', 'path: "a"' + "\x85  - x" * 2000 + '\x85  - "x"'),
+        ('path: "SKILL.md"', 'path: "a"' + "\u2028  - x" * 2000),
+        (f"signer: {_VALID_SIGNER}", "signer: a" + "\rx: y" * 2000),
+        ("-----END CERTIFICATE-----\n", "-----END CERTIFICATE-----\r  x: y\n"),
+    ],
+    ids=["path-cr", "path-nel", "path-ls", "scalar-cr", "pem-cr"],
+)
+def test_hidden_line_breaks_are_refused_before_parsing(
+    tmp_path: Path, old: str, new: str
+) -> None:
+    content = _valid_sidecar_content()
+    assert old in content
+    path = _make_sidecar(tmp_path, content.replace(old, new, 1))
+    with patch("skillsign.sidecar.load") as parse, pytest.raises(MalformedSidecarError):
+        read_sidecar(path)
+    parse.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ('path: "SKILL.md"', 'path: "a", "b": "c"'),
+        ('path: "SKILL.md"', 'path: "a" - "b"'),
+        ('path: "SKILL.md"', 'path: "SKILL.md\\"'),
+        ("files:\n", "files:\n" + f"    sha256: {'c' * 64}\n" * 3000),
+        ("files:\n", "files:\n" + "    executable: true\n" * 3000),
+    ],
+    ids=["two-strings", "trailing-text", "unclosed", "many-sha256", "many-executable"],
+)
+def test_file_lines_out_of_shape_are_refused_before_parsing(
+    tmp_path: Path, old: str, new: str
+) -> None:
+    content = _valid_sidecar_content()
+    assert old in content
+    path = _make_sidecar(tmp_path, content.replace(old, new, 1))
+    with patch("skillsign.sidecar.load") as parse, pytest.raises(MalformedSidecarError):
+        read_sidecar(path)
+    parse.assert_not_called()
+
+
+def test_paths_that_need_escapes_read_back(tmp_path: Path) -> None:
+    names = ['a"b', "c\\d", "e\u2028f", "g - h: [i] #j", "\u00e9\U0001f600"]
+    files = [FileEntry(name, "c" * 64, executable=False) for name in sorted(names)]
+    path = _make_sidecar(tmp_path, _build_yaml({**_valid_data(), "files": files}))
+    assert read_sidecar(path)["files"] == tuple(files)
+
+
+def _with_unused_bit_set(value: str) -> str:
+    """Return other Base64 text that decodes to the same bytes."""
+    alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+    stripped = value.rstrip("=")
+    assert stripped != value
+    other = alphabet[alphabet.index(stripped[-1]) ^ 1]
+    altered = stripped[:-1] + other + value[len(stripped) :]
+    assert base64.b64decode(altered) == base64.b64decode(value)
+    return altered
+
+
+@pytest.mark.parametrize("field", ["rekor_set", "signature"])
+def test_non_canonical_base64_is_malformed(tmp_path: Path, field: str) -> None:
+    data = _valid_data()
+    data[field] = base64.b64encode(b"ab").decode()
+    data[field] = _with_unused_bit_set(data[field])
+    path = _make_sidecar(tmp_path, _build_yaml(data))
+    with pytest.raises(MalformedSidecarError, match=f"{field} is not canonical"):
+        read_sidecar(path)
+
+
+@pytest.mark.parametrize("field", ["certificate", "certificate_chain"])
+@pytest.mark.parametrize(
+    "edit",
+    [
+        lambda pem: "junk anything VERIFIED\n" + pem,
+        lambda pem: pem + "junk anything VERIFIED\n",
+        lambda pem: pem + "\n" + pem,
+        lambda pem: pem.replace("-----\n", "-----\n\n", 1),
+    ],
+    ids=["text-before", "text-after", "text-between", "blank-inside"],
+)
+def test_text_around_a_certificate_is_malformed(
+    tmp_path: Path, field: str, edit: Callable[[str], str]
+) -> None:
+    data = _valid_data()
+    data[field] = edit(data["certificate"])
+    path = _make_sidecar(tmp_path, _build_yaml(data))
+    with pytest.raises(MalformedSidecarError, match=field):
+        read_sidecar(path)
+
+
+def test_two_certificates_are_read_in_the_chain_only(tmp_path: Path) -> None:
+    data = _valid_data()
+    two = data["certificate"] * 2
+    path = _make_sidecar(tmp_path, _build_yaml({**data, "certificate_chain": two}))
+    assert read_sidecar(path)["certificate_chain"] == two
+
+    path = _make_sidecar(tmp_path, _build_yaml({**data, "certificate": two}))
+    with pytest.raises(MalformedSidecarError, match="exactly one certificate"):
+        read_sidecar(path)
+
+
+@pytest.mark.parametrize(
+    "version", ["1.0 # beta", "1.0: x", "[1]", "{a}", "@x", "'1'", "- 1", "&a", "1:"]
+)
+def test_version_that_would_not_read_back_is_refused(version: str) -> None:
+    with pytest.raises(SkillSignError, match="cannot be written") as exc_info:
+        require_writable_skill_version(version)
+    assert exc_info.value.exit_code == 10
+
+
+@pytest.mark.parametrize(
+    "version", ["1", "1.0.0", "v2-rc.1+build", "1.0 beta", "1.0#x", "a:b", "-1", "yes"]
+)
+def test_version_that_is_accepted_reads_back(tmp_path: Path, version: str) -> None:
+    require_writable_skill_version(version)
+    path = _make_sidecar(
+        tmp_path, _build_yaml({**_valid_data(), "skill_version": version})
+    )
+    assert read_sidecar(path)["skill_version"] == version
 
 
 def test_honest_sidecar_is_parsed_once(tmp_path: Path) -> None:

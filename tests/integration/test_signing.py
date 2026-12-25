@@ -617,3 +617,17 @@ def test_sign_uses_the_version_1_log(mock_get_token, tmp_path) -> None:
         sign_skill(skill_file)
 
     assert used == ["https://rekor-v1.invalid/api/v1"]
+
+
+@patch("skillsign.signing.get_identity_token")
+def test_version_that_would_not_read_back_is_refused_before_a_token(
+    mock_get_token: MagicMock,
+    tmp_path: pytest.TempPathFactory,
+) -> None:
+    """Nothing is asked of anyone for a sidecar that could not be verified."""
+    skill_file, _, _ = _setup_skill_dir(tmp_path, skill_version="'1.0 # beta'")
+
+    with pytest.raises(SkillSignError, match="cannot be written") as exc_info:
+        sign_skill(skill_file)
+    assert exc_info.value.exit_code == 10
+    mock_get_token.assert_not_called()
