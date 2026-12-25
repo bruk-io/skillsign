@@ -16,3 +16,10 @@ class SkillSignError(Exception):
     def __init__(self, message: str, exit_code: int = EXIT_FAILURE) -> None:
         super().__init__(message)
         self.exit_code = exit_code
+
+
+class MalformedSidecarError(SkillSignError):
+    """A sidecar whose content breaks the format (MALFORMED_SIDECAR)."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(f"MALFORMED_SIDECAR: {message}")

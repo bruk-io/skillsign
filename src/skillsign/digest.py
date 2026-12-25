@@ -16,6 +16,9 @@ def validate_skill_id(skill_id: str) -> str:
     """Validate and trim skill_id per Section 5.2.
 
     Returns the trimmed skill_id or raises SkillSignError with exit_code=10.
+
+    Raises:
+        SkillSignError: The skill_id is malformed.
     """
     # Trim leading/trailing ASCII whitespace (space and tab only)
     trimmed = skill_id.strip(" \t")
@@ -74,6 +77,9 @@ def validate_skill_version(skill_version: str) -> str:
     """Validate and trim skill_version per Section 6.4.
 
     Returns the trimmed skill_version or raises SkillSignError.
+
+    Raises:
+        SkillSignError: The skill_version is malformed.
     """
     trimmed = skill_version.strip(" \t")
 
@@ -106,7 +112,9 @@ def compute_digest(canonical_bytes: bytes, skill_id: str, skill_version: str) ->
     """Compute SHA-256 digest over domain-separated input per Section 5.2.
 
     Returns the 32-byte digest.
-    Raises SkillSignError with exit_code=10 on invalid input.
+
+    Raises:
+        SkillSignError: An input fails validation.
     """
     # Defensive: reject null bytes in canonical input
     if b"\x00" in canonical_bytes:

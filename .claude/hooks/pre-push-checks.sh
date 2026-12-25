@@ -31,8 +31,8 @@ if ! uv run ruff check . 2>&1; then
 fi
 
 # Type check
-echo "  mypy skillsign/"
-if ! uv run mypy skillsign/ 2>&1; then
+echo "  mypy src/"
+if ! uv run mypy src/ 2>&1; then
   echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"mypy type check failed"}}'
   exit 0
 fi

@@ -36,7 +36,8 @@ def sign_skill(skill_file: Path, *, force: bool = False) -> dict[str, Any]:
     already exists (Section 7.2.1 step 3). When force=True, the existing
     sidecar check is skipped and the caller is responsible for overwriting.
 
-    Raises SkillSignError with exit_code=10 on any failure.
+    Raises:
+        SkillSignError: Signing or any of its preconditions fails.
     """
     # Step 1: Read and validate manifest
     manifest_path = skill_file.parent / "skillsign.yaml"
@@ -96,7 +97,11 @@ def _assemble_sidecar(
     digest_bytes: bytes,
     timestamp: str | None = None,
 ) -> dict[str, Any]:
-    """Extract sidecar fields from a Sigstore Bundle per Section 6.2."""
+    """Extract sidecar fields from a Sigstore Bundle per Section 6.2.
+
+    Raises:
+        SkillSignError: The Rekor log ID is not 64 hex characters.
+    """
     cert = bundle.signing_certificate
     log_entry = bundle.log_entry
 
@@ -172,6 +177,9 @@ def _extract_san(cert: x509.Certificate) -> str:
 
     Tries URI SAN first (GitHub Actions OIDC), then email SAN (personal
     OAuth via Dex). Raises if neither is found.
+
+    Raises:
+        SkillSignError: The certificate has no URI or email SAN.
     """
     try:
         san_ext = cert.extensions.get_extension_for_class(x509.SubjectAlternativeName)
