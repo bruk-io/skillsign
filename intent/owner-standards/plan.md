@@ -99,7 +99,7 @@ kind: plan
 - .claude/rules/python314-syntax.md
 - .claude/rules/unit-tests.md
 
-Build this after trusted-verification and whole-skill-signature are on `main` (C3), and before hardened-delivery. Some files above that are not marked new do not exist yet: `log_entry.py`, `files.py`, `skill_tree.py`, `test_log_entry.py`, `test_files.py` and the two `test_skill_tree.py` are added by those two intents, whose plans name them. `canonical.py` and its test are removed by whole-skill-signature. If the code differs from those plans, follow the code. A module those intents or a later change added that is not listed here is placed by the same rule: decisions in `domain`, I/O in `infra`, commands and order of calls in `presentation`.
+Build this after whole-skill-signature is on `main` (trusted-verification already is, C3), and before hardened-delivery. `src/skillsign/skill_tree.py` and the two `test_skill_tree.py` files are not marked new but do not exist yet: whole-skill-signature adds them. It also removes `canonical.py` and its test. If the code differs from that plan, follow the code. A module those intents or a later change added that is not listed here is placed by the same rule: decisions in `domain`, I/O in `infra`, commands and order of calls in `presentation`.
 
 Every step ends with `uv run ruff check . && uv run ruff format --check . && uv run mypy src/ && uv run pytest tests/` passing. Never run `tests/e2e/` with `SKILLSIGN_E2E` set: it signs against real Sigstore. No step waits on a concern.
 
@@ -127,7 +127,7 @@ Then record the coverage figure. Add `coverage` to the `dev` group in `pyproject
 All under `src/skillsign/`. Move, with no re-exporting shim; delete the old modules.
 
 - `domain/`: `SkillSignError` and `MalformedSidecarError`; exit codes; digest and manifest bytes; log entry construction; `skillsign.yaml` and sidecar parsing and rendering from `bytes` or text (`_build_yaml` and the validators); `VerificationResult`, `ExpectedSigner` and every verification check, including the certificate chain, SAN, EKU, owner path and strict-entry comparison; assembling a sidecar from plain values; which names a directory or pattern selects; the skill limits, name lookup, `stat` mode classification and path validity.
-- `infra/`: `rekor.py` (query and SET check), `tuf.py`, `auth.py` (OIDC), `signer.py` (the Sigstore signing call; it returns signature bytes, PEM strings, log id, index, integrated time and SET as plain values, and is the only reader of `_inner`), `sidecar.py` (bounded read, atomic write), `manifest.py` (read), `files.py` (path tests, listing and walking for expansion), `skill_tree.py` (the walk and hashing; limits are passed in), `clock.py` (now).
+- `infra/`: `rekor.py` (query and SET check), `tuf.py`, `auth.py` (OIDC), `signer.py` (the Sigstore signing call; it returns signature bytes, PEM strings, log id, index, integrated time and SET as plain values, and is the only reader of `_inner`), `sidecar.py` (bounded read, atomic write), `manifest.py` (read), `files.py` (path tests, listing and walking for expansion, which is most of today's `files.py`, with its refusals as `InfraError`), `skill_tree.py` (the walk and hashing; limits are passed in), `clock.py` (now).
 - `presentation/`: `cli.py` (the Click commands), `output.py` (formatting), `sign.py` and `verify.py` (order of calls, with `sign_skill` and `verify_skill`), `edges.py` (a frozen dataclass of the callables that reach the world: trust root, Rekor query, identity token, ambient credential, sign, now).
 - `app.py`: builds the real `Edges`, passes it to the CLI through the click context, and is the console script. `verify_skill` and `sign_skill` take `edges` as a required keyword argument (C1).
 
@@ -147,7 +147,7 @@ Replace `dict[str, Any]` with frozen dataclasses: `Sidecar` (with its file entri
 ### Step 4: rework the tests to the two layers
 - delivers: R6, R7, R9
 
-- `tests/unit/` uses plain values only: no `mock`, `patch`, `monkeypatch`, `tmp_path`, key generation or clock. Certificates, signatures and times are constants in `tests/unit/material.py`. `tests/unit/conftest.py` stops generating them.
+- `tests/unit/` uses plain values only: no `mock`, `patch`, `monkeypatch`, `tmp_path`, key generation or clock. Certificates, signatures and times are constants in `tests/unit/material.py`. The cases of `test_files.py` use real directories and are integration-marked, so the file moves.
 - Every test that needs a file moves to `tests/integration/`: the I/O cases of `test_sidecar.py`, `test_manifest.py`, `test_cli.py` and `test_files.py`. `test_auth.py` and `test_infra_tuf.py` move there too and replace only the third-party calls.
 - `tests/integration/` passes a fake `Edges`, or replaces a third-party call that goes to the network. It patches no `skillsign` function and no private name; the `_verify_cert_chain` skips become a test trust root that the fixtures chain to.
 - Move the `MagicMock` helpers out of `tests/conftest.py`. `patch_signing_infra` patches functions that do not exist and has no callers: check with `grep -rn patch_signing_infra tests`, then delete it.
