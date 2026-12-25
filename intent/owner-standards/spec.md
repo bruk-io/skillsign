@@ -35,15 +35,15 @@ No `mock`, `patch` or `monkeypatch`, and no file, temporary directory, network, 
 
 ### R7: integration tests fake only the edge of the world
 
-They replace only what reaches Rekor, the trust root, the identity provider or the signing service, by passing in a fake provider or replacing the third-party call that goes to the network. No test patches or mocks a `skillsign` function or a private name. Real temporary directories are allowed.
+They replace only what reaches Rekor, the trust root, the identity provider or the signing service, by passing in a fake provider or replacing the third-party call that goes to the network. A test of a failed file write or removal may also make a standard-library filesystem call fail, replacing it on the standard-library object. No test patches or mocks a `skillsign` function or a private name. Real temporary directories are allowed.
 
 ### R8: every command behaves as it did before
 
-For the same inputs, each command in text, JSON and quiet modes gives the same standard output, standard error and exit code, and `sign` writes the same sidecar bytes.
+For the same inputs, each command in text, JSON and quiet modes gives the same standard output, standard error (log warnings included) and exit code, and `sign` writes the same sidecar bytes.
 
 ### R9: everything a test checked before is still checked
 
-No assertion is removed or loosened, and line and branch coverage of `src/skillsign` by the unit and integration tests is not lower than before. A test may move between layers or be rewritten against the new module.
+No assertion is removed or loosened, and line and branch coverage of `src/skillsign` by the unit and integration tests is not lower than before, both with and without the tests written for R8. A test may move between layers or be rewritten against the new module.
 
 ### R10: the repository has no rule that duplicates or contradicts the owner's plugins
 
@@ -61,6 +61,8 @@ The owner can override any of these.
 4. No `features` folder: the tool is one surface.
 5. All repository rule files are removed, not trimmed.
 6. The `./entrypoint` command is left to hardened-delivery, and the plugin removals with it (`hardened-delivery.R8`, `hardened-delivery.R9`).
+7. The R8 test stays in the suite after this intent. Its no-edit rule binds only this intent's own steps. A later intent changes only the expected entries that its requirement deliberately changes, adds material only for those, and names them in its pull request.
+8. R7 lets a test make a standard-library filesystem call fail, so that the existing write and removal failure tests keep their assertions (R9).
 
 ### Where the code goes
 
@@ -79,13 +81,13 @@ A module new since this spec is placed by what it knows, by the same rule. Becau
 
 ### The check
 
-pypeeker ran on Python 3.15 in a trial at commit `cd78c2c` of `brukhabtu/pypeeker`, and reported a forbidden import and an impure function planted in a copy of this code. It goes in the `dev` dependency group in `pyproject.toml`, pinned to a commit, with `uv.lock` updated.
+pypeeker ran on Python 3.15 in a trial at commit `cd78c2c` of `brukhabtu/pypeeker`, and reported a forbidden import and an impure function planted in a copy of this code. It goes in its own `arch` dependency group in `pyproject.toml`, which a plain `uv sync` does not install, pinned to a commit, with `uv.lock` updated. Only the check script asks for that group. The packages that build pypeeker are held to exact versions with `[tool.uv] build-constraint-dependencies`, since `uv.lock` does not lock them.
 
-`[tool.pypeeker]` in `pyproject.toml` declares `import-boundaries` with root `skillsign` (R2) and `no-impure-functions` over `skillsign.domain` (R3). The trial also showed that `pypeeker check` run before any index exists exits `0` without reading the violations. So `scripts/check-architecture` (new) runs `pypeeker index src` and then `pypeeker check --strict`, and `.github/workflows/ci.yml` calls it. Where a built-in rule cannot express R3's list of forbidden libraries, a small rule in `pypeeker_rules/` (new) does. An exception to the purity rule names the function and says why.
+`[tool.pypeeker]` in `pyproject.toml` declares `import-boundaries` with root `skillsign` (R2), and `no-impure-functions` over `skillsign.domain` with `import-time-side-effects` for code at module level (R3). The trial also showed that `pypeeker check` run before any index exists exits `0` without reading the violations. So `scripts/check-architecture` (new) runs `pypeeker index src` and then `pypeeker check --strict`, and `.github/workflows/ci.yml` calls it. Where a built-in rule cannot express R3's list of forbidden libraries, a small rule in `pypeeker_rules/` (new) does. An exception to the purity rule names the function and says why.
 
 ### Order of the change
 
-1. Before any code moves, write tests that run each command and record output, exit code and sidecar bytes, faking only the edge, and record the coverage figure. They pass on the unchanged code and are not edited by the later steps (R8, R9).
+1. Before any code moves, write tests that run each command and record output, exit code and sidecar bytes, faking only the edge, and record the coverage figures, with and without these tests. They pass on the unchanged code and are not edited by the later steps of this intent (R8, R9).
 2. Move and split the code, then type the data, keeping those tests passing.
 3. Rework the old tests to R6 and R7. Each pull request that removes a test says where its checks now are.
 4. Add the check and remove the rules.
@@ -97,7 +99,7 @@ pypeeker ran on Python 3.15 in a trial at commit `cd78c2c` of `brukhabtu/pypeeke
 | Constraint | Met by |
 |---|---|
 | Behaviour, output and exit codes do not change. | R8, proved by tests written against the unchanged code. Python import paths do change; see C1. |
-| No test is weakened or dropped to make it pass. | R9, with coverage measured before and after and each removed test accounted for. |
+| No test is weakened or dropped to make it pass. | R9, with coverage measured before and after, with and without the R8 tests, and each removed test accounted for. |
 
 ## Open questions from intent
 
@@ -116,7 +118,7 @@ A program that imports `skillsign.verify` or `skillsign.signing` stops working. 
 ### C2: the checker is young and its purity rule is a heuristic
 - owner: Bruk Habtu
 
-pypeeker is before 1.0, is installed from git, and passes silently without an index. Its purity analysis can miss I/O and can flag harmless mutation. The proposal is to pin it, run it only through the script, and keep R4's planted violations as the test of the check.
+pypeeker is before 1.0, is installed from git, and passes silently without an index. Its purity analysis can miss I/O and can flag harmless mutation. The proposal is to pin it and what builds it, keep it out of the default dependency group, run it only through the script, and keep R4's planted violations as the test of the check.
 
 ### C3: the earlier intents are not built yet
 - owner: Bruk Habtu
@@ -131,4 +133,4 @@ The repository is public, and after R10 someone without the plugins has only the
 ### C5: the end-to-end tests cannot be run here
 - owner: Bruk Habtu
 
-They sign against real Sigstore. Their imports are updated but not run. The proposal is that the owner starts the end-to-end workflow once after the merge.
+They sign against real Sigstore. Their imports are updated but not run. The E2E Tests workflow is disabled, and its job installs dependencies while it holds an identity token. The proposal is that it stays disabled until hardened-delivery's job split and pins are on `main`, and that the owner then enables the E2E Tests workflow, then dispatches it.
