@@ -294,6 +294,12 @@ Signer: you@example.com</bh-code-block>
               Never run the verifier with <code class="code-inline">uv run</code> from inside the
               repository being checked: a file there can run in its place.
             </p>
+            <p class="text-muted">
+              The workflow pins a SkillSign commit from before policy rules had
+              <code class="code-inline">signer_repo</code> and <code class="code-inline">signer_ref</code>.
+              With either in your policy, the job fails with exit code 10. To use them, change
+              <code class="code-inline">ref:</code> to the full id of a later SkillSign commit that you have reviewed.
+            </p>
             <bh-code-block language="yaml" header filename="verify-skills.yml"># Verify every SKILL.md in a repository on pull requests and pushes to main.
 #
 # Where the files go in your repository:

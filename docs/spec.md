@@ -633,6 +633,8 @@ A complete GitHub Actions workflow and its policy file are in [`example/ci`](htt
   '**/SKILL.md'
 ```
 
+The workflow pins a SkillSign commit that predates `signer_repo` and `signer_ref`. A policy that names either makes its job fail with exit code `10`, until `ref:` names a later commit.
+
 Note: the CLI performs its own glob expansion and does not rely on shell globbing. The pattern is evaluated by the CLI using standard doublestar matching, consistent across shells and operating systems. Quote it to keep the shell from expanding it first. Leave `--quiet` off, so that a failure says why.
 
 ---
