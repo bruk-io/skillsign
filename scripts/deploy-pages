@@ -7,6 +7,9 @@ set -euo pipefail
 #   ./scripts/deploy-pages main ./_build
 #   ./scripts/deploy-pages v0.1.0 ./_build
 #
+# A release is also copied to latest/. So is main, while the version in
+# pyproject.toml has no v<version> tag, here or on origin.
+#
 # The version is "main" or a release tag such as v0.1.0. The build directory
 # holds only plain files and directories, and no .git entry: the caller can
 # write to the repository, and both are checked before anything is written.
@@ -45,6 +48,34 @@ trap 'cd "$REPO_ROOT" && git worktree remove "$WORK_DIR" 2>/dev/null || rm -rf "
 
 echo "Deploying version: $VERSION"
 
+# Whether main goes to latest/ too is decided by what origin holds now. gh-pages
+# is fetched before the tags: a release published after the tags are read pushes
+# after our gh-pages was read, so our push is rejected and run again.
+LATEST=true
+if [[ "$VERSION" == "main" ]]; then
+    if git remote get-url origin > /dev/null 2>&1; then
+        # 2 means that origin has no gh-pages yet. Anything else but 0 fails.
+        status=0
+        git ls-remote --exit-code --heads origin refs/heads/gh-pages > /dev/null || status=$?
+        case "$status" in
+            0) git fetch origin gh-pages ;;
+            2) ;;
+            *)
+                echo "ERROR: Cannot read gh-pages from origin." >&2
+                exit 1
+                ;;
+        esac
+        git fetch --tags origin
+    fi
+    PACKAGE_VERSION="$(python3 -I -c \
+        'import sys, tomllib; print(tomllib.load(open(sys.argv[1], "rb"))["project"]["version"])' \
+        "$REPO_ROOT/pyproject.toml")"
+    released="$(git tag -l "v$PACKAGE_VERSION")"
+    if [[ -n "$released" ]]; then
+        LATEST=false
+    fi
+fi
+
 # Create gh-pages branch if it doesn't exist (without touching working tree)
 if ! git show-ref --verify --quiet refs/heads/gh-pages 2>/dev/null && \
    ! git show-ref --verify --quiet refs/remotes/origin/gh-pages 2>/dev/null; then
@@ -63,23 +94,24 @@ git worktree add "$WORK_DIR" gh-pages
 rm -rf "${WORK_DIR:?}/$VERSION"
 cp -R "$BUILD_DIR" "$WORK_DIR/$VERSION"
 
-# If this is a release (not "main"), update the "latest" alias
-if [[ "$VERSION" != "main" ]]; then
+# Update the "latest" alias
+if [[ "$LATEST" == true ]]; then
     rm -rf "$WORK_DIR/latest"
     cp -R "$BUILD_DIR" "$WORK_DIR/latest"
 fi
 
 # Update versions.json
-python3 - "$WORK_DIR" "$VERSION" <<'PY'
+python3 - "$WORK_DIR" "$VERSION" "$LATEST" <<'PY'
 import json
 import sys
 from pathlib import Path
 
-work_dir, version = sys.argv[1], sys.argv[2]
+work_dir, version, latest = sys.argv[1], sys.argv[2], sys.argv[3] == "true"
 versions_path = Path(work_dir) / "versions.json"
 versions = json.loads(versions_path.read_text()) if versions_path.exists() else []
 
 # Remove existing entry for this version
+previous = next((v for v in versions if v["version"] == version), {})
 versions = [v for v in versions if v["version"] != version]
 
 # Add new entry
@@ -89,9 +121,19 @@ if version == "main":
     # main goes at the end
     versions.append(entry)
 else:
-    entry["aliases"] = ["latest"]
     # releases go at the front (newest first)
     versions.insert(0, entry)
+
+# Only the version that latest/ now holds has the alias
+if latest:
+    for other in versions:
+        aliases = [a for a in other.pop("aliases", []) if a != "latest"]
+        if aliases:
+            other["aliases"] = aliases
+    entry["aliases"] = ["latest"]
+elif "aliases" in previous:
+    # latest/ is left as it is, so this version keeps what it had
+    entry["aliases"] = previous["aliases"]
 
 versions_path.write_text(json.dumps(versions, indent=2) + "\n")
 PY

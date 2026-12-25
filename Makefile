@@ -28,7 +28,8 @@ clean:
 # Deploy versioned build to gh-pages branch.
 #
 # Usage:
-#   make deploy                   # deploys to /main/
+#   make deploy                   # deploys to /main/, and replaces /latest/ while
+#                                 # the version in pyproject.toml has no tag
 #   make deploy VERSION=v0.1.0   # deploys to /v0.1.0/ and updates /latest/
 deploy: build
 	@./scripts/deploy-pages "$(VERSION)" "$(BUILD_DIR)"
