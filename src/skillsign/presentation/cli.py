@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import re
 import sys
 from collections.abc import Callable, Sequence
 from dataclasses import asdict
@@ -17,7 +19,13 @@ from skillsign.domain.digest import FileEntry, escape_path
 from skillsign.domain.errors import SkillSignError
 from skillsign.domain.exit_codes import EXIT_CLI_ERROR, EXIT_UNSIGNED
 from skillsign.domain.identity import ExpectedSigner
-from skillsign.domain.policy import MAX_POLICY_SIZE, effective_mode, parse_policy
+from skillsign.domain.policy import (
+    MAX_POLICY_SIZE,
+    Policy,
+    effective_mode,
+    parse_policy,
+    signer_org_policy,
+)
 from skillsign.domain.sidecar import certificate_names
 from skillsign.presentation.edges import Edges
 from skillsign.presentation.errors import translated
@@ -36,6 +44,8 @@ if TYPE_CHECKING:
 # Spec severity order: 1 (hard failure) > 10 (a file that could not be checked)
 # > 3 (POLICY_FAIL) > 2 (UNSIGNED) > 0 (VERIFIED)
 _EXIT_SEVERITY: dict[int, int] = {0: 0, 2: 1, 3: 2, EXIT_CLI_ERROR: 3, 1: 4}
+
+_DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 
 
 class _SkillSignGroup(click.Group):
@@ -326,44 +336,94 @@ def sign(ctx: click.Context, file: str, *, force: bool = False) -> None:
     )
 
 
+def _read_policy(path: str, digest: str | None) -> Policy:
+    """Return the policy of a file, whose bytes must have the digest if one is given.
+
+    The file is read once, so the bytes that are hashed are the bytes parsed.
+
+    Raises:
+        SkillSignError: The file cannot be read or used, or the digest differs.
+    """
+    # Imported here: a platform without the open flags cannot import it
+    from skillsign.infra import policy as policy_source
+
+    with translated():
+        data = policy_source.read_bytes(Path(path), limit=MAX_POLICY_SIZE)
+    if digest is not None:
+        actual = f"sha256:{hashlib.sha256(data).hexdigest()}"
+        if actual != digest:
+            raise SkillSignError(
+                f"Policy digest mismatch: {path} is {actual}, expected {digest}",
+                exit_code=EXIT_CLI_ERROR,
+            )
+    return parse_policy(data)
+
+
+def _require_compatible(
+    signer: str | None,
+    signer_issuer: str | None,
+    signer_org: str | None,
+    policy_file: str | None,
+    policy_digest: str | None,
+) -> None:
+    """Refuse options of ``verify`` that cannot be given as they are.
+
+    Raises:
+        SkillSignError: Two of them conflict, one lacks its partner or the
+            digest is badly formed.
+    """
+    others = (signer, signer_issuer, policy_file)
+    if signer_org is not None and any(value is not None for value in others):
+        reason = (
+            "--signer-org cannot be used with --policy, --signer or --signer-issuer"
+        )
+    elif policy_digest is not None and policy_file is None:
+        reason = "--policy-digest needs --policy"
+    elif policy_digest is not None and not _DIGEST.fullmatch(policy_digest):
+        reason = (
+            "--policy-digest must be sha256: and 64 lowercase hex characters, "
+            f"got {policy_digest!r}"
+        )
+    elif (signer is None) != (signer_issuer is None):
+        missing = "--signer" if signer is None else "--signer-issuer"
+        reason = f"Missing option {missing!r}: --signer and --signer-issuer go together"
+    elif signer is None and signer_org is None and policy_file is None:
+        reason = (
+            "Missing stated trust: give --signer with --signer-issuer, "
+            "--signer-org, or --policy"
+        )
+    else:
+        return
+    raise SkillSignError(reason, exit_code=EXIT_CLI_ERROR)
+
+
 def _stated_trust(
     signer: str | None,
     signer_issuer: str | None,
+    signer_org: str | None,
     policy_file: str | None,
+    policy_digest: str | None,
     *,
     strict: bool,
 ) -> Trust:
     """Return the trust that the options of ``verify`` state.
 
-    It reads the policy file, and no file unless ``--policy`` names it.
-
-    Raises:
-        SkillSignError: Trust is missing or half stated, the policy cannot be
-            used, or the options cannot be honoured together.
+    It reads the policy file, and no file unless ``--policy`` names it. It raises
+    SkillSignError when trust is missing or half stated, the policy cannot be
+    used, or the options cannot be honoured together.
     """
-    # Imported here: a platform without the open flags cannot import these
+    # Imported here: a platform without the open flags cannot import it
     from skillsign.domain.verify import Trust
-    from skillsign.infra import policy as policy_source
 
-    if (signer is None) != (signer_issuer is None):
-        missing = "--signer" if signer is None else "--signer-issuer"
-        raise SkillSignError(
-            f"Missing option {missing!r}: --signer and --signer-issuer go together",
-            exit_code=EXIT_CLI_ERROR,
-        )
+    _require_compatible(signer, signer_issuer, signer_org, policy_file, policy_digest)
     expected = None
     if signer is not None and signer_issuer is not None:
         expected = ExpectedSigner(identity=signer, issuer=signer_issuer)
-    if expected is None and policy_file is None:
-        raise SkillSignError(
-            "Missing stated trust: give --signer with --signer-issuer, or --policy",
-            exit_code=EXIT_CLI_ERROR,
-        )
     policy = None
-    if policy_file is not None:
-        with translated():
-            data = policy_source.read_bytes(Path(policy_file), limit=MAX_POLICY_SIZE)
-        policy = parse_policy(data)
+    if signer_org is not None:
+        policy = signer_org_policy(signer_org)
+    elif policy_file is not None:
+        policy = _read_policy(policy_file, policy_digest)
     effective_mode(policy, strict=strict, offline=False, offline_age_skip=False)
     return Trust(expected, policy)
 
@@ -390,6 +450,18 @@ def _stated_trust(
     callback=_only_once,
     help="Trust policy file that says which signers are allowed.",
 )
+@click.option(
+    "--policy-digest",
+    multiple=True,
+    callback=_only_once,
+    help="Refuse the --policy file unless it has this sha256:<hex> digest.",
+)
+@click.option(
+    "--signer-org",
+    multiple=True,
+    callback=_only_once,
+    help="Trust the GitHub Actions workflows of this organisation.",
+)
 @click.option("--strict", is_flag=True, help="Live Rekor query to confirm log entry.")
 @click.pass_context
 def verify(
@@ -399,12 +471,15 @@ def verify(
     signer: str | None,
     signer_issuer: str | None,
     policy_file: str | None,
+    policy_digest: str | None,
+    signer_org: str | None,
     strict: bool = False,
 ) -> None:
     """Verify one or more SKILL.md files against their sidecars.
 
-    State whom you trust with --signer and --signer-issuer, with --policy, or
-    with both.
+    State whom you trust with --signer and --signer-issuer, with --signer-org,
+    or with --policy. --policy can be given with --signer and --signer-issuer,
+    and then both must pass.
 
     FILES may be paths, glob patterns (e.g. 'skills/**/SKILL.md') or directories.
     A directory checks every SKILL.md in it and below it. A directory with a
@@ -416,7 +491,14 @@ def verify(
     from skillsign.presentation.verify import verify_skill
 
     try:
-        trust = _stated_trust(signer, signer_issuer, policy_file, strict=strict)
+        trust = _stated_trust(
+            signer,
+            signer_issuer,
+            signer_org,
+            policy_file,
+            policy_digest,
+            strict=strict,
+        )
         expanded = expand_paths(files)
     except SkillSignError as e:
         _error(ctx, f"Error: {e}")

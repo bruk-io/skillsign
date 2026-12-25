@@ -1,6 +1,7 @@
 """Integration tests for the SkillSign CLI — faked identity provider and real files."""
 
 import base64
+import hashlib
 import json
 import os
 import subprocess
@@ -17,6 +18,7 @@ from sigstore.oidc import Issuer
 
 from skillsign.app import cli
 from skillsign.domain.errors import SkillSignError
+from skillsign.infra import policy as policy_source
 from skillsign.infra.rekor import RekorRecord
 from skillsign.presentation.edges import Edges
 from tests.adapters import log_entry_from_sidecar, read_sidecar
@@ -1338,3 +1340,129 @@ def test_error_entry_has_an_empty_warnings_list(tmp_path: Path) -> None:
     [row] = _rows(result)
     assert row["result"] == "ERROR"
     assert row["warnings"] == []
+
+
+# ---------------------------------------------------------------------------
+# --policy-digest and --signer-org
+# ---------------------------------------------------------------------------
+
+_ACTIONS = "https://token.actions.githubusercontent.com"
+_WORKFLOW = "https://github.com/test-org/repo/.github/workflows/s.yml@refs/heads/main"
+
+
+def _digest(path: Path) -> str:
+    return f"sha256:{hashlib.sha256(path.read_bytes()).hexdigest()}"
+
+
+def test_the_right_policy_digest_verifies(tmp_path: Path) -> None:
+    policy = _write_policy(tmp_path)
+
+    result = _invoke(
+        "--policy", policy, "--policy-digest", _digest(policy), _skill(tmp_path)
+    )
+
+    assert result.exit_code == 0, result.output
+
+
+@pytest.mark.parametrize(
+    "case",
+    ["wrong", "uppercase", "short", "no-prefix", "empty", "no-policy", "twice"],
+)
+def test_bad_policy_digest_exits_10(tmp_path: Path, case: str) -> None:
+    policy = _write_policy(tmp_path)
+    right = _digest(policy)
+    value = {
+        "wrong": "sha256:" + "0" * 64,
+        "uppercase": "sha256:" + right.removeprefix("sha256:").upper(),
+        "short": right[:-1],
+        "no-prefix": right.removeprefix("sha256:"),
+        "empty": "",
+    }.get(case, right)
+    options = ["--policy", policy, "--policy-digest", value]
+    if case == "no-policy":
+        options = [*_EXPECT, "--policy-digest", value]
+    elif case == "twice":
+        options += ["--policy-digest", value]
+
+    result = _invoke(*options, _skill(tmp_path))
+
+    assert result.exit_code == 10, result.output
+    assert result.stdout == ""
+
+
+def test_policy_file_is_read_once(tmp_path: Path) -> None:
+    policy = _write_policy(tmp_path)
+    skills = [_skill(tmp_path, "one"), _skill(tmp_path, "two")]
+
+    with patch.object(
+        policy_source, "read_bytes", wraps=policy_source.read_bytes
+    ) as read:
+        result = _invoke(
+            "--policy", policy, "--policy-digest", _digest(policy), *skills
+        )
+
+    assert result.exit_code == 0, result.output
+    assert read.call_count == 1
+
+
+def test_signer_org_verifies_a_workflow_of_the_organisation(tmp_path: Path) -> None:
+    skill = _skill(tmp_path, signer=_WORKFLOW, issuer=_ACTIONS)
+
+    result = _invoke("--signer-org", "test-org", skill)
+
+    assert result.exit_code == 0, result.output
+    assert _rows(result)[0]["result"] == "VERIFIED"
+
+
+@pytest.mark.parametrize(
+    ("signer", "issuer"),
+    [(_WORKFLOW, ISSUER), (SIGNER_URL, _ACTIONS)],
+)
+def test_signer_org_denies_any_other_signer(
+    tmp_path: Path, signer: str, issuer: str
+) -> None:
+    skill = _skill(tmp_path, signer=signer, issuer=issuer)
+
+    result = _invoke("--signer-org", "test-org", skill)
+
+    assert result.exit_code == 3, result.output
+    assert _rows(result)[0]["result"] == "POLICY_FAIL"
+
+
+def test_unsigned_file_under_signer_org_exits_3(tmp_path: Path) -> None:
+    skill = _skill(tmp_path)
+    Path(f"{skill}.skillsign").unlink()
+
+    result = _invoke("--signer-org", "test-org", skill)
+
+    assert result.exit_code == 3, result.output
+    assert _rows(result)[0]["result"] == "UNSIGNED"
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        ["--signer-org", "Test-Org"],
+        ["--signer-org", ""],
+        ["--signer-org", "test-org", "--signer-org", "test-org"],
+        ["--signer-org", "test-org", "--signer", SIGNER_URL],
+        ["--signer-org", "test-org", "--signer-issuer", ISSUER],
+        ["--signer-org", "test-org", "--policy", "POLICY"],
+    ],
+)
+def test_unusable_signer_org_exits_10(tmp_path: Path, options: list[str]) -> None:
+    policy = str(_write_policy(tmp_path))
+    options = [policy if option == "POLICY" else option for option in options]
+
+    result = _invoke(*options, _skill(tmp_path))
+
+    assert result.exit_code == 10, result.output
+    assert result.stdout == ""
+
+
+def test_missing_trust_names_every_way_to_state_it(tmp_path: Path) -> None:
+    result = _invoke(_skill(tmp_path))
+
+    assert result.exit_code == 10
+    for option in ("--signer", "--signer-issuer", "--signer-org", "--policy"):
+        assert option in result.stderr
