@@ -119,7 +119,7 @@ To use a policy, replace the `--signer` and `--signer-issuer` arguments in both 
 
 The first is an absolute path outside any repository. The second is a file in the project, so pin it with its digest (`shasum -a 256 .skillsign-policy.yaml`). Whoever can edit the policy, or the settings that name it, controls what the hook trusts.
 
-The hook runs in the project, so register the installed command as above. Do not run it through `uv run` or `python -m skillsign`: both can run a file of the project in place of SkillSign. `"command": "skillsign"` is looked up on `PATH`, so a `PATH` with an empty or relative entry can do the same with a file named `skillsign`. An absolute path avoids it.
+The hook runs in the project, so register the installed command as above. Do not run it through `uv run` or `python -m skillsign`: both can run a file of the project in place of SkillSign. `"command": "skillsign"` is looked up on `PATH`, so a `PATH` with an entry that is empty, relative or inside the project, such as an activated virtual environment there, can do the same with a file named `skillsign`. An absolute path avoids it. The hook does not work on Windows, where a bare name can also be found in the current directory.
 
 ### It is best effort unless it is in managed settings
 
@@ -160,19 +160,20 @@ Review the `env` block of a repository's settings before you start Claude Code i
 - A file changed between the check and the load
 - Skill descriptions, which are in context without any load
 - A skill folder with `.claude-plugin/plugin.json`, which can load as a plugin with its own agents, hooks and MCP servers, with no event for them
-- Nested `.claude/skills` below the working directory, `--add-dir` directories, enterprise skills, skills synced from claude.ai and plugin skills, none of which are searched. One of them can share a name with a signed skill that is
+- Nested `.claude/skills`, `.claude/commands` and `.claude/workflows` below the working directory, `--add-dir` directories, enterprise skills, skills synced from claude.ai and plugin skills, none of which are searched. One of them can share a name with a signed skill that is
 
-The hook searches `.claude/skills` in the working directory, the project directory and each of their parents, and the skills in your Claude configuration directory. When one of those directories is in a linked git worktree (`claude --worktree`, `git worktree add`), it also searches the main checkout's `.claude/skills` and `.claude/commands`, which Claude Code loads in a worktree that has none of its own. It searches them in every linked worktree, so a skill there must verify too, even when the worktree has its own copy. A skill found only in the main checkout does not let a name load while the worktree has a `.claude/skills` of its own.
+The hook searches `.claude/skills`, `.claude/commands` and `.claude/workflows` in the working directory, the project directory and each of their parents, and `skills`, `commands` and `workflows` in your Claude configuration directory. When one of those directories is in a linked git worktree (`claude --worktree`, `git worktree add`), it also searches the main checkout's `.claude/skills`, `.claude/commands` and `.claude/workflows`. Claude Code loads the main checkout's skills and commands in a worktree that has none of its own. It searches them in every linked worktree, so a skill there must verify too, even when the worktree has its own copy. A skill found only in the main checkout does not let a name load while the worktree has a `.claude/skills` of its own.
 
 ### What it blocks that you might not expect
 
 - **Plugin and built-in skills**, and typed built-in commands such as `/init`, unless you add `--allow <name>`. An allowed name is **not verified**, and a skill from a place the hook does not search can use it. Claude may call a plugin skill as `plugin:skill` or `skill`, so allow the names you see blocked.
-- **A single-file command** (`.claude/commands/<name>.md`), with or without `--allow`, unless a VERIFIED skill directory of exactly its name is found.
+- **A single-file command** (`.claude/commands/<name>.md`), with or without `--allow`. A command file cannot be verified.
+- **Every skill and command, while there is a workflow script**: any `.js` file directly in a searched `workflows` directory, your configuration directory's included. A workflow's name is stated in its JavaScript, which the hook does not read, and Claude Code can load it in place of a signed skill of that name. Move the script out to use the hook.
 - **A skill called by a frontmatter `name` that differs from its directory**, even when signed, because Claude Code may then load a nested skill the hook never saw. Call it by its directory name.
 - **Every skill, while another skill's `name` cannot be read.** A searched skill that the hook did not verify may go by the requested name, unless its `name` is plain or quoted text on one line. Also unreadable are a list, a number, a YAML 1.1 boolean such as `yes`, a name with space around it or with a character that does not print, `---` inside the frontmatter, and a UTF-16 file. The message names the file: fix its `name`, or remove it.
-- **A skill whose name a command file elsewhere claims**, by its path or its frontmatter `name`, or may claim because that `name` cannot be read. Claude Code can load the command of a parent directory while the verified skill sits in a subdirectory. A command file in the same `.claude` directory as the verified skill does not block it.
+- **A skill whose name a command file claims**, by its path or its frontmatter `name`, or may claim because that `name` cannot be read, wherever the file lies, also beside the signed skill. Claude Code passes over a skill with `disable-model-invocation`, or with `paths` that nothing has matched, and loads the command. Rename or remove one of the two.
 - A skill that is the root of its own repository, since `.git` is covered by the signature.
-- Every skill, while the policy, the trust root or a skills directory cannot be read.
+- Every skill, while the policy, the trust root or a searched directory cannot be read.
 - **Every skill, in a linked worktree whose main checkout cannot be found**: one of a bare repository, of a submodule, or of a repository made with `--separate-git-dir`, and one that was moved or copied by hand (`git worktree repair` fixes a moved one). The same applies while a `.git` file cannot be followed.
 
 `--signer` and `--signer-issuer` do not limit which repository calls a reusable workflow: its certificate names the workflow's repository. Where others can call it, use a policy rule with `signer_repo`:
