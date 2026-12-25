@@ -18,6 +18,7 @@ from skillsign.domain.errors import SkillSignError
 from skillsign.domain.exit_codes import EXIT_CLI_ERROR, EXIT_UNSIGNED
 from skillsign.domain.sidecar import certificate_names
 from skillsign.presentation.edges import Edges
+from skillsign.presentation.errors import translated
 from skillsign.presentation.output import (
     VerifyRow,
     error_lines,
@@ -214,8 +215,6 @@ def auth() -> None:
 @click.pass_context
 def login(ctx: click.Context) -> None:
     """Authenticate with GitHub via OIDC."""
-    from skillsign.presentation.skills import translated
-
     try:
         with translated():
             token = _edges(ctx).identity_token()
