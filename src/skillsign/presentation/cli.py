@@ -464,6 +464,7 @@ def verify(
                 skill_id=details.skill_id,
                 skill_version=details.skill_version,
                 error="\n".join(error_lines(details)) or None,
+                warnings=tuple(escape_path(text) for text in details.warnings or ()),
             )
         )
 

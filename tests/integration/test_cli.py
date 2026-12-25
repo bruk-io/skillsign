@@ -1269,3 +1269,72 @@ def test_signature_past_max_age_days_is_policy_fail(tmp_path: Path) -> None:
     )
 
     assert result.exit_code == 3, result.output
+
+
+# The signed skill_id is github.com/test-org/my-skill
+_OTHER_OWNER = "https://github.com/other-org/repo"
+_LAX = "require_signer_id_match: false\n"
+
+
+def _mismatched(tmp_path: Path, extra: str, allowed: str) -> tuple[Path, Path]:
+    """Create a skill signed by another owner, and a policy for ``allowed``."""
+    skill = _skill(tmp_path, signer=_OTHER_OWNER)
+    rule = f"  - allow:\n      signer: {allowed}\n      issuer: {ISSUER}\n"
+    policy = tmp_path / "policy.yaml"
+    policy.write_text(_POLICY_HEAD + rule + extra)
+    return skill, policy
+
+
+def test_owner_mismatch_is_a_warning_when_the_policy_says_so(tmp_path: Path) -> None:
+    skill, policy = _mismatched(tmp_path, _LAX, _OTHER_OWNER)
+
+    result = _invoke("--policy", policy, skill)
+    text = CliRunner().invoke(
+        cli,
+        ["verify", "--policy", str(policy), str(skill)],
+        obj={"edges": fake_edges()},
+    )
+
+    assert result.exit_code == 0, result.output
+    assert _rows(result)[0]["result"] == "VERIFIED"
+    assert "Owner mismatch" in _rows(result)[0]["warnings"][0]
+    assert "Warning: Owner mismatch" in text.stdout
+
+
+def test_owner_mismatch_warning_does_not_get_past_the_policy(tmp_path: Path) -> None:
+    skill, policy = _mismatched(tmp_path, _LAX, SIGNER_URL)
+
+    result = _invoke("--policy", policy, skill)
+
+    assert result.exit_code == 3, result.output
+    assert _rows(result)[0]["result"] == "POLICY_FAIL"
+    assert "Owner mismatch" in _rows(result)[0]["warnings"][0]
+
+
+@pytest.mark.parametrize("setting", ["", "require_signer_id_match: true\n", None])
+def test_owner_mismatch_fails_unless_the_policy_turns_it_off(
+    tmp_path: Path, setting: str | None
+) -> None:
+    skill, policy = _mismatched(tmp_path, setting or "", _OTHER_OWNER)
+    stated = ["--policy", policy]
+    if setting is None:
+        stated = ["--signer", _OTHER_OWNER, "--signer-issuer", ISSUER]
+
+    result = _invoke(*stated, skill)
+
+    assert result.exit_code == 1, result.output
+    assert _rows(result)[0]["result"] == "SKILL_ID_MISMATCH"
+    assert _rows(result)[0]["warnings"] == []
+
+
+def test_error_entry_has_an_empty_warnings_list(tmp_path: Path) -> None:
+    skill = _skill(tmp_path)
+    script = skill.parent / "unreadable"
+    script.write_bytes(b"")
+    script.chmod(0)
+
+    result = _invoke(*_EXPECT, skill)
+
+    [row] = _rows(result)
+    assert row["result"] == "ERROR"
+    assert row["warnings"] == []

@@ -148,7 +148,8 @@ class TrustRoot:
 class Details:
     """What a result says about the skill it judged, as far as it is known.
 
-    ``error_lines`` holds the lines of an error that is more than one line.
+    ``error_lines`` holds the lines of an error that is more than one line, and
+    ``warnings`` what the caller should know whatever the result.
     """
 
     signer: str | None = None
@@ -157,6 +158,7 @@ class Details:
     skill_version: str | None = None
     error: str | None = None
     error_lines: tuple[str, ...] | None = None
+    warnings: tuple[str, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -511,12 +513,22 @@ def judge(
     return Judgement(verified, found_entry.entry, warnings)
 
 
-def judge_owner(sidecar: Sidecar, details: Details) -> Outcome:
-    """Return the result of an authenticated skill (step 11 of 8.2)."""
+def judge_owner(
+    sidecar: Sidecar, details: Details, *, require_match: bool = True
+) -> Outcome:
+    """Return the result of an authenticated skill (step 11 of 8.2).
+
+    Without ``require_match`` an owner mismatch is a warning, not a failure.
+    """
     # Step 11: SKILL_ID_MISMATCH owner-path check.
     id_mismatch = _verify_skill_id_owner(sidecar.skill_id, sidecar.signer, details)
     if id_mismatch is not None:
-        return id_mismatch
+        if require_match:
+            return id_mismatch
+        warning = (
+            f"{id_mismatch.details.error} (allowed by require_signer_id_match: false)"
+        )
+        details = replace(details, warnings=(*(details.warnings or ()), warning))
 
     return Outcome(VerificationResult.VERIFIED, details)
 

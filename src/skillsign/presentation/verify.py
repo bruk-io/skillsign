@@ -157,7 +157,11 @@ def verify_skill(
             return failure
 
     # Step 11
-    outcome = judge_owner(sidecar, judged.outcome.details)
+    outcome = judge_owner(
+        sidecar,
+        judged.outcome.details,
+        require_match=trust.policy is None or trust.policy.require_signer_id_match,
+    )
     if trust.policy is None or outcome.result is not VerificationResult.VERIFIED:
         return outcome
 
