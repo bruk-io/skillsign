@@ -16,11 +16,14 @@ Step 4 of the plan: two options on `verify` in `src/skillsign/presentation/cli.p
 - `--policy-digest <value>`: the value is `sha256:` and 64 lowercase hex characters, and needs `--policy`. The policy bytes are read once, hashed with SHA-256, compared, and then those same bytes are parsed. A mismatch, a badly formed value or no `--policy` exits `10`.
 - `--signer-org <org>`: builds the policy with `signer_org_policy` and uses it as `--policy` would. It exits `10` when given with `--policy`, `--signer` or `--signer-issuer`. It is the third way to state trust, so the message for no stated trust names it too, and it makes an unsigned file count as exit `3`.
 
+Each of `--policy-digest` and `--signer-org` exits `10` when given twice, as `--signer` does: declare it with `multiple=True` and `callback=_only_once`. `_only_once` must return `None` when the option is absent.
+
 All these errors are found before the first skill file is read.
 
 ## Done when
 
 - The right digest verifies; a wrong digest, a badly formed one and `--policy-digest` without `--policy` each exit `10` with no file result.
+- `--policy-digest` given twice and `--signer-org` given twice each exit `10` with no file result.
 - The bytes hashed are the bytes parsed: the policy file is read once.
 - `--signer-org` verifies a GitHub Actions workflow identity of that organisation and reports POLICY_FAIL, exit `3`, for any other signer.
 - `--signer-org` with `--policy`, `--signer` or `--signer-issuer` exits `10`, as does a value with an uppercase letter.

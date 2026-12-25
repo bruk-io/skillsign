@@ -19,7 +19,8 @@ State also:
 
 - hooks in managed settings are the only install a settings file cannot turn off, and a user or project install is best effort; if the documentation still has them, point to `requiredMinimumVersion` and the managed setting that blocks skills-directory plugins;
 - what is not covered: reading a `SKILL.md` or running a bundled script without the `Skill` tool, skills preloaded into a subagent, a file changed between check and load, skill descriptions already in context, a skill folder that loads as a plugin, and nested, `--add-dir`, enterprise, claude.ai-synced and plugin skills;
-- plugin skills, built-in skills and single-file commands are blocked unless allowed with `--allow`, which does not verify them;
+- plugin skills and built-in skills are blocked unless allowed with `--allow`, which does not verify them;
+- a single-file command is blocked, with or without `--allow`, unless a VERIFIED skill directory of exactly its name is found;
 - `--signer` and `--signer-issuer` do not limit the repository that calls a reusable workflow, so use `signer_repo` in a policy for one;
 - the hook's exit `2` means blocked, whatever the result, unlike `verify`'s `2` for UNSIGNED.
 

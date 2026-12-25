@@ -19,12 +19,15 @@ The sidecar's `files` is used for naming only after it is authenticated: `comput
 
 Every file name and every sidecar or certificate string in text output and in error messages goes through `escape_path`, value by value so that the line breaks of the output stay. This covers result lines, `ERROR` lines, `sign`, `inspect`, `unsign`, the certificate names and the messages of `signing.py`, `sidecar.py`, `verify.py` and `files.py`. JSON values other than `error` stay as they are.
 
+`_format_verification_output` in `src/skillsign/cli.py` passes the whole `error` through `_printable`, which would put the per-file list on one line. Escape each path and value where the message is built, and print the `error` without escaping it as a whole, keeping its line breaks. That makes every place that builds an `error` responsible for escaping what it puts in, including the text of an exception (`str(e)`), which can quote a sidecar over several lines. The existing newline tests in `tests/integration/test_cli.py` must keep passing unchanged. The other fields of the result are still escaped as they are now.
+
 In `src/skillsign/signing.py`, `sign_skill` takes an `on_files` callback that it calls with the entries after the walk and before it asks for a token. In `src/skillsign/cli.py`, `sign` uses it to print the count, the paths and a warning naming any path with a segment that starts with `.`, to stderr unless `--quiet`, and its JSON output gains `files`, the list of paths. `inspect` lists the paths of the sidecar, as `Files:` with the count in text and `files`, the list, in JSON, and labels its timestamp line `Timestamp (unsigned):`.
 
 ## Done when
 
 - One run with a changed, an added and a removed file lists all three in the text output and in the JSON `error` (test in `tests/integration/test_cli.py`).
-- A newline in a file name is printed escaped.
+- In the text output each differing path is on its own line, with a test that compares whole lines.
+- A newline in a file name is printed escaped, and the existing newline tests pass unchanged.
 - A file and its `files` entry altered together, with a harmless added file beside them, gives TAMPERED that names no file and says the list cannot be authenticated.
 - A refused entry is listed once, as `changed` or `added`, with its reason.
 - Past a limit, the message names the limit.
