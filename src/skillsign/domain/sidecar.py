@@ -174,32 +174,34 @@ def render_sidecar(sidecar_data: Sidecar) -> str:
 
 def _build_yaml(data: Sidecar) -> str:
     """Construct the YAML string for the sidecar in canonical field order."""
-    lines: list[str] = []
-
     # Fields in canonical order per Section 6.1
-    _append_scalar(lines, "version", data.version)
-    _append_scalar(lines, "skill_id", data.skill_id)
-    _append_scalar(lines, "skill_version", data.skill_version)
-    _append_scalar(lines, "signer", data.signer)
-    _append_scalar(lines, "timestamp", data.timestamp)
-    _append_scalar(lines, "digest", data.digest)
-    _append_scalar(lines, "rekor_log_id", data.rekor_log_id)
-    _append_scalar(lines, "rekor_log_index", data.rekor_log_index)
-    _append_scalar(lines, "rekor_timestamp", data.rekor_timestamp)
-    _append_scalar(lines, "rekor_set", data.rekor_set)
-    _append_literal_block(lines, "certificate", data.certificate)
-
-    if data.certificate_chain:
-        _append_literal_block(lines, "certificate_chain", data.certificate_chain)
-
-    _append_scalar(lines, "signature", data.signature)
-    _append_files(lines, data.files)
+    chain = (
+        _literal_block("certificate_chain", data.certificate_chain)
+        if data.certificate_chain
+        else []
+    )
+    lines = [
+        _scalar("version", data.version),
+        _scalar("skill_id", data.skill_id),
+        _scalar("skill_version", data.skill_version),
+        _scalar("signer", data.signer),
+        _scalar("timestamp", data.timestamp),
+        _scalar("digest", data.digest),
+        _scalar("rekor_log_id", data.rekor_log_id),
+        _scalar("rekor_log_index", data.rekor_log_index),
+        _scalar("rekor_timestamp", data.rekor_timestamp),
+        _scalar("rekor_set", data.rekor_set),
+        *_literal_block("certificate", data.certificate),
+        *chain,
+        _scalar("signature", data.signature),
+        *_file_lines(data.files),
+    ]
 
     return "\n".join(lines) + "\n"
 
 
-def _append_scalar(lines: list[str], key: str, value: Any) -> None:
-    """Append a plain scalar YAML field (single-line value).
+def _scalar(key: str, value: object) -> str:
+    """Return a plain scalar YAML field (single-line value).
 
     Rejects values containing newlines or control characters to prevent
     YAML injection via crafted sidecar data.
@@ -218,28 +220,31 @@ def _append_scalar(lines: list[str], key: str, value: Any) -> None:
             f"Sidecar field {key!r} contains control characters",
             exit_code=10,
         )
-    lines.append(f"{key}: {str_value}")
+    return f"{key}: {str_value}"
 
 
-def _append_literal_block(lines: list[str], key: str, pem: str) -> None:
-    """Append a YAML literal block scalar field for PEM content.
+def _literal_block(key: str, pem: str) -> list[str]:
+    """Return a YAML literal block scalar field for PEM content.
 
     Uses the '|' block style so embedded newlines are preserved
     without escaping. Each PEM line is indented by two spaces.
     """
-    lines.append(f"{key}: |")
-    for pem_line in pem.splitlines():
-        lines.append(f"  {pem_line}")
+    return [f"{key}: |", *(f"  {pem_line}" for pem_line in pem.splitlines())]
 
 
-def _append_files(lines: list[str], entries: Sequence[FileEntry]) -> None:
-    """Append the file list in block style."""
-    lines.append("files:")
-    for entry in entries:
-        path = json.dumps(entry.path, ensure_ascii=False).translate(_YAML_ESCAPES)
-        lines.append(f"{_PATH_PREFIX}{path}")
-        lines.append(f"    sha256: {entry.sha256}")
-        lines.append(f"    executable: {'true' if entry.executable else 'false'}")
+def _file_lines(entries: Sequence[FileEntry]) -> list[str]:
+    """Return the lines of the file list in block style."""
+    return ["files:", *(line for entry in entries for line in _entry_lines(entry))]
+
+
+def _entry_lines(entry: FileEntry) -> tuple[str, str, str]:
+    """Return the three lines of one file of the list."""
+    path = json.dumps(entry.path, ensure_ascii=False).translate(_YAML_ESCAPES)
+    return (
+        f"{_PATH_PREFIX}{path}",
+        f"    sha256: {entry.sha256}",
+        f"    executable: {'true' if entry.executable else 'false'}",
+    )
 
 
 # --- Reader ---
