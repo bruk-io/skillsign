@@ -27,7 +27,9 @@ def expand_paths(args: Sequence[str], *, max_repeats: int = _MAX_REPEATS) -> lis
 
     An existing path is taken as named, even with ``*?[`` in it, unless it
     also matches other files as a pattern: then it has two readings and raises.
-    A directory gives its ``*.md`` files and every ``SKILL.md`` below it.
+    A directory gives every ``SKILL.md`` at any depth. One that holds a
+    ``SKILL.md`` of its own is one skill, so its other files are left to that
+    skill's signature; one without gives its ``*.md`` files too.
     Anything else with ``*?[`` in it is a glob pattern that matches hidden
     entries and ignores case from the first part with a wildcard on; the
     directories before it are used as typed. A directory the pattern matches
@@ -198,12 +200,18 @@ def _require_one_reading(above: Sequence[str], part: str) -> None:
 
 
 def _skill_files(directory: str) -> Iterator[str]:
-    """Yield the ``*.md`` files in a directory and every ``SKILL.md`` below it."""
+    """Yield every ``SKILL.md`` at any depth, and a directory's loose files.
+
+    The loose files are the other ``*.md`` files directly in ``directory``. They
+    are yielded only when it holds no ``SKILL.md``: with one, it is a skill, and
+    its signature covers them. A loose file cannot be signed, so it is reported.
+    """
     for parent, _, names in _walk(directory, _each_directory_once(directory)):
-        for name in names:
-            # casefold, as lower() keeps U+017F, which macOS reads as an "s"
-            folded = name.casefold()
-            if folded == "skill.md" or (parent == directory and folded.endswith(".md")):
+        # casefold, as lower() keeps U+017F, which macOS reads as an "s"
+        folded = [name.casefold() for name in names]
+        loose = parent == directory and "skill.md" not in folded
+        for name, lowered in zip(names, folded, strict=True):
+            if lowered == "skill.md" or (loose and lowered.endswith(".md")):
                 yield os.path.join(parent, name)
 
 

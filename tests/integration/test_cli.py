@@ -898,3 +898,31 @@ def test_quiet_sign_lists_nothing(
     result = runner.invoke(cli, ["--quiet", "sign", str(make_skill(tmp_path))])
     assert result.exit_code == 0
     assert result.output == ""
+
+
+# ---------------------------------------------------------------------------
+# A directory with a SKILL.md is one skill
+# ---------------------------------------------------------------------------
+
+
+def test_verify_directory_fails_for_an_altered_sibling_md(
+    runner: CliRunner, tmp_path: Path, sigstore: object
+) -> None:
+    skill_file = make_skill(tmp_path)
+    reference = tmp_path / "reference.md"
+    reference.write_text("# reference\n")
+    sign_to_disk(skill_file)
+
+    before = runner.invoke(cli, ["verify", *_EXPECT, str(tmp_path)])
+    reference.write_text("# altered\n")
+    after = runner.invoke(cli, ["verify", *_EXPECT, str(tmp_path)])
+
+    assert before.exit_code == 0, before.output
+    assert before.output.endswith("1 file checked\n")
+    assert after.exit_code == 1
+    assert "changed: reference.md" in after.output
+
+
+def test_verify_help_says_a_skill_directory_is_one_skill(runner: CliRunner) -> None:
+    result = runner.invoke(cli, ["verify", "--help"])
+    assert "is one skill" in " ".join(result.output.split())

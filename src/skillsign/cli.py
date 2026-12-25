@@ -413,8 +413,10 @@ def verify(
 ) -> None:
     """Verify one or more SKILL.md files against their sidecars.
 
-    FILES may be paths, glob patterns (e.g. 'skills/**/*.md') or directories.
-    A directory checks the *.md files in it and every SKILL.md below it.
+    FILES may be paths, glob patterns (e.g. 'skills/**/SKILL.md') or directories.
+    A directory checks every SKILL.md in it and below it. A directory with a
+    SKILL.md of its own is one skill. One without also checks the other *.md
+    files directly in it, which are reported because they cannot be signed.
     """
     from skillsign.files import expand_paths
     from skillsign.verify import ExpectedSigner, exit_code_for, verify_skill
