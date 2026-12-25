@@ -8,31 +8,41 @@ on:
 permissions:
   contents: write
 
+env:
+  UV_LOCKED: "1"
+
 jobs:
   deploy:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     env:
       DEPLOY_VERSION: ${{ github.event_name == 'release' && github.ref_name || 'main' }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v4
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.12"
+          require-checksums: "true"
 
       - name: Set up Python
-        run: uv python install 3.15
+        run: uv python install
 
       - name: Install docs dependencies
-        run: uv sync --group docs
+        run: uv sync --locked --group docs
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 20
+          node-version-file: .node-version
+          package-manager-cache: false
+
+      - name: Install LikeC4
+        run: npm ci --ignore-scripts
 
       - name: Configure git
         run: |
