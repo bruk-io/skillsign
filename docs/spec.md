@@ -246,7 +246,7 @@ Version 1 signed only `SKILL.md` and is no longer verified, with or without `rek
 
 ### 6.4 skill_id Format
 
-The `skill_id` is a stable, globally unique identifier for a skill that is independent of where the file lives on disk. It must be included in the signed payload (the digest is computed over manifest + skill_id + skill_version as a concatenated input — see Section 5.2) to prevent substitution attacks where a valid signature for one skill is served under a different skill's name.
+The `skill_id` is a stable, globally unique identifier for a skill that is independent of where the file lives on disk. It must be included in the signed payload (the digest is computed over manifest + skill_id + skill_version as a concatenated input — see Section 5.2) so that a signature cannot be relabelled: changing either field in a sidecar breaks the signature. This does not tie a signature to a place on disk. Replacing a whole signed skill directory, sidecar included, with another one from the same signer still verifies (Section 12, M2).
 
 ```
 skill_id format: {host}/{owner}/{name}
@@ -395,6 +395,8 @@ A successful result shows the issuer beside the signer, in text output and as `i
 
 ## 9. CLI Specification
 
+**Platforms.** Windows is not supported. `sign`, `verify`, `inspect` and `unsign` open files without following a link or blocking on a special file (`O_NOFOLLOW` and `O_NONBLOCK`). Where the platform lacks either flag, they exit `10` with a message and do nothing.
+
 ### 9.1 Commands
 
 | Command | Description |
@@ -460,7 +462,7 @@ A file name can look like an option, and a wildcard expanded by the shell (or by
 | `1` | Verification failed (TAMPERED, INVALID_CERT, IDENTITY_MISMATCH, SKILL_ID_MISMATCH, or MALFORMED_SIDECAR on any file) |
 | `2` | UNSIGNED — no sidecar file found (only returned when a single file is verified and no policy is active) |
 | `3` | POLICY_FAIL — signature valid but trust policy not satisfied |
-| `10` | CLI error or precondition failure (bad arguments, missing or unusable expected signer or issuer, argument that matches no file, file not found, sidecar already exists without `--force`, incompatible flag combinations, etc.) |
+| `10` | CLI error or precondition failure (bad arguments, missing or unusable expected signer or issuer, argument that matches no file, file not found, sidecar already exists without `--force`, incompatible flag combinations, an unsupported platform, etc.) |
 
 **Multi-file verification**: When verifying multiple files (via glob or multiple arguments), the CLI reports per-file results and exits with the highest severity code across all files. Exit code `1` takes precedence over `10` (a file that could not be checked), which takes precedence over `3`, then `2`, then `0`. This means a single failed file causes the overall exit code to reflect that failure.
 
@@ -561,7 +563,7 @@ Note: the CLI performs its own glob expansion and does not rely on shell globbin
 
 **Key compromise**: A captured ephemeral key is useless once its certificate has expired, because verification requires a Rekor SET that places the signature inside the certificate's window (Section 8.2 steps 7 and 8). While the certificate is still valid, about ten minutes, whoever holds the key and certificate can log a new signature that verifies; nothing a verifier can see tells this apart from the signer. Rekor monitoring is the way to notice it. Compromise of the signer's GitHub or email account is the other relevant threat, and it is addressed by the identity provider's security model.
 
-**Substitution attacks**: The `skill_id` and `skill_version` are included in the signed digest (Section 5.2), preventing a valid signature for one skill from being reused for another skill with identical content.
+**Substitution attacks**: The `skill_id` and `skill_version` are included in the signed digest (Section 5.2), preventing a valid signature for one skill from being reused for another skill with identical content. It does not prevent one whole signed skill from being put in the place of another (Section 12, M2).
 
 **skill_id ownership**: The `skill_id` field is self-asserted by the signer. The signing layer alone cannot prevent a malicious actor at `github.com/bad-actor` from claiming `skill_id: github.com/anthropic/python-linter`. The cryptographic signature guarantees that the file was signed by the claimed GitHub identity — it does not guarantee that the claimed GitHub identity is the legitimate owner of that `skill_id`. Enforcement of `skill_id` ownership is the responsibility of a registry, which can associate skill namespaces with verified owners and reject claims from non-owners. Consumers relying solely on the CLI without a registry should treat `skill_id` as informational and evaluate trust based on the `signer` identity directly.
 
@@ -599,7 +601,7 @@ The following are acknowledged design gaps that are acceptable for v0.1 and flag
 
 **Version downgrade attacks (M1)**: There is no mechanism to declare a minimum acceptable signer format version. A registry-level "current version" metadata field is the appropriate solution and is deferred to the registry spec.
 
-**Sidecar rollback (M2)**: An attacker who retains an old valid sidecar for a skill can serve it alongside the current SKILL.md. There is no mechanism in v0.1 to supersede or invalidate old sidecars short of revoking the signer's GitHub account. The registry can address this by publishing a canonical "latest sidecar" and rejecting older ones.
+**Replacement and rollback (M2)**: `verify` checks that a directory holds what an expected signer signed, not that it holds the skill or release the consumer meant to have there. If a whole signed skill directory, sidecar included, is replaced by another skill or by an older release from the same signer, `verify` reports `VERIFIED` and exits `0`: it takes no expected `skill_id` or `skill_version`, and keeps no record of what it saw before. An old sidecar beside newer files does not do this, since the files differ from its list (`TAMPERED`). Nothing in v0.1 supersedes or withdraws a signature (Section 4.3). Both values are signed and reported (`skill_id` and `skill_version` in JSON output), so a consumer can compare them with the ones it expects; the exit code alone does not. A registry could publish the current release of a skill and reject older ones.
 
 **Signer pinning / TOFU (M3)**: There is no trust-on-first-use mechanism. Consumers who want to pin a specific signer for a skill must express this via policy. Automated TOFU is deferred to a future version.
 

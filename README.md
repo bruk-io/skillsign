@@ -50,6 +50,8 @@ The whole directory of a `SKILL.md` is signed, not only that file.
 
 Treat every code but 0 as failure. Deleting a sidecar turns a changed skill from 1 (TAMPERED) into 2 (UNSIGNED).
 
+Exit 0 does not say **which** skill or release was verified. Replace a whole skill directory, sidecar included, with another skill or an older release from the same signer, and `verify` still exits 0. If that matters, compare `skill_id` and `skill_version` from the JSON output (`skillsign --format json verify ...`) with the ones you expect.
+
 ## Signing Modes
 
 SkillSign supports two signing paths, each with different identity and trust properties:
@@ -117,6 +119,7 @@ See [`docs/roadmap.md`](https://github.com/bruk-io/skillsign/blob/main/docs/road
 ## Requirements
 
 - Python 3.15+
+- macOS or Linux. Windows is not supported: `sign`, `verify`, `inspect` and `unsign` exit 10 there
 - [uv](https://docs.astral.sh/uv/) for package management
 - Internet access (Sigstore infrastructure: Fulcio CA, Rekor transparency log, TUF root)
 
