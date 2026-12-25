@@ -1486,6 +1486,10 @@ def _offline_only(*, offline: bool) -> TrustedRoot:
     return make_trust_root()
 
 
+def _cached_trust_root(*, offline: bool) -> TrustedRoot:
+    return make_trust_root()
+
+
 def _cached_edges(**changes: Any) -> Edges:
     edges = {"trust_root": _offline_only, "rekor_entry": _never}
     return fake_edges(**(edges | changes))
@@ -1678,3 +1682,18 @@ def test_unusable_source_rule_exits_10(tmp_path: Path, rules: str) -> None:
 
     assert result.exit_code == 10, result.output
     assert result.stdout == ""
+
+
+@pytest.mark.parametrize("mode", [[], ["--strict"], ["--offline"]])
+def test_a_certificate_with_no_sct_is_refused_in_every_mode(
+    tmp_path: Path, mode: list[str]
+) -> None:
+    skill, _ = setup_files(tmp_path, ct_key=None)
+    trust_root = _offline_only if mode == ["--offline"] else _cached_trust_root
+    edges = fake_edges(trust_root=trust_root, rekor_entry=_never)
+
+    result = _run("--format", "json", "verify", *mode, *_EXPECT, skill, edges=edges)
+
+    assert result.exit_code == 1, result.output
+    assert _rows(result)[0]["result"] == "INVALID_CERT"
+    assert "(SCT) does not verify" in _rows(result)[0]["error"]

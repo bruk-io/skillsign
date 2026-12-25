@@ -31,7 +31,6 @@ from OpenSSL.crypto import (
     X509,
     X509Store,
     X509StoreContext,
-    X509StoreContextError,
 )
 
 from skillsign.domain.digest import (
@@ -263,29 +262,28 @@ def _verify_cert_chain(
         )
         return failure, warnings
 
-    # Build OpenSSL store with Fulcio CA certs
-    store = X509Store()
-    for fulcio_cert in fulcio_certs:
-        store.add_cert(X509.from_cryptography(fulcio_cert))
-
-    store.set_time(signed_at)
-
-    # Build intermediate cert list from sidecar certificate_chain (B7 fix)
-    extra_certs: list[X509] = []
-    if chain_pem := sidecar.certificate_chain:
-        try:
-            for pem_block in _split_pem_certs(chain_pem):
-                intermediate = x509.load_pem_x509_certificate(pem_block.encode())
-                extra_certs.append(X509.from_cryptography(intermediate))
-        except Exception as e:
-            warnings.append(("Cannot parse certificate_chain from sidecar: %s", e))
-
-    cert_ossl = X509.from_cryptography(cert)
-    store_ctx = X509StoreContext(store, cert_ossl, extra_certs or None)
-
     try:
+        # Build OpenSSL store with Fulcio CA certs
+        store = X509Store()
+        for fulcio_cert in fulcio_certs:
+            store.add_cert(X509.from_cryptography(fulcio_cert))
+
+        store.set_time(signed_at)
+
+        # Build intermediate cert list from sidecar certificate_chain (B7 fix)
+        extra_certs: list[X509] = []
+        if chain_pem := sidecar.certificate_chain:
+            try:
+                for pem_block in _split_pem_certs(chain_pem):
+                    intermediate = x509.load_pem_x509_certificate(pem_block.encode())
+                    extra_certs.append(X509.from_cryptography(intermediate))
+            except Exception as e:
+                warnings.append(("Cannot parse certificate_chain from sidecar: %s", e))
+
+        cert_ossl = X509.from_cryptography(cert)
+        store_ctx = X509StoreContext(store, cert_ossl, extra_certs or None)
         chain = store_ctx.get_verified_chain()
-    except X509StoreContextError as e:
+    except Exception as e:
         failure = Outcome(
             VerificationResult.INVALID_CERT,
             replace(
@@ -345,7 +343,7 @@ def _verify_signed_timestamp(
             base64.b64decode(sidecar.rekor_set),
             _moment(entry),
         )
-    except (SkillSignError, ValueError) as e:
+    except Exception as e:
         return Outcome(VerificationResult.INVALID_CERT, replace(details, error=str(e)))
     return entry
 

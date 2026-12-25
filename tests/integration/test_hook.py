@@ -1073,3 +1073,16 @@ def test_git_file_that_shares_no_git_directory_adds_nothing(tmp_path: Path) -> N
     _signed(repository, "foo")
 
     _assert_allowed(_hook(_event("tool", "foo", repository)))
+
+
+# The hook has no --strict, and takes --offline before the command
+@pytest.mark.parametrize("before", [(), ("--offline",)])
+@pytest.mark.parametrize("kind", _EVENTS)
+def test_certificate_with_no_sct_is_blocked(
+    project: Path, kind: str, before: tuple[str, ...]
+) -> None:
+    _signed(project, "wanted", ct_key=None)
+
+    result = _hook(_event(kind, "wanted", project), before=before)
+
+    _assert_blocked(result, "INVALID_CERT", "(SCT) does not verify")
