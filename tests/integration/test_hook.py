@@ -6,6 +6,7 @@ Real files and the captured events, a fake ``Edges`` and the test trust root.
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import zipfile
@@ -788,3 +789,195 @@ def test_installed_hook_runs_nothing_that_the_project_holds(
 
     assert result.returncode == 2, result.stderr
     assert "UNSIGNED" in result.stderr
+
+
+# ---------------------------------------------------------------------------
+# A linked git worktree, whose main checkout Claude Code reads
+# ---------------------------------------------------------------------------
+
+
+def _git(directory: Path, *args: str) -> None:
+    """Run git with no configuration and no repository but the one named."""
+    environment = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    identity = ["-c", "user.name=Test", "-c", "user.email=test@example.com"]
+    subprocess.run(
+        ["git", "-C", str(directory), *identity, *args],
+        check=True,
+        capture_output=True,
+        env=environment | {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"},
+    )
+
+
+def _repository(directory: Path, *init: str) -> Path:
+    """Create a repository with one empty commit. Returns its directory."""
+    directory.mkdir()
+    _git(directory, "init", "-q", *init)
+    if "--bare" in init:
+        empty_tree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+        tree = ["commit-tree", "-m", "start", empty_tree]
+        commit = subprocess.run(
+            ["git", "-C", str(directory), *tree],
+            check=True,
+            capture_output=True,
+            text=True,
+            env=os.environ
+            | {
+                "GIT_AUTHOR_NAME": "Test",
+                "GIT_AUTHOR_EMAIL": "test@example.com",
+                "GIT_COMMITTER_NAME": "Test",
+                "GIT_COMMITTER_EMAIL": "test@example.com",
+            },
+        ).stdout.strip()
+        _git(directory, "update-ref", "HEAD", commit)
+    else:
+        _git(directory, "commit", "-q", "--allow-empty", "-m", "start")
+    return directory
+
+
+def _worktree(repository: Path, directory: Path) -> Path:
+    _git(repository, "worktree", "add", "-q", "--detach", str(directory))
+    return directory
+
+
+@pytest.fixture
+def main(tmp_path: Path) -> Path:
+    return _repository(tmp_path / "main")
+
+
+@pytest.fixture
+def linked(main: Path, tmp_path: Path) -> Path:
+    """A worktree beside the main checkout, not below it."""
+    return _worktree(main, tmp_path / "wt")
+
+
+@pytest.mark.parametrize("kind", _EVENTS)
+def test_unsigned_skill_of_the_main_checkout_blocks_a_nested_verified_one(
+    main: Path, linked: Path, kind: str
+) -> None:
+    _unsigned(main, "foo")
+    _signed(linked / "sub", "foo")
+
+    result = _hook(_event(kind, "foo", linked / "sub"))
+
+    _assert_blocked(result, "UNSIGNED", "main/.claude/skills/foo/SKILL.md")
+
+
+@pytest.mark.parametrize("kind", _EVENTS)
+def test_allow_does_not_cover_a_skill_of_the_main_checkout(
+    main: Path, linked: Path, kind: str
+) -> None:
+    _unsigned(main, "foo")
+
+    result = _hook(_event(kind, "foo", linked), "--allow", "foo")
+
+    _assert_blocked(result, "UNSIGNED", "main/.claude/skills/foo/SKILL.md")
+
+
+def test_main_checkout_of_the_project_directory_is_searched(
+    main: Path, linked: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _unsigned(main, "foo")
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(linked))
+
+    result = _hook(_event("tool", "foo", elsewhere), "--allow", "foo")
+
+    _assert_blocked(result, "UNSIGNED")
+
+
+def test_main_checkout_is_found_through_a_link_into_the_worktree(
+    main: Path, linked: Path, tmp_path: Path
+) -> None:
+    _unsigned(main, "foo")
+    (linked / "sub").mkdir()
+    (tmp_path / "shortcut").symlink_to(linked / "sub")
+
+    result = _hook(_event("tool", "foo", tmp_path / "shortcut"), "--allow", "foo")
+
+    _assert_blocked(result, "UNSIGNED")
+
+
+def test_relative_git_links_are_followed(main: Path, tmp_path: Path) -> None:
+    _git(main, "config", "worktree.useRelativePaths", "true")
+    linked = _worktree(main, tmp_path / "relative")
+    _unsigned(main, "foo")
+
+    result = _hook(_event("tool", "foo", linked), "--allow", "foo")
+
+    _assert_blocked(result, "UNSIGNED")
+
+
+@pytest.mark.parametrize("kind", _EVENTS)
+def test_verified_skill_of_the_main_checkout_is_allowed_in_a_worktree(
+    main: Path, linked: Path, kind: str
+) -> None:
+    _signed(main, "foo")
+
+    _assert_allowed(_hook(_event(kind, "foo", linked)))
+
+
+def test_main_checkout_cannot_vouch_for_a_worktree_with_its_own_skills(
+    main: Path, linked: Path
+) -> None:
+    _signed(main, "foo")
+    _signed(linked, "other")
+
+    result = _hook(_event("tool", "foo", linked), "--allow", "foo")
+
+    _assert_blocked(result, "which a worktree with skills of its own may not load")
+
+
+def test_command_of_the_main_checkout_blocks_a_nested_verified_skill(
+    main: Path, linked: Path
+) -> None:
+    _command(main, "foo.md")
+    _signed(linked / "sub", "foo")
+
+    result = _hook(_event("tool", "foo", linked / "sub"))
+
+    _assert_blocked(result, "command file", "main/.claude/commands/foo.md")
+
+
+@pytest.mark.parametrize("init", [("--bare",), ("--separate-git-dir", "../store")])
+def test_worktree_without_a_known_main_checkout_blocks(
+    tmp_path: Path, init: tuple[str, ...]
+) -> None:
+    repository = _repository(tmp_path / "repository", *init)
+    linked = _worktree(repository, tmp_path / "wt")
+    _signed(linked, "foo")
+
+    result = _hook(_event("tool", "foo", linked))
+
+    _assert_blocked(result, "cannot find the main checkout")
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["not a link\n", "gitdir: \n", "gitdir: /nowhere/at/all\n"],
+    ids=["no-prefix", "no-path", "leads-nowhere"],
+)
+def test_git_file_that_cannot_be_followed_blocks(project: Path, text: str) -> None:
+    _signed(project, "foo")
+    (project / ".git").write_text(text)
+
+    _assert_blocked(_hook(_event("tool", "foo", project)), "cannot decide")
+
+
+def test_worktree_that_its_repository_does_not_name_blocks(
+    linked: Path, tmp_path: Path
+) -> None:
+    _signed(linked, "foo")
+    copied = tmp_path / "copied"
+    shutil.copytree(linked, copied)
+
+    result = _hook(_event("tool", "foo", copied))
+
+    _assert_blocked(result, "cannot find the main checkout")
+
+
+def test_git_file_that_shares_no_git_directory_adds_nothing(tmp_path: Path) -> None:
+    repository = _repository(tmp_path / "apart", "--separate-git-dir", "../store")
+    _signed(repository, "foo")
+
+    _assert_allowed(_hook(_event("tool", "foo", repository)))

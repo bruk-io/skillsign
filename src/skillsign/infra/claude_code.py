@@ -11,6 +11,8 @@ from pathlib import Path
 
 from skillsign.infra.errors import InfraError
 
+# How much of a file that names a git directory is read
+_MAX_LINK_SIZE = 4096
 # Links can multiply the paths to a directory without limit
 _MAX_COMMAND_DIRECTORIES = 10_000
 
@@ -35,6 +37,55 @@ def home_directory() -> str:
         return str(Path.home())
     except RuntimeError as e:
         raise InfraError(f"cannot find the home directory: {e}", 10) from e
+
+
+def real_path(path: str) -> str:
+    """Return the path with every link in it followed."""
+    return os.path.realpath(path)
+
+
+def linked_worktree(directory: str) -> tuple[str, bool] | None:
+    """Return what a directory says if it is the root of a linked git worktree.
+
+    That is the git directory it shares with its repository, and whether the
+    repository names it as a worktree of its own. It is None where ``.git`` is
+    not there or is a directory, and where the git directory it points at shares
+    none, as a submodule's does.
+
+    Raises:
+        InfraError: ``.git`` or what it points at cannot be read.
+    """
+    link = os.path.join(directory, ".git")
+    try:
+        mode = os.stat(link).st_mode
+    except FileNotFoundError, NotADirectoryError:
+        return None
+    except OSError as e:
+        raise InfraError(f"cannot read {link}: {e}", 10) from e
+    if stat.S_ISDIR(mode):
+        return None
+    text = _head(link, _MAX_LINK_SIZE)
+    if not text.startswith(b"gitdir:"):
+        raise InfraError(f"cannot read {link}: it names no git directory", 10)
+    own = _pointed_at(directory, text.removeprefix(b"gitdir:").lstrip(b" "))
+    if not _is_directory(own):
+        raise InfraError(f"cannot read {link}: {own} is not a directory", 10)
+    shared = os.path.join(own, "commondir")
+    if not _is_there(shared):
+        return None
+    common = _pointed_at(own, _head(shared, _MAX_LINK_SIZE))
+    back = os.path.join(own, "gitdir")
+    registered = (
+        _is_there(back)
+        and _same(os.path.dirname(own), os.path.join(common, "worktrees"))
+        and _same(_pointed_at(own, _head(back, _MAX_LINK_SIZE)), link)
+    )
+    return common, registered
+
+
+def has_skills(directory: str) -> bool:
+    """Return True if a directory has a ``.claude/skills`` directory."""
+    return _is_directory(os.path.join(directory, ".claude", "skills"))
 
 
 def skills_in(directory: str, *, limit: int) -> list[tuple[str, str, bytes]]:
@@ -85,6 +136,32 @@ def command_files_in(directory: str, *, limit: int) -> list[tuple[str, bytes]]:
                 head = _head(path, limit) if _is_there(path) else b""
                 found.append((os.path.relpath(path, directory), head))
     return sorted(found)
+
+
+def _pointed_at(directory: str, written: bytes) -> str:
+    """Return the real path that a git file in a directory names.
+
+    Raises:
+        InfraError: It names none.
+    """
+    path = os.fsdecode(written.rstrip(b"\r\n"))
+    if not path or "\0" in path:
+        raise InfraError(f"cannot read a git file of {directory}: no path in it", 10)
+    return os.path.realpath(os.path.join(directory, path))
+
+
+def _same(one: str, other: str) -> bool:
+    """Return True if both paths lead to the same thing.
+
+    Raises:
+        InfraError: It cannot be told.
+    """
+    if not (_is_there(one) and _is_there(other)):
+        return False
+    try:
+        return os.path.samefile(one, other)
+    except OSError as e:
+        raise InfraError(f"cannot compare {one} and {other}: {e}", 10) from e
 
 
 def _names(directory: str) -> list[str]:
