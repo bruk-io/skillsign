@@ -15,12 +15,12 @@ Cryptographic signing and verification for Claude Code SKILL.md files using Sigs
 
 ## Project Conventions
 
-- **Language:** Python 3.14+
+- **Language:** Python 3.15+
 - **Package manager:** UV (required)
 - **CLI framework:** Click
 - **Formatting:** ruff with black profile
 - **Type hints:** Mandatory
-- **Layout:** Flat (`skillsign/skillsign/`, not `skillsign/src/skillsign/`)
+- **Layout:** src layout (`skillsign/src/skillsign/`)
 - **License:** MIT
 
 ## Agent Roster
@@ -68,7 +68,7 @@ The [knowhere](file:///Users/brukhabtu/Documents/src/github.com/bruk-io/knowhere
 | `github:ci` | `knowhere/plugins/github/` | Generate GitHub Actions CI workflow (Python/Node/Go/Rust). Uses Copier templates. |
 | `github:pages` | `knowhere/plugins/github/` | Generate GitHub Pages deployment workflow |
 | `containers:dockerfile` | `knowhere/plugins/containers/` | Generate multi-target Dockerfiles (Python/Node/Go/Rust) |
-| `python:pyproject` | `knowhere/plugins/python/` | Scaffold Python project (pyproject.toml, flat layout, Click CLI) |
+| `python:pyproject` | `knowhere/plugins/python/` | Scaffold Python project (pyproject.toml, Click CLI) |
 | `likec4:likec4-dsl` | `knowhere/plugins/likec4/` | LikeC4 DSL syntax reference for architecture modeling |
 | `likec4:c4-methodology` | `knowhere/plugins/likec4/` | C4 methodology guidance (abstraction levels, decomposition) |
 | `mkdocs:docs` | `knowhere/plugins/mkdocs/` | Scaffold MkDocs documentation site |

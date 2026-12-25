@@ -10,7 +10,9 @@ def canonicalize(raw: bytes) -> bytes:
 
     Apply the 8-step normalization algorithm from Section 5.1.
     Takes raw file bytes, returns canonical UTF-8 bytes.
-    Raises SkillSignError with exit_code=10 on invalid input.
+
+    Raises:
+        SkillSignError: The file is too large, is not UTF-8 or holds null bytes.
     """
     # Step 1: Size check
     if len(raw) > MAX_FILE_SIZE:

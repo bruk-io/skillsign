@@ -521,7 +521,9 @@ def verify_skill(
 
     The offline parameter controls TUF refresh behaviour for step 7.
     The strict parameter enables live Rekor verification (steps 9+10).
-    Raises SkillSignError if both offline and strict are True.
+
+    Raises:
+        SkillSignError: The flags conflict or a file cannot be read.
     """
     if offline and strict:
         raise SkillSignError(

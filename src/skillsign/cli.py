@@ -315,6 +315,9 @@ def verify(ctx: click.Context, files: tuple[str, ...], *, strict: bool = False) 
 
     FILES may be explicit paths, glob patterns (e.g. 'skills/*.md'), or
     directories (all *.md files in the directory are verified).
+
+    Raises:
+        click.BadParameter: A named path does not exist.
     """
     from skillsign.verify import exit_code_for, verify_skill
 

@@ -18,7 +18,8 @@ def read_manifest(manifest_path: Path) -> tuple[str, str]:
     no duplicate keys, no anchors/aliases, no tags, no multi-document streams,
     max 64KB file size. Validate skill_id and skill_version per spec.
 
-    Raises SkillSignError with exit_code=10 on any validation failure.
+    Raises:
+        SkillSignError: The manifest is missing, unreadable or invalid.
     """
     # Read raw bytes for size check
     try:

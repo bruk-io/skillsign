@@ -1,5 +1,7 @@
 # SkillSign
 
+> **Early development.** Do not yet rely on `skillsign verify` succeeding as a reason to trust a skill.
+
 Cryptographic signing and verification for Claude Code SKILL.md files using [Sigstore](https://sigstore.dev) keyless signing.
 
 Sign skills with your GitHub identity — no long-lived keys. Verify authorship and integrity before execution. Every signature is recorded in a public transparency log.
@@ -7,7 +9,7 @@ Sign skills with your GitHub identity — no long-lived keys. Verify authorship 
 ## Quick Start
 
 ```bash
-# Requires Python 3.14+ and uv
+# Requires Python 3.15+ and uv
 git clone https://github.com/bruk-io/skillsign.git
 cd skillsign
 uv sync
@@ -91,11 +93,11 @@ CI signing is convenient for automation. Developer signing is stronger for trust
 
 Open work items: [#16](https://github.com/bruk-io/skillsign/issues/16) (QA e2e), [#18](https://github.com/bruk-io/skillsign/issues/18) (SET strict mode), [#20](https://github.com/bruk-io/skillsign/issues/20) (worktree cleanup).
 
-See [`docs/roadmap.md`](docs/roadmap.md) for the full breakdown.
+See [`docs/roadmap.md`](https://github.com/bruk-io/skillsign/blob/main/docs/roadmap.md) for the full breakdown.
 
 ## Requirements
 
-- Python 3.14+
+- Python 3.15+
 - [uv](https://docs.astral.sh/uv/) for package management
 - Internet access (Sigstore infrastructure: Fulcio CA, Rekor transparency log, TUF root)
 
@@ -109,7 +111,7 @@ See [`docs/roadmap.md`](docs/roadmap.md) for the full breakdown.
 
 ```
 skillsign/
-├── skillsign/          # Python package (flat layout)
+├── src/skillsign/      # Python package
 │   ├── cli.py          # Click CLI entry point
 │   ├── canonical.py    # Canonical form processing
 │   ├── digest.py       # SHA-256 digest computation
@@ -128,7 +130,7 @@ skillsign/
 
 ## Documentation
 
-- [Specification](docs/spec.md) — v0.1 draft, the source of truth for all behavior
+- [Specification](https://github.com/bruk-io/skillsign/blob/main/docs/spec.md) — v0.1 draft, the source of truth for all behavior
 - [Product site](https://bruk-io.github.io/skillsign/main/) — Overview, how it works, getting started
 - [Dev docs](https://bruk-io.github.io/skillsign/main/docs/) — API reference and developer guides
 - [Architecture](https://bruk-io.github.io/skillsign/main/architecture/) — Interactive C4 diagrams (LikeC4)

@@ -21,7 +21,9 @@ def get_identity_token() -> IdentityToken:
     Falls back to interactive browser-based flow via Sigstore's OAuth.
 
     Returns an IdentityToken for use with SigningContext.signer().
-    Raises SkillSignError with exit_code=10 if authentication fails.
+
+    Raises:
+        SkillSignError: No identity token could be obtained.
     """
     # Try ambient credentials first (GitHub Actions OIDC)
     raw_token = _detect_ambient_credential()
@@ -55,7 +57,8 @@ def _interactive_login() -> IdentityToken:
     Opens a browser for the user to authenticate with their GitHub account
     via Sigstore's OAuth flow.
 
-    Raises SkillSignError with exit_code=10 if authentication fails.
+    Raises:
+        SkillSignError: The issuer is unreachable or login fails.
     """
     try:
         issuer = Issuer(_SIGSTORE_OAUTH_ISSUER)

@@ -18,7 +18,8 @@ def query_rekor_entry(log_index: int) -> dict[str, Any]:
     Uses the Rekor lookup-by-index API to retrieve the entry.
     Returns the parsed entry dict.
 
-    Raise SkillSignError on network or API failure.
+    Raises:
+        SkillSignError: The query fails or returns no usable entry.
     """
     lookup_url = f"{_REKOR_BASE_URL}/api/v1/log/entries?logIndex={log_index}"
 

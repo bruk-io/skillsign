@@ -1,12 +1,13 @@
 [project]
 name = "skillsign"
-version = "0.2.0"
+version = "0.2.1"
 description = "Cryptographic signing and verification for Claude Code SKILL.md files using Sigstore keyless signing"
 readme = "README.md"
 license = "MIT"
-requires-python = ">=3.14"
+requires-python = ">=3.15"
 dependencies = [
     "click>=8.1",
+    "pyopenssl>=24",
     "sigstore>=4.2.0",
     "strictyaml>=1.7.3",
 ]
@@ -18,17 +19,24 @@ skillsign = "skillsign.cli:cli"
 requires = ["setuptools>=75.0"]
 build-backend = "setuptools.build_meta"
 
-[tool.setuptools]
-packages = ["skillsign"]
+[tool.setuptools.packages.find]
+where = ["src"]
 
 [tool.ruff]
 line-length = 88
+# Preview mode would otherwise reformat code blocks in Markdown.
+extend-exclude = ["*.md"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
 
 [tool.ruff.format]
 quote-style = "double"
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B", "SIM"]
+select = ["E", "F", "I", "UP", "B", "SIM", "DOC501", "DOC502"]
+preview = true
+explicit-preview-rules = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -39,7 +47,7 @@ markers = [
 ]
 
 [tool.mypy]
-python_version = "3.14"
+python_version = "3.15"
 strict = true
 warn_return_any = true
 warn_unused_configs = true
