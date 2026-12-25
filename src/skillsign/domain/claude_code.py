@@ -24,6 +24,9 @@ MAX_HEAD_SIZE = 65_536
 # The command_source values of a typed command that no user or project file is
 _UNFILED_SOURCES = frozenset({"builtin", "bundled", "plugin"})
 
+# What may follow the dashes that open frontmatter
+_ASCII_SPACE = " \t\n\v\f\r"
+
 _LINE_BREAK = re.compile(r"\r\n|\r|\n")
 _TOP_LEVEL_KEY = re.compile(r"([A-Za-z0-9_-]+)[ \t]*:(?:[ \t]+(.*))?")
 _QUOTED = re.compile(r"""(?:"([^"\\]*)"|'([^']*)')(?:[ \t]+#.*)?""")
@@ -149,20 +152,27 @@ def frontmatter_name(head: bytes) -> FrontmatterName:
 
     Only a name written on one line, plain or quoted, is read. Anything that
     could give a name in another way is unreadable.
+
+    Claude Code ends the block at the first ``---`` anywhere, also within a
+    line, and counts more as whitespace than this does, U+FEFF among it. So
+    dashes inside the block, and a first line that starts with them and holds
+    more than ASCII whitespace besides, are unreadable.
     """
     text = head.decode("utf-8", errors="surrogateescape").removeprefix("\ufeff")
     first, *lines = _LINE_BREAK.split(text)
-    if first.rstrip() != "---":
+    unreadable = FrontmatterName(readable=False)
+    if not first.startswith("---"):
         return FrontmatterName()
+    if first.rstrip(_ASCII_SPACE) != "---":
+        return unreadable
     end = next((i for i, line in enumerate(lines) if line.rstrip() == "---"), None)
-    if end is None:
-        return FrontmatterName(readable=False)
+    if end is None or any("---" in line for line in lines[:end]):
+        return unreadable
     block = [
         line
         for line in lines[:end]
         if line.strip() and not line.lstrip().startswith("#")
     ]
-    unreadable = FrontmatterName(readable=False)
     # A surrogate, a control or a separator may break a line where this does not
     if any(
         unicodedata.category(char) in ("Cc", "Cs", "Zl", "Zp") and char != "\t"
