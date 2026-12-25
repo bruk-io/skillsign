@@ -271,6 +271,23 @@
    "stdout": "SKILL.md: SIGNED\n  Signer:                https://github.com/test-org/repo\n  Skill ID:              github.com/test-org/my-skill\n  Skill Version:         1.0.0\n  Timestamp (unsigned):  2026-01-01T12:00:00Z\n  Digest:                sha256:1c8e64b2b956dde9402fe950e2b443929f31863e8aaa85c3032b31b42ed3f695\n  Rekor Log ID:          9f6780d2e6b437cf9f46a44f4c6ef827f3fa0f5406380e2f2e5f179563103af1\n  Rekor Timestamp:       2026-01-01T12:00:00Z\n  Cert Subject CN:       SkillSign Test\n  Cert Issuer CN:        Test Fulcio CA\n  Files:                 3\n    SKILL.md\n    scripts/run.sh\n    skillsign.yaml\n"
   }
  },
+ "inspect-unlistable-directory": {
+  "json": {
+   "exit": 10,
+   "stderr": "Error: cannot read .: Permission denied\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "stderr": "Error: cannot read .: Permission denied\n",
+   "stdout": ""
+  }
+ },
  "inspect-unsigned": {
   "json": {
    "exit": 2,
@@ -744,6 +761,126 @@
    "stdout": ""
   }
  },
+ "sign-manifest-skill-id-bad-segment": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: skill_id segment 3 contains invalid characters: 'b c'\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: skill_id segment 3 contains invalid characters: 'b c'\n",
+   "stdout": ""
+  }
+ },
+ "sign-manifest-skill-id-dot-segment": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: skill_id segment must not be '..'\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: skill_id segment must not be '..'\n",
+   "stdout": ""
+  }
+ },
+ "sign-manifest-skill-id-dotless-host": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: skill_id host must contain at least one '.'\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: skill_id host must contain at least one '.'\n",
+   "stdout": ""
+  }
+ },
+ "sign-manifest-skill-id-not-ascii": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: skill_id contains non-ASCII character: '\u00e9'\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: skill_id contains non-ASCII character: '\u00e9'\n",
+   "stdout": ""
+  }
+ },
+ "sign-manifest-skill-id-null": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: skill_id contains null bytes\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: skill_id contains null bytes\n",
+   "stdout": ""
+  }
+ },
+ "sign-manifest-skill-id-too-long": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: skill_id exceeds 255 characters\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: skill_id exceeds 255 characters\n",
+   "stdout": ""
+  }
+ },
  "sign-manifest-too-big": {
   "json": {
    "exit": 10,
@@ -781,6 +918,66 @@
    "exit": 10,
    "sidecar": null,
    "stderr": "Error: skill_version cannot be written to a sidecar: '[1'\n",
+   "stdout": ""
+  }
+ },
+ "sign-manifest-version-not-printable": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: skill_version contains invalid character: '\u00e9'\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: skill_version contains invalid character: '\u00e9'\n",
+   "stdout": ""
+  }
+ },
+ "sign-manifest-version-null": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: skill_version contains null bytes\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: skill_version contains null bytes\n",
+   "stdout": ""
+  }
+ },
+ "sign-manifest-version-too-long": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: skill_version exceeds 255 characters\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: skill_version exceeds 255 characters\n",
    "stdout": ""
   }
  },
@@ -864,6 +1061,46 @@
    "stdout": ""
   }
  },
+ "sign-sidecar-is-directory": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: Cannot sign a skill that holds SKILL.md.skillsign: sidecar that is not a regular file\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: Cannot sign a skill that holds SKILL.md.skillsign: sidecar that is not a regular file\n",
+   "stdout": ""
+  }
+ },
+ "sign-sidecar-would-be-too-big": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Files to sign (2):\n  SKILL.md\n  skillsign.yaml\nError: Sidecar would be 700508 bytes, over the 512 KiB limit\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Files to sign (2):\n  SKILL.md\n  skillsign.yaml\nError: Sidecar would be 700508 bytes, over the 512 KiB limit\n",
+   "stdout": ""
+  }
+ },
  "sign-signing-fails": {
   "json": {
    "exit": 10,
@@ -881,6 +1118,26 @@
    "exit": 10,
    "sidecar": null,
    "stderr": "Files to sign (2):\n  SKILL.md\n  skillsign.yaml\nError: Signing failed: Fulcio refused the request\n",
+   "stdout": ""
+  }
+ },
+ "sign-skill-file-is-directory": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: Skill file not found: SKILL.md\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: Skill file not found: SKILL.md\n",
    "stdout": ""
   }
  },
@@ -921,6 +1178,46 @@
    "exit": 10,
    "sidecar": null,
    "stderr": "Error: Skill is too large: more than 64 directories below the skill\n",
+   "stdout": ""
+  }
+ },
+ "sign-too-many-bytes": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: Skill is too large: more than 52428800 bytes of content\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: Skill is too large: more than 52428800 bytes of content\n",
+   "stdout": ""
+  }
+ },
+ "sign-too-many-entries": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: Skill is too large: more than 10000 entries\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: Skill is too large: more than 10000 entries\n",
    "stdout": ""
   }
  },
@@ -984,6 +1281,26 @@
    "stdout": "Signed: SKILL.md\nSidecar: SKILL.md.skillsign\nSigner: https://github.com/test-org/repo\n"
   }
  },
+ "sign-two-sidecars": {
+  "json": {
+   "exit": 10,
+   "sidecar": "version: 2\nskill_id: github.com/test-org/my-skill\nskill_version: 1.0.0\nsigner: https://github.com/test-org/repo\ntimestamp: 2026-01-01T12:00:00Z\ndigest: sha256:f62675d946b2cdc1f803307ee9818f297fcde50e843a2e71be9e80237697790f\nrekor_log_id: 9f6780d2e6b437cf9f46a44f4c6ef827f3fa0f5406380e2f2e5f179563103af1\nrekor_log_index: 12345\nrekor_timestamp: 2026-01-01T12:00:00Z\nrekor_set: MEUCIQCMucv0LJukx/ubSYee3Z/NRnch1nVtWg2KFcORvZm0rAIgPk2irhcEXIzgYboD0pMRK8sDNH+SNIqtmEDcZ/IFIds=\ncertificate: |\n  -----BEGIN CERTIFICATE-----\n  MIIByjCCAXGgAwIBAgIUac4oSC4fa2AtNgoDjVrIioPIJ/kwCgYIKoZIzj0EAwIw\n  GTEXMBUGA1UEAwwOVGVzdCBGdWxjaW8gQ0EwHhcNMjYwMTAxMTE1NTAwWhcNMjYw\n  MTAxMTIwNTAwWjAZMRcwFQYDVQQDDA5Ta2lsbFNpZ24gVGVzdDBZMBMGByqGSM49\n  AgEGCCqGSM49AwEHA0IABOUwwu40rg6ZA9SsVvn7U6pNWcUwS1MxogbyRu36uX/X\n  1dxBgJFIJ3gthyIba4hScU+lphiq1jpGJuH7DG4k3P2jgZYwgZMwHwYDVR0jBBgw\n  FoAUu2WLlF8jDJMFuMmJH/hXd7ZUqN8wKwYDVR0RBCQwIoYgaHR0cHM6Ly9naXRo\n  dWIuY29tL3Rlc3Qtb3JnL3JlcG8wEwYDVR0lBAwwCgYIKwYBBQUHAwMwLgYKKwYB\n  BAGDvzABCAQgDB5odHRwczovL2dpdGh1Yi5jb20vbG9naW4vb2F1dGgwCgYIKoZI\n  zj0EAwIDRwAwRAIgKXJVgkmw2IMSZ7aL5s0v/9Zj8ewZbyhT5MP1heKalsgCIFcw\n  ocL8SmxSSSVxU7dkGNR77JTnK2bazoz2E8DDdlgh\n  -----END CERTIFICATE-----\nsignature: MEYCIQD0hIdpEjEt9JfEZsKGfxgqpanrYxRfk4rL2EKCtmoVLQIhAPI8JlG1XQB6JrbDNw5s6w83Fe/3Mou89A9zjJIdjSMn\nfiles:\n  - path: \"SKILL.md\"\n    sha256: 0487a1490deb0bbd15ef1d88db04b2de72e9a5c9b7b806e9b38f1769b266a8cd\n    executable: false\n  - path: \"skillsign.yaml\"\n    sha256: d3dd6c9fbfe3af97ebc5aa6c8c14705c9c0191a5f85b94194aaa7a541d6eeaef\n    executable: false\n",
+   "stderr": "Error: Cannot sign a skill that holds SKILL.md.skillsign: two files that both match the sidecar's name, skill.md.skillsign: two files that both match the sidecar's name\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": "version: 2\nskill_id: github.com/test-org/my-skill\nskill_version: 1.0.0\nsigner: https://github.com/test-org/repo\ntimestamp: 2026-01-01T12:00:00Z\ndigest: sha256:f62675d946b2cdc1f803307ee9818f297fcde50e843a2e71be9e80237697790f\nrekor_log_id: 9f6780d2e6b437cf9f46a44f4c6ef827f3fa0f5406380e2f2e5f179563103af1\nrekor_log_index: 12345\nrekor_timestamp: 2026-01-01T12:00:00Z\nrekor_set: MEUCIQCMucv0LJukx/ubSYee3Z/NRnch1nVtWg2KFcORvZm0rAIgPk2irhcEXIzgYboD0pMRK8sDNH+SNIqtmEDcZ/IFIds=\ncertificate: |\n  -----BEGIN CERTIFICATE-----\n  MIIByjCCAXGgAwIBAgIUac4oSC4fa2AtNgoDjVrIioPIJ/kwCgYIKoZIzj0EAwIw\n  GTEXMBUGA1UEAwwOVGVzdCBGdWxjaW8gQ0EwHhcNMjYwMTAxMTE1NTAwWhcNMjYw\n  MTAxMTIwNTAwWjAZMRcwFQYDVQQDDA5Ta2lsbFNpZ24gVGVzdDBZMBMGByqGSM49\n  AgEGCCqGSM49AwEHA0IABOUwwu40rg6ZA9SsVvn7U6pNWcUwS1MxogbyRu36uX/X\n  1dxBgJFIJ3gthyIba4hScU+lphiq1jpGJuH7DG4k3P2jgZYwgZMwHwYDVR0jBBgw\n  FoAUu2WLlF8jDJMFuMmJH/hXd7ZUqN8wKwYDVR0RBCQwIoYgaHR0cHM6Ly9naXRo\n  dWIuY29tL3Rlc3Qtb3JnL3JlcG8wEwYDVR0lBAwwCgYIKwYBBQUHAwMwLgYKKwYB\n  BAGDvzABCAQgDB5odHRwczovL2dpdGh1Yi5jb20vbG9naW4vb2F1dGgwCgYIKoZI\n  zj0EAwIDRwAwRAIgKXJVgkmw2IMSZ7aL5s0v/9Zj8ewZbyhT5MP1heKalsgCIFcw\n  ocL8SmxSSSVxU7dkGNR77JTnK2bazoz2E8DDdlgh\n  -----END CERTIFICATE-----\nsignature: MEYCIQD0hIdpEjEt9JfEZsKGfxgqpanrYxRfk4rL2EKCtmoVLQIhAPI8JlG1XQB6JrbDNw5s6w83Fe/3Mou89A9zjJIdjSMn\nfiles:\n  - path: \"SKILL.md\"\n    sha256: 0487a1490deb0bbd15ef1d88db04b2de72e9a5c9b7b806e9b38f1769b266a8cd\n    executable: false\n  - path: \"skillsign.yaml\"\n    sha256: d3dd6c9fbfe3af97ebc5aa6c8c14705c9c0191a5f85b94194aaa7a541d6eeaef\n    executable: false\n",
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": "version: 2\nskill_id: github.com/test-org/my-skill\nskill_version: 1.0.0\nsigner: https://github.com/test-org/repo\ntimestamp: 2026-01-01T12:00:00Z\ndigest: sha256:f62675d946b2cdc1f803307ee9818f297fcde50e843a2e71be9e80237697790f\nrekor_log_id: 9f6780d2e6b437cf9f46a44f4c6ef827f3fa0f5406380e2f2e5f179563103af1\nrekor_log_index: 12345\nrekor_timestamp: 2026-01-01T12:00:00Z\nrekor_set: MEUCIQCMucv0LJukx/ubSYee3Z/NRnch1nVtWg2KFcORvZm0rAIgPk2irhcEXIzgYboD0pMRK8sDNH+SNIqtmEDcZ/IFIds=\ncertificate: |\n  -----BEGIN CERTIFICATE-----\n  MIIByjCCAXGgAwIBAgIUac4oSC4fa2AtNgoDjVrIioPIJ/kwCgYIKoZIzj0EAwIw\n  GTEXMBUGA1UEAwwOVGVzdCBGdWxjaW8gQ0EwHhcNMjYwMTAxMTE1NTAwWhcNMjYw\n  MTAxMTIwNTAwWjAZMRcwFQYDVQQDDA5Ta2lsbFNpZ24gVGVzdDBZMBMGByqGSM49\n  AgEGCCqGSM49AwEHA0IABOUwwu40rg6ZA9SsVvn7U6pNWcUwS1MxogbyRu36uX/X\n  1dxBgJFIJ3gthyIba4hScU+lphiq1jpGJuH7DG4k3P2jgZYwgZMwHwYDVR0jBBgw\n  FoAUu2WLlF8jDJMFuMmJH/hXd7ZUqN8wKwYDVR0RBCQwIoYgaHR0cHM6Ly9naXRo\n  dWIuY29tL3Rlc3Qtb3JnL3JlcG8wEwYDVR0lBAwwCgYIKwYBBQUHAwMwLgYKKwYB\n  BAGDvzABCAQgDB5odHRwczovL2dpdGh1Yi5jb20vbG9naW4vb2F1dGgwCgYIKoZI\n  zj0EAwIDRwAwRAIgKXJVgkmw2IMSZ7aL5s0v/9Zj8ewZbyhT5MP1heKalsgCIFcw\n  ocL8SmxSSSVxU7dkGNR77JTnK2bazoz2E8DDdlgh\n  -----END CERTIFICATE-----\nsignature: MEYCIQD0hIdpEjEt9JfEZsKGfxgqpanrYxRfk4rL2EKCtmoVLQIhAPI8JlG1XQB6JrbDNw5s6w83Fe/3Mou89A9zjJIdjSMn\nfiles:\n  - path: \"SKILL.md\"\n    sha256: 0487a1490deb0bbd15ef1d88db04b2de72e9a5c9b7b806e9b38f1769b266a8cd\n    executable: false\n  - path: \"skillsign.yaml\"\n    sha256: d3dd6c9fbfe3af97ebc5aa6c8c14705c9c0191a5f85b94194aaa7a541d6eeaef\n    executable: false\n",
+   "stderr": "Error: Cannot sign a skill that holds SKILL.md.skillsign: two files that both match the sidecar's name, skill.md.skillsign: two files that both match the sidecar's name\n",
+   "stdout": ""
+  }
+ },
  "sign-two-skill-mds": {
   "json": {
    "exit": 10,
@@ -1001,6 +1318,26 @@
    "exit": 10,
    "sidecar": null,
    "stderr": "Error: Two files named SKILL.md beside SKILL.md; keep one\n",
+   "stdout": ""
+  }
+ },
+ "sign-unlistable-directory": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: Cannot read skill file: [Errno 13] Permission denied: '.'\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: Cannot read skill file: [Errno 13] Permission denied: '.'\n",
    "stdout": ""
   }
  },
@@ -1041,6 +1378,26 @@
    "exit": 10,
    "sidecar": null,
    "stderr": "Error: cannot read ./secret: Permission denied\n",
+   "stdout": ""
+  }
+ },
+ "sign-unsearchable-directory": {
+  "json": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: cannot read ./locked/f: Permission denied\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": null,
+   "stderr": "Error: cannot read ./locked/f: Permission denied\n",
    "stdout": ""
   }
  },
@@ -1365,6 +1722,26 @@
    "exit": 10,
    "sidecar": null,
    "stderr": "Usage: skillsign unsign [OPTIONS] FILE\nTry 'skillsign unsign --help' for help.\n\nError: Invalid value for 'FILE': Path 'SKILL.md' does not exist.\n",
+   "stdout": ""
+  }
+ },
+ "unsign-unlistable-directory": {
+  "json": {
+   "exit": 10,
+   "sidecar": "version: 2\nskill_id: github.com/test-org/my-skill\nskill_version: 1.0.0\nsigner: https://github.com/test-org/repo\ntimestamp: 2026-01-01T12:00:00Z\ndigest: sha256:f62675d946b2cdc1f803307ee9818f297fcde50e843a2e71be9e80237697790f\nrekor_log_id: 9f6780d2e6b437cf9f46a44f4c6ef827f3fa0f5406380e2f2e5f179563103af1\nrekor_log_index: 12345\nrekor_timestamp: 2026-01-01T12:00:00Z\nrekor_set: MEUCIQCMucv0LJukx/ubSYee3Z/NRnch1nVtWg2KFcORvZm0rAIgPk2irhcEXIzgYboD0pMRK8sDNH+SNIqtmEDcZ/IFIds=\ncertificate: |\n  -----BEGIN CERTIFICATE-----\n  MIIByjCCAXGgAwIBAgIUac4oSC4fa2AtNgoDjVrIioPIJ/kwCgYIKoZIzj0EAwIw\n  GTEXMBUGA1UEAwwOVGVzdCBGdWxjaW8gQ0EwHhcNMjYwMTAxMTE1NTAwWhcNMjYw\n  MTAxMTIwNTAwWjAZMRcwFQYDVQQDDA5Ta2lsbFNpZ24gVGVzdDBZMBMGByqGSM49\n  AgEGCCqGSM49AwEHA0IABOUwwu40rg6ZA9SsVvn7U6pNWcUwS1MxogbyRu36uX/X\n  1dxBgJFIJ3gthyIba4hScU+lphiq1jpGJuH7DG4k3P2jgZYwgZMwHwYDVR0jBBgw\n  FoAUu2WLlF8jDJMFuMmJH/hXd7ZUqN8wKwYDVR0RBCQwIoYgaHR0cHM6Ly9naXRo\n  dWIuY29tL3Rlc3Qtb3JnL3JlcG8wEwYDVR0lBAwwCgYIKwYBBQUHAwMwLgYKKwYB\n  BAGDvzABCAQgDB5odHRwczovL2dpdGh1Yi5jb20vbG9naW4vb2F1dGgwCgYIKoZI\n  zj0EAwIDRwAwRAIgKXJVgkmw2IMSZ7aL5s0v/9Zj8ewZbyhT5MP1heKalsgCIFcw\n  ocL8SmxSSSVxU7dkGNR77JTnK2bazoz2E8DDdlgh\n  -----END CERTIFICATE-----\nsignature: MEYCIQD0hIdpEjEt9JfEZsKGfxgqpanrYxRfk4rL2EKCtmoVLQIhAPI8JlG1XQB6JrbDNw5s6w83Fe/3Mou89A9zjJIdjSMn\nfiles:\n  - path: \"SKILL.md\"\n    sha256: 0487a1490deb0bbd15ef1d88db04b2de72e9a5c9b7b806e9b38f1769b266a8cd\n    executable: false\n  - path: \"skillsign.yaml\"\n    sha256: d3dd6c9fbfe3af97ebc5aa6c8c14705c9c0191a5f85b94194aaa7a541d6eeaef\n    executable: false\n",
+   "stderr": "Error: cannot read .: Permission denied\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "sidecar": "version: 2\nskill_id: github.com/test-org/my-skill\nskill_version: 1.0.0\nsigner: https://github.com/test-org/repo\ntimestamp: 2026-01-01T12:00:00Z\ndigest: sha256:f62675d946b2cdc1f803307ee9818f297fcde50e843a2e71be9e80237697790f\nrekor_log_id: 9f6780d2e6b437cf9f46a44f4c6ef827f3fa0f5406380e2f2e5f179563103af1\nrekor_log_index: 12345\nrekor_timestamp: 2026-01-01T12:00:00Z\nrekor_set: MEUCIQCMucv0LJukx/ubSYee3Z/NRnch1nVtWg2KFcORvZm0rAIgPk2irhcEXIzgYboD0pMRK8sDNH+SNIqtmEDcZ/IFIds=\ncertificate: |\n  -----BEGIN CERTIFICATE-----\n  MIIByjCCAXGgAwIBAgIUac4oSC4fa2AtNgoDjVrIioPIJ/kwCgYIKoZIzj0EAwIw\n  GTEXMBUGA1UEAwwOVGVzdCBGdWxjaW8gQ0EwHhcNMjYwMTAxMTE1NTAwWhcNMjYw\n  MTAxMTIwNTAwWjAZMRcwFQYDVQQDDA5Ta2lsbFNpZ24gVGVzdDBZMBMGByqGSM49\n  AgEGCCqGSM49AwEHA0IABOUwwu40rg6ZA9SsVvn7U6pNWcUwS1MxogbyRu36uX/X\n  1dxBgJFIJ3gthyIba4hScU+lphiq1jpGJuH7DG4k3P2jgZYwgZMwHwYDVR0jBBgw\n  FoAUu2WLlF8jDJMFuMmJH/hXd7ZUqN8wKwYDVR0RBCQwIoYgaHR0cHM6Ly9naXRo\n  dWIuY29tL3Rlc3Qtb3JnL3JlcG8wEwYDVR0lBAwwCgYIKwYBBQUHAwMwLgYKKwYB\n  BAGDvzABCAQgDB5odHRwczovL2dpdGh1Yi5jb20vbG9naW4vb2F1dGgwCgYIKoZI\n  zj0EAwIDRwAwRAIgKXJVgkmw2IMSZ7aL5s0v/9Zj8ewZbyhT5MP1heKalsgCIFcw\n  ocL8SmxSSSVxU7dkGNR77JTnK2bazoz2E8DDdlgh\n  -----END CERTIFICATE-----\nsignature: MEYCIQD0hIdpEjEt9JfEZsKGfxgqpanrYxRfk4rL2EKCtmoVLQIhAPI8JlG1XQB6JrbDNw5s6w83Fe/3Mou89A9zjJIdjSMn\nfiles:\n  - path: \"SKILL.md\"\n    sha256: 0487a1490deb0bbd15ef1d88db04b2de72e9a5c9b7b806e9b38f1769b266a8cd\n    executable: false\n  - path: \"skillsign.yaml\"\n    sha256: d3dd6c9fbfe3af97ebc5aa6c8c14705c9c0191a5f85b94194aaa7a541d6eeaef\n    executable: false\n",
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "sidecar": "version: 2\nskill_id: github.com/test-org/my-skill\nskill_version: 1.0.0\nsigner: https://github.com/test-org/repo\ntimestamp: 2026-01-01T12:00:00Z\ndigest: sha256:f62675d946b2cdc1f803307ee9818f297fcde50e843a2e71be9e80237697790f\nrekor_log_id: 9f6780d2e6b437cf9f46a44f4c6ef827f3fa0f5406380e2f2e5f179563103af1\nrekor_log_index: 12345\nrekor_timestamp: 2026-01-01T12:00:00Z\nrekor_set: MEUCIQCMucv0LJukx/ubSYee3Z/NRnch1nVtWg2KFcORvZm0rAIgPk2irhcEXIzgYboD0pMRK8sDNH+SNIqtmEDcZ/IFIds=\ncertificate: |\n  -----BEGIN CERTIFICATE-----\n  MIIByjCCAXGgAwIBAgIUac4oSC4fa2AtNgoDjVrIioPIJ/kwCgYIKoZIzj0EAwIw\n  GTEXMBUGA1UEAwwOVGVzdCBGdWxjaW8gQ0EwHhcNMjYwMTAxMTE1NTAwWhcNMjYw\n  MTAxMTIwNTAwWjAZMRcwFQYDVQQDDA5Ta2lsbFNpZ24gVGVzdDBZMBMGByqGSM49\n  AgEGCCqGSM49AwEHA0IABOUwwu40rg6ZA9SsVvn7U6pNWcUwS1MxogbyRu36uX/X\n  1dxBgJFIJ3gthyIba4hScU+lphiq1jpGJuH7DG4k3P2jgZYwgZMwHwYDVR0jBBgw\n  FoAUu2WLlF8jDJMFuMmJH/hXd7ZUqN8wKwYDVR0RBCQwIoYgaHR0cHM6Ly9naXRo\n  dWIuY29tL3Rlc3Qtb3JnL3JlcG8wEwYDVR0lBAwwCgYIKwYBBQUHAwMwLgYKKwYB\n  BAGDvzABCAQgDB5odHRwczovL2dpdGh1Yi5jb20vbG9naW4vb2F1dGgwCgYIKoZI\n  zj0EAwIDRwAwRAIgKXJVgkmw2IMSZ7aL5s0v/9Zj8ewZbyhT5MP1heKalsgCIFcw\n  ocL8SmxSSSVxU7dkGNR77JTnK2bazoz2E8DDdlgh\n  -----END CERTIFICATE-----\nsignature: MEYCIQD0hIdpEjEt9JfEZsKGfxgqpanrYxRfk4rL2EKCtmoVLQIhAPI8JlG1XQB6JrbDNw5s6w83Fe/3Mou89A9zjJIdjSMn\nfiles:\n  - path: \"SKILL.md\"\n    sha256: 0487a1490deb0bbd15ef1d88db04b2de72e9a5c9b7b806e9b38f1769b266a8cd\n    executable: false\n  - path: \"skillsign.yaml\"\n    sha256: d3dd6c9fbfe3af97ebc5aa6c8c14705c9c0191a5f85b94194aaa7a541d6eeaef\n    executable: false\n",
+   "stderr": "Error: cannot read .: Permission denied\n",
    "stdout": ""
   }
  },
@@ -2207,6 +2584,23 @@
    "stdout": "SKILL.md: TAMPERED\n  The skill is too large to verify: more than 1000 files\n1 file checked\n"
   }
  },
+ "verify-too-many-links": {
+  "json": {
+   "exit": 10,
+   "stderr": "Error: cannot search 'l0/**/SKILL.md': too many links lead to the same directories\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "stderr": "Error: cannot search 'l0/**/SKILL.md': too many links lead to the same directories\n",
+   "stdout": ""
+  }
+ },
  "verify-trust-unavailable": {
   "json": {
    "exit": 1,
@@ -2258,6 +2652,57 @@
    "stdout": ""
   }
  },
+ "verify-uninspectable-path": {
+  "json": {
+   "exit": 10,
+   "stderr": "Error: cannot search d/e: Permission denied\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "stderr": "Error: cannot search d/e: Permission denied\n",
+   "stdout": ""
+  }
+ },
+ "verify-unlistable-directory": {
+  "json": {
+   "exit": 10,
+   "stderr": "SKILL.md: ERROR \u2014 cannot read .: Permission denied\n",
+   "stdout": "[\n  {\n    \"file\": \"SKILL.md\",\n    \"result\": \"ERROR\",\n    \"exit_code\": 10,\n    \"signer\": null,\n    \"issuer\": null,\n    \"skill_id\": null,\n    \"skill_version\": null,\n    \"error\": \"cannot read .: Permission denied\"\n  }\n]\n"
+  },
+  "quiet": {
+   "exit": 10,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "stderr": "SKILL.md: ERROR \u2014 cannot read .: Permission denied\n",
+   "stdout": "0 files checked\n"
+  }
+ },
+ "verify-unlistable-pattern-parent": {
+  "json": {
+   "exit": 10,
+   "stderr": "Error: cannot search d: Permission denied\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "stderr": "Error: cannot search d: Permission denied\n",
+   "stdout": ""
+  }
+ },
  "verify-unparsable-chain": {
   "json": {
    "exit": 0,
@@ -2273,6 +2718,23 @@
    "exit": 0,
    "stderr": "Cannot parse certificate_chain from sidecar: [('asn1 encoding routines', '', 'mstring wrong tag'), ('asn1 encoding routines', '', 'nested asn1 error'), ('asn1 encoding routines', '', 'nested asn1 error'), ('asn1 encoding routines', '', 'nested asn1 error'), ('asn1 encoding routines', '', 'nested asn1 error'), ('asn1 encoding routines', '', 'nested asn1 error')]\n",
    "stdout": "SKILL.md: VERIFIED\n  Signer: https://github.com/test-org/repo\n  Issuer: https://github.com/login/oauth\n  Skill:  github.com/test-org/my-skill v1.0.0\n1 file checked\n"
+  }
+ },
+ "verify-unreadable-link": {
+  "json": {
+   "exit": 10,
+   "stderr": "Error: cannot search s/link: Permission denied\n",
+   "stdout": ""
+  },
+  "quiet": {
+   "exit": 10,
+   "stderr": "",
+   "stdout": ""
+  },
+  "text": {
+   "exit": 10,
+   "stderr": "Error: cannot search s/link: Permission denied\n",
+   "stdout": ""
   }
  },
  "verify-unsearchable": {

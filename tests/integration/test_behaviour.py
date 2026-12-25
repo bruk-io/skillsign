@@ -133,13 +133,14 @@ class _Signer:
         log_id = bytes.fromhex(_MATERIAL["rekor_log_id"])
         if self.world.signing == "bad_log_id":
             log_id = b"short"
+        rekor_set = base64.b64decode(recorded["rekor_set"])
+        if self.world.signing == "huge_set":
+            rekor_set = bytes(512 * 1024)
         inner = SimpleNamespace(
             log_id=SimpleNamespace(key_id=log_id),
             log_index=_MATERIAL["rekor_log_index"],
             integrated_time=_MATERIAL["integrated_time"],
-            inclusion_promise=SimpleNamespace(
-                signed_entry_timestamp=base64.b64decode(recorded["rekor_set"])
-            ),
+            inclusion_promise=SimpleNamespace(signed_entry_timestamp=rekor_set),
         )
         return SimpleNamespace(
             signing_certificate=x509.load_pem_x509_certificate(pem.encode()),
@@ -309,6 +310,30 @@ def _many_files(count: int) -> None:
         _write(f"files/f{number:04}", "x")
 
 
+def _sparse(path: str, size: int) -> None:
+    _write(path, b"")
+    os.truncate(path, size)
+
+
+def _link_ladder(rungs: int) -> None:
+    """Make directories that each hold two links to the next, so paths double."""
+    for rung in range(rungs):
+        for name in ("a", "b"):
+            _link(f"../l{rung + 1}", f"l{rung}/{name}")
+    os.mkdir(f"l{rungs}")
+
+
+def _manifest_case(skill_id: str, skill_version: str = "1") -> Case:
+    """Sign with a manifest whose two values are YAML double-quoted scalars."""
+    manifest = f'skill_id: "{skill_id}"\nskill_version: "{skill_version}"\n'
+    return Case(["sign", "SKILL.md"], lambda: _skill(manifest=manifest))
+
+
+def _unlistable(args: list[str], setup: Callable[[], None] = _signed) -> Case:
+    """A skill in a directory that can be entered but not listed."""
+    return Case(args, _all(setup, lambda: _chmod(".", 0o111)))
+
+
 def _edited(old: str, new: str) -> None:
     text = _MATERIAL["sidecars"]["good"]
     assert old in text
@@ -391,6 +416,11 @@ _CASES: dict[str, Case] = {
         _all(_skill, lambda: _write("skill.MD", "x")),
         needs="sensitive",
     ),
+    "sign-two-sidecars": Case(
+        ["sign", "SKILL.md"],
+        _all(_signed, lambda: _write("skill.md.skillsign", "x")),
+        needs="sensitive",
+    ),
     "sign-symlink": Case(
         ["sign", "SKILL.md"], _all(_skill, lambda: _link("SKILL.md", "link"))
     ),
@@ -459,6 +489,41 @@ _CASES: dict[str, Case] = {
         _all(_skill, lambda: _chmod(".", 0o555)),
         _AMBIENT,
     ),
+    "sign-unlistable-directory": _unlistable(["sign", "SKILL.md"], _skill),
+    "sign-too-many-bytes": Case(
+        ["sign", "SKILL.md"],
+        _all(_skill, lambda: _sparse("big", 50 * 1024 * 1024 + 1)),
+    ),
+    "sign-too-many-entries": Case(
+        ["sign", "SKILL.md"], _all(_skill, lambda: _many_files(10_001))
+    ),
+    "sign-sidecar-would-be-too-big": Case(
+        ["sign", "SKILL.md"], _skill, World(ambient=_token(), signing="huge_set")
+    ),
+    "sign-unsearchable-directory": Case(
+        ["sign", "SKILL.md"],
+        _all(
+            _skill,
+            lambda: _write("locked/f", "x"),
+            lambda: _chmod("locked", 0o444),
+        ),
+    ),
+    "sign-skill-file-is-directory": Case(
+        ["sign", "SKILL.md"], lambda: _write("SKILL.md/f", "x")
+    ),
+    "sign-sidecar-is-directory": Case(
+        ["sign", "SKILL.md"],
+        _all(_skill, lambda: _write("SKILL.md.skillsign/f", "x")),
+    ),
+    "sign-manifest-skill-id-null": _manifest_case(r"github.com/a/b\0"),
+    "sign-manifest-skill-id-not-ascii": _manifest_case(r"github.com/a/\u00e9"),
+    "sign-manifest-skill-id-too-long": _manifest_case("github.com/a/" + "b" * 600),
+    "sign-manifest-skill-id-bad-segment": _manifest_case("github.com/a/b c"),
+    "sign-manifest-skill-id-dot-segment": _manifest_case("github.com/../b"),
+    "sign-manifest-skill-id-dotless-host": _manifest_case("github/a/b"),
+    "sign-manifest-version-null": _manifest_case("github.com/a/b", r"1\0"),
+    "sign-manifest-version-too-long": _manifest_case("github.com/a/b", "1" * 600),
+    "sign-manifest-version-not-printable": _manifest_case("github.com/a/b", r"\u00e9"),
     # verify: every result
     "verify": Case(_verify(), _signed),
     "verify-two-files": Case(_verify(), lambda: _signed("two_files", two=True)),
@@ -614,6 +679,26 @@ _CASES: dict[str, Case] = {
         _verify(path="d"),
         _all(lambda: _write("d/e/SKILL.md", "x"), lambda: _chmod("d/e", 0)),
     ),
+    "verify-unlistable-directory": _unlistable(_verify()),
+    "verify-uninspectable-path": Case(
+        _verify(path="d/e/SKILL.md"),
+        _all(lambda: _write("d/e/SKILL.md", "x"), lambda: _chmod("d", 0)),
+    ),
+    "verify-unlistable-pattern-parent": Case(
+        _verify(path="d/[a]/*.md"),
+        _all(lambda: _write("d/[a]/x.md", "x"), lambda: _chmod("d", 0o111)),
+    ),
+    "verify-unreadable-link": Case(
+        _verify(path="s/*"),
+        _all(
+            lambda: _write("locked/x/f", "x"),
+            lambda: _link("../locked/x", "s/link"),
+            lambda: _chmod("locked", 0),
+        ),
+    ),
+    "verify-too-many-links": Case(
+        _verify(path="l0/**/SKILL.md"), lambda: _link_ladder(14)
+    ),
     "verify-option-like-path": Case(
         ["verify", "--strict", *_FLAGS], lambda: _write("--strict", "x")
     ),
@@ -635,6 +720,7 @@ _CASES: dict[str, Case] = {
         _all(_skill, lambda: _link("SKILL.md", "SKILL.md.skillsign")),
     ),
     "inspect-no-such-file": Case(["inspect", "SKILL.md"]),
+    "inspect-unlistable-directory": _unlistable(["inspect", "SKILL.md"]),
     # unsign
     "unsign": Case(["unsign", "SKILL.md"], _signed),
     "unsign-unsigned": Case(["unsign", "SKILL.md"], _skill),
@@ -642,6 +728,7 @@ _CASES: dict[str, Case] = {
     "unsign-fails": Case(
         ["unsign", "SKILL.md"], _all(_signed, lambda: _chmod(".", 0o555))
     ),
+    "unsign-unlistable-directory": _unlistable(["unsign", "SKILL.md"]),
     # a platform without the open flags
     "sign-unsupported-platform": Case(["sign", "SKILL.md"], _skill, needs="flags"),
     "verify-unsupported-platform": Case(_verify(), _signed, needs="flags"),
