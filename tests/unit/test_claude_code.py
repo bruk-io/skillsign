@@ -12,8 +12,11 @@ from skillsign.domain.claude_code import (
     claimed_by_command,
     decide_load,
     frontmatter_name,
+    main_checkout,
     parse_event,
     pick_skills,
+    places_not_loaded,
+    search_directories,
     search_places,
 )
 from skillsign.domain.errors import SkillSignError
@@ -498,3 +501,102 @@ def test_command_file_frontmatter_name_turns_allow_off(name: FrontmatterName) ->
     command = _found_command("evil.md", name)
 
     assert not _decide("foo", allow=("foo",), commands=(command,)).allowed
+
+
+def test_search_directories_are_both_directories_and_their_parents() -> None:
+    assert search_directories(cwd="/a/b", project_dir="/a/c") == (
+        "/a/b",
+        "/a",
+        "/",
+        "/a/c",
+    )
+
+
+def test_places_include_the_main_checkout_of_a_worktree() -> None:
+    places = search_places(
+        cwd="/wt",
+        project_dir=None,
+        home="/home/u",
+        config_dir=None,
+        main_checkouts=("/main",),
+    )
+
+    assert places == ("/wt/.claude", "/.claude", "/main/.claude", "/home/u/.claude")
+
+
+def test_main_checkout_is_the_parent_of_the_shared_git_directory() -> None:
+    assert main_checkout("/wt", common_dir="/main/.git", registered=True) == "/main"
+
+
+@pytest.mark.parametrize(
+    ("common_dir", "registered"),
+    [
+        ("/repos/project.git", True),
+        ("/main/.git/modules/sub", True),
+        ("/elsewhere/store", True),
+        ("/main/.git", False),
+    ],
+    ids=["bare", "submodule", "separate-git-dir", "not-registered"],
+)
+def test_main_checkout_that_cannot_be_told_is_refused(
+    common_dir: str, registered: bool
+) -> None:
+    with pytest.raises(SkillSignError, match="cannot find the main checkout"):
+        main_checkout("/wt", common_dir=common_dir, registered=registered)
+
+
+@pytest.mark.parametrize(
+    ("read_through", "places", "not_loaded"),
+    [
+        ({"/main": True}, ("/wt/.claude",), set()),
+        ({"/main": False}, ("/wt/.claude",), {"/main/.claude"}),
+        ({"/main": False}, ("/main/.claude",), set()),
+    ],
+    ids=["read through", "own skills", "searched anyway"],
+)
+def test_main_checkout_that_claude_code_may_not_load(
+    read_through: dict[str, bool], places: tuple[str, ...], not_loaded: set[str]
+) -> None:
+    assert places_not_loaded(places, read_through) == not_loaded
+
+
+def test_skill_that_does_not_vouch_cannot_allow_a_name_alone() -> None:
+    skill = FoundSkill(
+        "foo", "/main/.claude/skills/foo/SKILL.md", FrontmatterName(), vouches=False
+    )
+
+    decision = _decide("foo", [_result(skill)], searched=(skill,))
+
+    assert not decision.allowed
+    assert "main checkout" in decision.message
+
+
+def test_skill_that_does_not_vouch_still_has_to_verify() -> None:
+    own = _skill("foo", root="/wt")
+    main = FoundSkill(
+        "foo", "/main/.claude/skills/foo/SKILL.md", FrontmatterName(), vouches=False
+    )
+    results = [_result(own), _result(main, VerificationResult.UNSIGNED)]
+
+    decision = _decide("foo", results, searched=(own, main))
+
+    assert not decision.allowed
+    assert "UNSIGNED" in decision.message
+
+
+def test_skill_that_does_not_vouch_does_not_cover_a_command_beside_it() -> None:
+    own = _skill("foo", root="/wt")
+    main = FoundSkill(
+        "foo", "/main/.claude/skills/foo/SKILL.md", FrontmatterName(), vouches=False
+    )
+    command = _found_command("foo.md", root="/main")
+
+    decision = _decide(
+        "foo",
+        [_result(own), _result(main)],
+        searched=(own, main),
+        commands=(command,),
+    )
+
+    assert not decision.allowed
+    assert command.path in decision.message
