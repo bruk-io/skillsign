@@ -18,6 +18,14 @@ class SkillSignError(Exception):
         self.exit_code = exit_code
 
 
+class SidecarNotRegularError(SkillSignError):
+    """A sidecar that is a link or a special file, which is not opened."""
+
+
+class SidecarTooLargeError(SkillSignError):
+    """A sidecar past the size or entry limit, which is not parsed."""
+
+
 class MalformedSidecarError(SkillSignError):
     """A sidecar whose content breaks the format (MALFORMED_SIDECAR)."""
 

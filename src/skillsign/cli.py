@@ -16,8 +16,9 @@ from skillsign import __version__
 from skillsign.errors import SkillSignError
 from skillsign.exit_codes import EXIT_CLI_ERROR, EXIT_UNSIGNED
 
-# Spec severity order: 1 (hard failure) > 3 (POLICY_FAIL) > 2 (UNSIGNED) > 0 (VERIFIED)
-_EXIT_SEVERITY: dict[int, int] = {0: 0, 2: 1, 3: 2, 1: 3}
+# Spec severity order: 1 (hard failure) > 10 (a file that could not be checked)
+# > 3 (POLICY_FAIL) > 2 (UNSIGNED) > 0 (VERIFIED)
+_EXIT_SEVERITY: dict[int, int] = {0: 0, 2: 1, 3: 2, EXIT_CLI_ERROR: 3, 1: 4}
 
 
 class _SkillSignGroup(click.Group):
@@ -264,11 +265,12 @@ def sign(ctx: click.Context, file: str, *, force: bool = False) -> None:
     """Sign a SKILL.md file, writing a detached sidecar."""
     from skillsign.sidecar import write_sidecar
     from skillsign.signing import sign_skill
+    from skillsign.skill_tree import find_sidecar
 
     skill_path = Path(file)
     try:
         sidecar_data = sign_skill(skill_path, force=force)
-        sidecar_path = Path(str(skill_path) + ".skillsign")
+        sidecar_path = find_sidecar(skill_path).path
         write_sidecar(sidecar_data, sidecar_path)
     except SkillSignError as e:
         _error(ctx, f"Error: {e}")
@@ -409,24 +411,25 @@ def verify(
             result, meta = verify_skill(
                 skill_path, expected_signer=expected_signer, strict=strict
             )
-        except SkillSignError as e:
-            if e.exit_code == EXIT_CLI_ERROR:
-                _error(ctx, f"Error: {e}")
-                sys.exit(EXIT_CLI_ERROR)
-            _error(ctx, f"{file}: ERROR — {e}")
-            severity = _EXIT_SEVERITY.get(e.exit_code, 0)
-            if severity > _EXIT_SEVERITY.get(worst_exit, 0):
-                worst_exit = e.exit_code
+        # Whatever stops one file, the others are still checked
+        except Exception as e:
+            if isinstance(e, SkillSignError):
+                exit_code, message = e.exit_code, str(e)
+            else:
+                exit_code, message = EXIT_CLI_ERROR, f"{type(e).__name__}: {e}"
+            _error(ctx, f"{file}: ERROR — {message}")
+            if _EXIT_SEVERITY[exit_code] > _EXIT_SEVERITY[worst_exit]:
+                worst_exit = exit_code
             results.append(
                 {
                     "file": file,
                     "result": "ERROR",
-                    "exit_code": e.exit_code,
+                    "exit_code": exit_code,
                     "signer": None,
                     "issuer": None,
                     "skill_id": None,
                     "skill_version": None,
-                    "error": str(e),
+                    "error": message,
                 }
             )
             continue
@@ -460,20 +463,18 @@ def verify(
 def inspect(ctx: click.Context, file: str) -> None:
     """Show signature metadata without verifying."""
     from skillsign.sidecar import read_sidecar
-
-    skill_path = Path(file)
-    sidecar_path = Path(str(skill_path) + ".skillsign")
-
-    if not sidecar_path.exists():
-        _output(
-            ctx,
-            lambda: f"{_printable(file)}: UNSIGNED (no sidecar found)",
-            {"file": file, "signed": False},
-        )
-        sys.exit(EXIT_UNSIGNED)
+    from skillsign.skill_tree import find_sidecar, sidecar_exists
 
     try:
-        data = read_sidecar(sidecar_path)
+        location = find_sidecar(Path(file))
+        if not sidecar_exists(location):
+            _output(
+                ctx,
+                lambda: f"{_printable(file)}: UNSIGNED (no sidecar found)",
+                {"file": file, "signed": False},
+            )
+            sys.exit(EXIT_UNSIGNED)
+        data = read_sidecar(location.path)
     except SkillSignError as e:
         _error(ctx, f"Error: {e}")
         sys.exit(e.exit_code)
@@ -503,10 +504,16 @@ def inspect(ctx: click.Context, file: str) -> None:
 @click.pass_context
 def unsign(ctx: click.Context, file: str) -> None:
     """Delete the sidecar file for a given SKILL.md."""
-    skill_path = Path(file)
-    sidecar_path = Path(str(skill_path) + ".skillsign")
+    from skillsign.skill_tree import find_sidecar, sidecar_exists
 
-    if not sidecar_path.exists():
+    try:
+        location = find_sidecar(Path(file))
+    except SkillSignError as e:
+        _error(ctx, f"Error: {e}")
+        sys.exit(e.exit_code)
+    sidecar_path = location.path
+
+    if not sidecar_exists(location):
         _output(
             ctx,
             lambda: f"{_printable(file)}: no sidecar found",
