@@ -9,9 +9,9 @@ size: 3
 
 ## What to build
 
-Read `intent/trust-policy/spec.md` and step 4 of `intent/trust-policy/plan.md`. Build on `main` as it is when you start: the trusted-verification, whole-skill-signature, owner-standards and hardened-delivery work lands first and moves or renames files. The paths below are those of `main` with only trusted-verification built. Where a file has moved (owner-standards splits `src/skillsign/` into `domain/`, `infra/`, `presentation/` and `app.py`), change it where it now is, keep pure decisions apart from I/O and satisfy the import and purity check.
+Read `intent/trust-policy/spec.md` and step 4 of `intent/trust-policy/plan.md`. Build on `main` as it is when you start: the trusted-verification, whole-skill-signature, owner-standards and hardened-delivery work lands first. The paths below are those of the owner-standards layout. Where the code differs from them, follow the code, keep decisions in `domain`, I/O in `infra` and commands in `presentation`, and pass `scripts/check-architecture`.
 
-Step 4 of the plan: two options on `verify` in `src/skillsign/cli.py`, using the `--policy` handling and `Trust` of task 02 and `signer_org_policy` of task 01.
+Step 4 of the plan: two options on `verify` in `src/skillsign/presentation/cli.py`, using the `--policy` handling and `Trust` of task 02 and `signer_org_policy` of task 01.
 
 - `--policy-digest <value>`: the value is `sha256:` and 64 lowercase hex characters, and needs `--policy`. The policy bytes are read once, hashed with SHA-256, compared, and then those same bytes are parsed. A mismatch, a badly formed value or no `--policy` exits `10`.
 - `--signer-org <org>`: builds the policy with `signer_org_policy` and uses it as `--policy` would. It exits `10` when given with `--policy`, `--signer` or `--signer-issuer`. It is the third way to state trust, so the message for no stated trust names it too, and it makes an unsigned file count as exit `3`.
@@ -26,4 +26,5 @@ All these errors are found before the first skill file is read.
 - `--signer-org` with `--policy`, `--signer` or `--signer-issuer` exits `10`, as does a value with an uppercase letter.
 - An unsigned file is UNSIGNED with exit `3` under `--signer-org`.
 - The exit `10` message for no stated trust names all three ways.
+- `tests/integration/test_behaviour.py` passes. Only the entries of `tests/fixtures/behaviour/expected.json` (and `material.json` if needed) that the two new options (help text and the missing-trust message) change are edited, and the pull request names them.
 - `uv run ruff check . && uv run ruff format --check . && uv run mypy src/ && uv run pytest tests/unit tests/integration` passes, or `./entrypoint check` where it exists. Nothing signs against real Sigstore.

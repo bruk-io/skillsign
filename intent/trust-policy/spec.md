@@ -20,7 +20,7 @@ Rules are read in the order written. A rule matches when every field in it match
 
 ### R4: a rule can be limited to one skill by its skill_id
 
-A rule with `skill_id` matches only a signature whose signed `skill_id` is exactly that value. A rule without it matches every skill.
+An `allow` rule with `skill_id` matches only a signature whose signed `skill_id` is exactly that value. A `deny` rule compares `skill_id` ignoring case, so a change of case does not slip past it. A rule without it matches every skill. A `skill_id` with a newline is not valid.
 
 ### R5: signer and issuer in a rule are matched against the certificate
 
@@ -40,7 +40,7 @@ The certificate identity is `https://github.com/{org}/{repo}/.github/workflows/.
 
 ### R9: a policy file that is not exactly in the format makes verify exit 10 before any file is checked
 
-This covers a file that is missing, unreadable or over 64KB; duplicate keys, anchors, aliases, tags or several documents; a missing or unknown `version`; a missing `default`; an unknown field at any level; and a value of the wrong kind.
+This covers a file that is missing, unreadable or over 64KB; duplicate keys, anchors, aliases, tags or several documents; a missing or unknown `version`; a missing `default`; a missing or empty `rules`; an unknown field at any level; and a value of the wrong kind.
 
 ### R10: a policy cannot allow a skill that no rule names a signer for
 
@@ -76,9 +76,11 @@ The warning appears in text and JSON output, and the policy still has to allow t
 
 ### R18: --offline verifies with no network request
 
-Cached or bundled trust data is used, and the signed entry timestamp is still verified. With no usable trust data the result is INVALID_CERT.
+Cached or bundled trust data is used, and the signed entry timestamp is still verified. With no usable trust data the result is INVALID_CERT. Cached trust data is not checked in this mode, and the output of every offline verification warns of it.
 
-### R19: --offline with --strict exits 10
+### R19: --offline is refused, with exit 10, where it cannot be honoured
+
+That is with `--strict`, and before `sign` or `auth login`, which then contact nothing and publish nothing.
 
 ### R20: --offline with a max_age_days policy exits 10 unless --offline-age-skip is given
 
@@ -86,15 +88,15 @@ With `--offline-age-skip`, the age limit is not evaluated, the rule matches on i
 
 ### R21: the CI example verifies a repository's skills as it is written
 
-The example is a workflow file and a policy file that can be copied into a repository. Its `verify` command exits `0` when every `SKILL.md` under `skills/` is signed as the policy names, and fails when one is unsigned, changed or signed by someone else. It installs SkillSign from a pinned commit, pins its actions to commits and passes `--policy-digest`.
+The example is a workflow file and a policy file that can be copied into a repository. It runs on pull requests and pushes. Its `verify` command exits `0` when every `SKILL.md` in the repository, hidden directories included, is signed as the policy names, and fails when one is unsigned, changed or signed by someone else. It installs SkillSign from a pinned commit with the dependencies locked at that commit, pins the uv version, pins its actions to commits and passes `--policy-digest`.
 
 ### R22: the specification describes the policy and options as built
 
-`docs/spec.md` states R1 to R20 and records the decisions below as ones the owner can override.
+`docs/spec.md` states R1 to R20, states the limits in C2, C3, C8 and C9, and records the decisions below as ones the owner can override.
 
 ## Design
 
-This assumes the trusted-verification intent is merged as planned. The intents delivered before this one (whole-skill-signature, owner-standards, hardened-delivery) may move or rename the files named here; the plan uses the paths it finds.
+This assumes the intents delivered before this one (trusted-verification, whole-skill-signature, owner-standards, hardened-delivery) are merged as planned. The paths are those of the owner-standards layout: `domain/`, `infra/`, `presentation/` and `app.py` under `src/skillsign/`.
 
 ### Decisions taken for the owner
 
@@ -106,32 +108,37 @@ The owner can override any of these.
 4. A rule signer is a GitHub identity or an explicitly named email identity.
 5. The policy format stays `version: 1`, because no earlier implementation read it.
 6. `max_age_days` is refused in a `deny` rule.
+7. A `deny` rule compares `skill_id` ignoring case. An `allow` rule stays exact.
+8. `rules` is required and holds at least one rule.
+9. Offline verification trusts the local Sigstore cache and warns that it did, rather than refusing the cache (C8).
+10. `--offline` before `sign` or `auth login` is refused rather than ignored.
+11. MALFORMED_SIDECAR stays exit `1` (R2). The same holds across intents, so no exit code `4` is added.
 
 ### Policy
 
-`src/skillsign/policy.py` (new) is pure. It turns the policy text into frozen dataclasses, rejecting everything R6 to R10 and R15 refuse, and decides from the verified facts: certificate identity, issuer, `skill_id`, authenticated signing time and the current time, which is passed in. It reuses the identity check of `ExpectedSigner`. Reading the file, hashing it and reading the clock stay outside it. YAML is parsed with `strictyaml`, as `src/skillsign/manifest.py` does.
+`src/skillsign/domain/policy.py` (new) is pure. It turns the policy text into frozen dataclasses, rejecting everything R6 to R10 and R15 refuse, and decides from the verified facts: certificate identity, issuer, `skill_id`, authenticated signing time and the current time, which is passed in. It reuses the identity check of `ExpectedSigner`, which moves to `src/skillsign/domain/identity.py` (new), so that the policy module does not import verification. A rule built in code is held to the same shape as a parsed one. YAML is parsed with `strictyaml`, as `src/skillsign/domain/manifest.py` does. The bounded read of the policy file is in `src/skillsign/infra/policy.py` (new), which raises `InfraError`; the clock is read through the edges; hashing is done in presentation on the bytes read.
 
 `--signer-org` builds the same one-rule policy in memory, so there is one evaluator.
 
 ### Verification
 
-`src/skillsign/verify.py` takes the stated trust in place of the required expected signer: an expected signer, a policy, or both. It applies the policy as step 12, after the owner-path check, and returns POLICY_FAIL, whose exit code already exists in `src/skillsign/exit_codes.py`. With `--signer` and `--policy` together both must pass.
+`src/skillsign/presentation/verify.py` and `src/skillsign/domain/verify.py` take the stated trust in place of the required expected signer: an expected signer, a policy, or both. It applies the policy as step 12, after the owner-path check, and returns POLICY_FAIL, whose exit code already exists in `src/skillsign/domain/exit_codes.py`. With `--signer` and `--policy` together both must pass.
 
 ### Command line
 
-`src/skillsign/cli.py` gains `--policy`, `--policy-digest`, `--signer-org`, `--offline` and `--offline-age-skip`, and `--signer` and `--signer-issuer` stop being required by Click. The specification lists `--offline` as a global flag, so it is accepted before and after `verify`. All option conflicts and policy errors are found before the first file is read.
+`src/skillsign/presentation/cli.py` gains `--policy`, `--policy-digest`, `--signer-org`, `--offline` and `--offline-age-skip`, and `--signer` and `--signer-issuer` stop being required by Click. The specification lists `--offline` as a global flag, so it is accepted before and after `verify`. All option conflicts and policy errors are found before the first file is read. `sign` and `auth login` refuse `--offline`.
 
 ### Offline
 
-`verify_skill` already takes `offline`, and `src/skillsign/infra/tuf.py` already passes it to sigstore. Neither the trust root nor Rekor is contacted.
+`verify_skill` already takes `offline`, and `src/skillsign/infra/tuf.py` already passes it to sigstore. Neither the trust root nor Rekor is contacted. Sigstore then reads `trusted_root.json` from the user's cache with no TUF check, which is why the output warns (R18, C8).
 
 ### CI example
 
-`example/ci/verify-skills.yml` (new) and `example/ci/.skillsign-policy.yaml` (new). It checks `'skills/**/SKILL.md'` and does not use `--quiet`, so a failure says why. The commit it installs is one that already holds this intent's code, so it is written last. An integration test takes the `verify` command from the workflow file and runs it on a repository signed with the test trust root.
+`example/ci/verify-skills.yml` (new) and `example/ci/.skillsign-policy.yaml` (new). It runs on `pull_request` and on pushes to `main`, checks `'**/SKILL.md'` and does not use `--quiet`, so a failure says why. It checks out the repository and SkillSign side by side and runs SkillSign with `uv run --frozen`, because `uvx` ignores `uv.lock`. A signature covers `.git` too, so each skill sits below the repository root. The commit it installs is one that already holds this intent's code, so it is written last. An integration test takes the `verify` command from the workflow file and runs it on a repository signed with the test trust root.
 
 ### Tests and documents
 
-`tests/unit/test_policy.py` (new) covers parsing and evaluation with no I/O. Integration tests in `tests/integration/test_verify.py` and `tests/integration/test_cli.py` cover the options and exit codes with a test trust root. Nothing signs against real Sigstore. `docs/spec.md` sections 8, 9 and 10 and `README.md` change with the behaviour.
+`tests/unit/test_policy.py` (new) covers parsing and evaluation with no I/O. Integration tests in `tests/integration/test_verify.py` and `tests/integration/test_cli.py` cover the options and exit codes with a test trust root, passing a fake `Edges` through the click context. owner-standards' behaviour test stays; this intent changes only the entries of `tests/fixtures/behaviour/expected.json` (and `material.json` if needed) that a requirement deliberately changes, and each pull request names them. Nothing signs against real Sigstore. `docs/spec.md` sections 8, 9 and 10 and `README.md` change with the behaviour.
 
 ## How each constraint in the intent is met
 
@@ -156,7 +163,7 @@ Both forms are accepted: a GitHub `https://github.com/...` URL or an exact email
 ### C2: an organisation is wider than a signer
 - owner: Bruk Habtu
 
-`--signer-org` and `signer_org` let any repository, branch or workflow of an organisation sign any skill the rule covers, and a reusable workflow is credited to the organisation that owns it, not the caller. The intent asks for organisation matching. The proposal is to ship it as specified, say this in the specification, and leave repository and ref matching to skill-ecosystem.
+`--signer-org` and `signer_org` let any repository, branch or workflow of an organisation sign any skill the rule covers, and a reusable workflow is credited to the organisation that owns it, not the caller. So when a public reusable workflow signs content its caller supplies, anyone who can call it, from any account, gets a signature that passes `--signer-org`, an exact `--signer` naming that workflow, and the `skill_id` owner check. This repository's own end-to-end signing job is such an organisation workflow, though not a callable one: `signer_org: bruk-io` accepts what it signs. An honest caller from another organisation gets SKILL_ID_MISMATCH. The intent asks for organisation matching. The proposal is to ship it as specified, say this in the specification and beside the CI example, and leave repository and ref matching to skill-ecosystem. Also requiring the certificate's Source Repository Owner extension (`1.3.6.1.4.1.57264.1.16`) to be the organisation is not proposed, because it would reject a signing workflow shared between organisations; the owner can choose it instead.
 
 ### C3: skill_id is what the signer says it is
 - owner: Bruk Habtu
@@ -181,4 +188,14 @@ The repository holds no signed skill and nothing may be signed against real Sigs
 ### C7: two options in the specification stay unbuilt
 - owner: Bruk Habtu
 
-`--emit-canonical` and `--allow-id-mismatch` are listed in `docs/spec.md` 9.1. The intent asks for the policy, organisation, digest and offline options, so neither is built here; `require_signer_id_match` covers the second for policy users. The proposal is that truthful-docs marks both as planned or skill-ecosystem takes `--emit-canonical`.
+`--emit-canonical` and `--allow-id-mismatch` are listed in `docs/spec.md` 9.1. The intent asks for the policy, organisation, digest and offline options, so neither is built here; `require_signer_id_match` covers the second for policy users. No other intent takes `--emit-canonical`, and whole-skill-signature drops the canonical form it would print. The proposal is to drop it for that reason, and to leave `--allow-id-mismatch` marked as planned.
+
+### C8: offline verification trusts the local Sigstore cache unchecked
+- owner: Bruk Habtu
+
+In offline mode sigstore reads `trusted_root.json` from the user's cache with no TUF check. Whoever can write that cache can plant a certificate authority and a Rekor key, and forge any signer. The intent asks for offline verification. The proposal is to warn in the output (R18) and say in the specification that the cache must be protected and never restored from an untrusted CI cache. Using only the bundled trust root, or checking the cache against its TUF metadata, is the stricter choice the owner can make.
+
+### C9: a bad or older signed release cannot be refused
+- owner: Bruk Habtu
+
+No rule names a digest or a version, so withdrawing one release means denying its signer or its whole `skill_id`, and an older genuine signature put back still verifies. No version pin, lockfile or signing date in the output is built here: the intent asks for the policy, organisation, digest and offline options. The proposal is to drop it from this intent, say so in the specification, and take printing the signed time and accepting an expected skill version up later.
