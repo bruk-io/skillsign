@@ -9,7 +9,7 @@ Every doubt is settled by blocking.
 import json
 import re
 import unicodedata
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import Any
@@ -73,11 +73,16 @@ class FrontmatterName:
 
 @dataclass(frozen=True)
 class FoundSkill:
-    """A skill on disk: its directory's name as listed, and its SKILL.md."""
+    """A skill on disk: its directory's name as listed, and its SKILL.md.
+
+    ``vouches`` is False for one that is judged because Claude Code might load
+    it, but whose being there does not show that Claude Code does.
+    """
 
     directory: str
     path: str
     name: FrontmatterName
+    vouches: bool = True
 
 
 @dataclass(frozen=True)
@@ -152,26 +157,82 @@ def parse_event(text: str) -> SkillLoad | None:
             raise SkillSignError(f"unknown hook event: {other!r}")
 
 
-def search_places(
-    *, cwd: str, project_dir: str | None, home: str, config_dir: str | None
-) -> tuple[str, ...]:
-    """Return the directories that hold ``skills/`` and ``commands/``.
+def search_directories(*, cwd: str, project_dir: str | None) -> tuple[str, ...]:
+    """Return the working and project directories and each parent of both.
 
-    They are ``.claude`` under the working directory, under the project directory
-    and under each parent of both, then the configuration directory, or
-    ``<home>/.claude`` without one. A directory that is not an absolute path is
-    refused, since it cannot be told which one is meant.
+    A directory that is not an absolute path is refused, since it cannot be told
+    which one is meant.
     """
-    places: dict[str, None] = {}
+    directories: dict[str, None] = {}
     for start in (cwd, project_dir):
         if start is None:
             continue
         directory = _absolute(start)
         for parent in (directory, *directory.parents):
-            places[str(parent / ".claude")] = None
+            directories[str(parent)] = None
+    return tuple(directories)
+
+
+def main_checkout(worktree: str, *, common_dir: str, registered: bool) -> str:
+    """Return the main checkout of a linked git worktree.
+
+    It is the parent of the repository's ``.git`` directory, which the worktree
+    shares. ``registered`` says that the repository names the worktree as one of
+    its own.
+
+    Raises:
+        SkillSignError: It cannot be told which directory it is: the repository
+            is bare, is a submodule's or lies apart from its checkout, or it does
+            not name the worktree.
+    """
+    common = _absolute(common_dir)
+    if not registered or common.name != ".git":
+        raise SkillSignError(
+            "cannot find the main checkout of the git worktree "
+            f"{escape_path(worktree)}, whose skills Claude Code may load"
+        )
+    return str(common.parent)
+
+
+def search_places(
+    *,
+    cwd: str,
+    project_dir: str | None,
+    home: str,
+    config_dir: str | None,
+    main_checkouts: Collection[str] = (),
+) -> tuple[str, ...]:
+    """Return the directories that hold ``skills/`` and ``commands/``.
+
+    They are ``.claude`` under each of ``search_directories`` and under the main
+    checkout of each linked worktree among those, then the configuration
+    directory, or ``<home>/.claude`` without one. A directory that is not an
+    absolute path is refused, since it cannot be told which one is meant.
+    """
+    directories = search_directories(cwd=cwd, project_dir=project_dir)
+    places = {
+        str(_absolute(directory) / ".claude"): None
+        for directory in (*directories, *main_checkouts)
+    }
     user = _absolute(config_dir) if config_dir else _absolute(home) / ".claude"
     places[str(user)] = None
     return tuple(places)
+
+
+def places_not_loaded(
+    places: Collection[str], read_through: Mapping[str, bool]
+) -> frozenset[str]:
+    """Return the places of main checkouts that Claude Code may not load from.
+
+    ``places`` are those searched without any main checkout. ``read_through``
+    says of each main checkout whether a worktree of it has no ``.claude/skills``
+    of its own, which is when Claude Code loads the skills of the main one.
+    """
+    return frozenset(
+        str(_absolute(main) / ".claude")
+        for main, loaded in read_through.items()
+        if not loaded and str(_absolute(main) / ".claude") not in places
+    )
 
 
 def frontmatter_name(head: bytes) -> FrontmatterName:
@@ -276,12 +337,13 @@ def decide_load(
     """Return whether a load may go ahead.
 
     ``results`` holds one entry for every skill that ``pick_skills`` picked.
-    When there is one, a directory of exactly the requested name must be among
-    them and every one must be VERIFIED: a match by frontmatter ``name`` alone
-    may not be what Claude Code loads. No other skill may have a name that cannot
-    be read, and a command file that claims the name, or whose name cannot be
-    read, must be in the same place as such a directory. When there is no result,
-    only a name in ``allow`` that nothing on disk can claim goes ahead.
+    When there is one, a directory of exactly the requested name that vouches
+    must be among them and every one must be VERIFIED: a match by frontmatter
+    ``name`` alone may not be what Claude Code loads. No other skill may have a
+    name that cannot be read, and a command file that claims the name, or whose
+    name cannot be read, must be in the same place as such a directory. When
+    there is no result, only a name in ``allow`` that nothing on disk can claim
+    goes ahead.
     """
     if results:
         return _decide_found(load, results, searched=searched, commands=commands)
@@ -315,7 +377,8 @@ def _decide_found(
     commands: Sequence[FoundCommand],
 ) -> HookDecision:
     """Return the decision for a name that skills on disk go by."""
-    exact = [each.skill for each in results if each.skill.directory == load.name]
+    named = [each.skill for each in results if each.skill.directory == load.name]
+    exact = [skill for skill in named if skill.vouches]
     failed = any(each.result is not VerificationResult.VERIFIED for each in results)
     if exact and not failed:
         if doubt := _doubt(load.name, results, searched, commands):
@@ -326,8 +389,15 @@ def _decide_found(
         + (f" ({each.error})" if each.error else "")
         for each in results
     )
-    if exact:
+    if named and failed:
         return _block(load, found)
+    if named:
+        return _block(
+            load,
+            "the only skill in a directory of exactly this name is in a main "
+            "checkout, which a worktree with skills of its own may not load: "
+            f"{', '.join(skill.path for skill in named)}",
+        )
     directories = ", ".join(each.skill.directory for each in results)
     return _block(
         load,
@@ -363,7 +433,7 @@ def _doubt(
     places = {
         str(PurePosixPath(each.skill.path).parents[2])
         for each in results
-        if each.skill.directory == name
+        if each.skill.directory == name and each.skill.vouches
     }
     others = [
         command.path
