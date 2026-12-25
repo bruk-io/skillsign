@@ -175,7 +175,8 @@ def _skill_files(directory: str) -> Iterator[str]:
     """Yield the ``*.md`` files in a directory and every ``SKILL.md`` below it."""
     for parent, _, names in _walk(directory, _each_directory_once(directory)):
         for name in names:
-            folded = name.lower()
+            # casefold, as lower() keeps U+017F, which macOS reads as an "s"
+            folded = name.casefold()
             if folded == "skill.md" or (parent == directory and folded.endswith(".md")):
                 yield os.path.join(parent, name)
 
