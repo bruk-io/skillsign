@@ -56,15 +56,17 @@ def skills_in(directory: str, *, limit: int) -> list[tuple[str, str, bytes]]:
     return found
 
 
-def command_files_in(directory: str) -> list[str]:
-    """Return the paths of the ``.md`` files below a ``commands`` directory.
+def command_files_in(directory: str, *, limit: int) -> list[tuple[str, bytes]]:
+    """Return the ``.md`` files below a ``commands`` directory, links followed.
 
-    They are relative to it, and links are followed.
+    Each is its path relative to it and at most ``limit`` bytes of the file, none
+    where a link leads nowhere.
 
     Raises:
-        InfraError: A directory cannot be listed, or there are too many.
+        InfraError: A directory cannot be listed, a file cannot be read, or there
+            are too many directories.
     """
-    found: list[str] = []
+    found: list[tuple[str, bytes]] = []
     # Each directory still to list, with the real directories on the way to it
     pending = [(directory, frozenset({os.path.realpath(directory)}))]
     listed = 0
@@ -80,7 +82,8 @@ def command_files_in(directory: str) -> list[str]:
                 if real not in above:
                     pending.append((path, above | {real}))
             elif name.lower().endswith(".md"):
-                found.append(os.path.relpath(path, directory))
+                head = _head(path, limit) if _is_there(path) else b""
+                found.append((os.path.relpath(path, directory), head))
     return sorted(found)
 
 
@@ -110,6 +113,21 @@ def _is_directory(path: str) -> bool:
         return False
     except OSError as e:
         raise InfraError(f"cannot read {path}: {e}", 10) from e
+
+
+def _is_there(path: str) -> bool:
+    """Return True if a path leads to something.
+
+    Raises:
+        InfraError: It cannot be told.
+    """
+    try:
+        os.stat(path)
+    except FileNotFoundError:
+        return False
+    except OSError as e:
+        raise InfraError(f"cannot read {path}: {e}", 10) from e
+    return True
 
 
 def _head(path: str, limit: int) -> bytes:
