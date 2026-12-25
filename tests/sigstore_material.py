@@ -43,11 +43,13 @@ def with_sct(
     ct_key: ec.EllipticCurvePrivateKey,
     *,
     logged_at: datetime | None = None,
+    copies: int = 1,
 ) -> x509.Certificate:
     """Issue a certificate again with an embedded SCT as its last extension.
 
     The SCT covers the certificate as it is now, so the one returned has the
-    same serial number, validity and other extensions.
+    same serial number, validity and other extensions. ``copies`` lists the SCT
+    that many times.
     """
     timestamp = int((logged_at or cert.not_valid_before_utc).timestamp() * 1000)
     tbs = cert.tbs_certificate_bytes
@@ -69,7 +71,8 @@ def with_sct(
             signature,
         ]
     )
-    listed = struct.pack("!HH", len(sct) + 2, len(sct)) + sct
+    entries = (struct.pack("!H", len(sct)) + sct) * copies
+    listed = struct.pack("!H", len(entries)) + entries
 
     builder = (
         x509.CertificateBuilder()

@@ -12,7 +12,8 @@ from typing import Any
 
 from cryptography import x509
 from cryptography.exceptions import InvalidSignature
-from sigstore._internal.trust import CertificateAuthority, Key
+from sigstore._internal import sct
+from sigstore._internal.trust import CertificateAuthority, Key, KeyringPurpose
 
 from skillsign.infra.errors import InfraError
 
@@ -81,3 +82,23 @@ def verify_set(
         ) from e
     except Exception as e:
         raise InfraError(f"Signed entry timestamp does not verify: {e}", 1) from e
+
+
+def verify_sct(
+    trusted_root: Any, cert: x509.Certificate, issuers: list[x509.Certificate]
+) -> None:
+    """Check the certificate's one SCT against the trust root's CT log keys.
+
+    ``issuers`` is the verified chain above the certificate, its issuer first.
+    The validity periods of CT log keys are not applied.
+
+    Raises:
+        InfraError: The certificate has no SCT or more than one, or no CT log
+            key in the trust root verifies it.
+    """
+    try:
+        sct.verify_sct(cert, issuers, trusted_root.ct_keyring(KeyringPurpose.VERIFY))
+    except Exception as e:
+        raise InfraError(
+            f"Signed certificate timestamp (SCT) does not verify: {e}", 1
+        ) from e
