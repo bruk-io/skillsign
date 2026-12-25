@@ -10,7 +10,6 @@ What the trust root holds, and what Rekor answers in strict mode, are passed in.
 
 import base64
 import datetime
-import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from enum import Enum
@@ -40,7 +39,7 @@ from skillsign.domain.digest import (
     escape_path,
 )
 from skillsign.domain.errors import SkillSignError
-from skillsign.domain.exit_codes import EXIT_CLI_ERROR
+from skillsign.domain.identity import ExpectedSigner
 from skillsign.domain.log_entry import LogEntry, log_entry_from_sidecar, set_payload
 from skillsign.domain.sidecar import Sidecar
 from skillsign.domain.skill_tree import RefusedEntry, SkillTree
@@ -48,68 +47,11 @@ from skillsign.domain.skill_tree import RefusedEntry, SkillTree
 _PEM_CERT_BEGIN = "-----BEGIN CERTIFICATE-----"
 _PEM_CERT_END = "-----END CERTIFICATE-----"
 
-_GITHUB_PREFIX = "https://github.com/"
-# "_" is in the logins of GitHub Enterprise Managed Users, as in "octocat_corp"
-_GITHUB_OWNER = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
-
-# A local part of dot-separated atoms, without the "/" that would let a URL
-# pass, then a domain of two or more labels that ends in a top-level domain
-_ATOM = r"[A-Za-z0-9!#$%&'*+=?^_`{|}~-]+"
-_LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?"
-_EMAIL = re.compile(
-    rf"{_ATOM}(?:\.{_ATOM})*@(?:{_LABEL}\.)+(?:[A-Za-z]{{2,}}|[Xx][Nn]--[A-Za-z0-9-]+)"
-)
-
 # Fulcio certificate extensions that carry the OIDC issuer. The first is a DER
 # UTF8String; the older second one holds the bare string.
 _ISSUER_V2_OID = x509.ObjectIdentifier("1.3.6.1.4.1.57264.1.8")
 _ISSUER_V1_OID = x509.ObjectIdentifier("1.3.6.1.4.1.57264.1.1")
 _DER_UTF8_STRING = 0x0C
-
-
-@dataclass(frozen=True)
-class ExpectedSigner:
-    """The identity and OIDC issuer that the caller of verify trusts."""
-
-    identity: str
-    issuer: str
-
-    def __post_init__(self) -> None:
-        """Reject anything but a GitHub URL or an email address, and no issuer.
-
-        Raises:
-            SkillSignError: The identity or the issuer cannot be used.
-        """
-        if not (
-            _is_github_identity(self.identity) or _is_email_identity(self.identity)
-        ):
-            raise SkillSignError(
-                f"--signer must be a {_GITHUB_PREFIX}... URL or an email address, "
-                f"got {self.identity!r}",
-                exit_code=EXIT_CLI_ERROR,
-            )
-        if not self.issuer:
-            raise SkillSignError(
-                "--signer-issuer must not be empty", exit_code=EXIT_CLI_ERROR
-            )
-
-
-def _is_github_identity(identity: str) -> bool:
-    """Return True for a GitHub URL with a path, and no query or fragment."""
-    path = identity.removeprefix(_GITHUB_PREFIX)
-    if path == identity or not (identity.isascii() and identity.isprintable()):
-        return False
-    if any(c in " ?#" for c in path):
-        return False
-    owner, *rest = path.split("/")
-    return bool(_GITHUB_OWNER.fullmatch(owner)) and all(
-        segment not in ("", ".", "..") for segment in rest
-    )
-
-
-def _is_email_identity(identity: str) -> bool:
-    """Return True for a single address with a plausible local part and domain."""
-    return bool(_EMAIL.fullmatch(identity))
 
 
 def _split_pem_certs(pem_chain: str) -> list[str]:

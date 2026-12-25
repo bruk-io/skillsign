@@ -17,10 +17,10 @@ from skillsign.domain.errors import (
     SidecarTooLargeError,
     SkillSignError,
 )
+from skillsign.domain.identity import ExpectedSigner
 from skillsign.domain.log_entry import FetchedEntry, LogEntry, mismatched_fields
 from skillsign.domain.verify import (
     Details,
-    ExpectedSigner,
     Outcome,
     Trust,
     VerificationResult,

@@ -1,6 +1,6 @@
 """SkillSign error types."""
 
-from skillsign.domain.exit_codes import EXIT_FAILURE
+from skillsign.domain.exit_codes import EXIT_CLI_ERROR, EXIT_FAILURE
 
 
 class SkillSignError(Exception):
@@ -31,3 +31,10 @@ class MalformedSidecarError(SkillSignError):
 
     def __init__(self, message: str) -> None:
         super().__init__(f"MALFORMED_SIDECAR: {message}")
+
+
+class PolicyError(SkillSignError):
+    """A trust policy that cannot be used, which stops the command."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(f"Invalid policy: {reason}", exit_code=EXIT_CLI_ERROR)

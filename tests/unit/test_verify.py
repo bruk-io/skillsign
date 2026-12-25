@@ -7,9 +7,9 @@ import pytest
 from cryptography import x509
 
 from skillsign.domain.errors import SkillSignError
+from skillsign.domain.identity import ExpectedSigner
 from skillsign.domain.skill_tree import RefusedEntry, SkillTree
 from skillsign.domain.verify import (
-    ExpectedSigner,
     VerificationResult,
     _difference_lines,
     _is_email_signer,

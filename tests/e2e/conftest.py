@@ -17,7 +17,10 @@ from typing import Any
 import pytest
 from cryptography import x509
 
-from skillsign.domain.verify import ExpectedSigner, certificate_issuer
+from skillsign.domain.identity import ExpectedSigner
+from skillsign.domain.verify import (
+    certificate_issuer,
+)
 from tests.adapters import read_sidecar, sign_skill, write_sidecar
 
 SKILL_CONTENT = """\
