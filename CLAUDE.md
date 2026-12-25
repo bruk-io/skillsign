@@ -8,9 +8,7 @@ Cryptographic signing and verification for Claude Code SKILL.md files using Sigs
 |---|---|---|
 | Specification | `docs/spec.md` | v0.1 draft — the source of truth for all behavior |
 | Roadmap | `docs/roadmap.md` | 4 phases, 45 deliverables, milestone-based |
-| Scrum Plugin | `plugins/scrum/` | 6 skills: sprint planning, execution, review, integration, retrospective, evolution |
 | Security Plugin | `plugins/security/` | 6 agents + 7 skills for spec security review |
-| Product Mgmt Plugin | `plugins/product-management/` | 1 agent + 1 skill for roadmap and issue management |
 | Architecture | `architecture/` | C4 model in LikeC4 DSL (21 files, 17 views) |
 
 ## Project Conventions
@@ -29,7 +27,6 @@ Agents are defined in their respective plugins. Each has an explicit `model` in 
 
 | Agent | Model | Purpose |
 |---|---|---|
-| `product-manager` | Sonnet | Roadmap, issue triage, milestone management |
 | `crypto-reviewer` | Opus | Signing/verification protocols, Sigstore integration |
 | `identity-reviewer` | Opus | Signer identity, SAN matching, namespace security |
 | `policy-reviewer` | Opus | Policy engine design, rule evaluation, CLI flag interactions |
@@ -39,25 +36,18 @@ Agents are defined in their respective plugins. Each has an explicit `model` in 
 
 ## How Work Gets Done
 
-Development follows a 6-phase scrum cycle, mechanized as skills in the `scrum/` plugin:
-
-1. **`sprint-planning`** — PM selects 3-5 issues, decomposes into tasks with dependencies
-2. **`sprint-execution`** — Agents claim tasks, implement in worktrees, self-verify, report
-3. **`sprint-review`** — Dispatch reviewers based on what changed (code, crypto, identity, etc.)
-4. **`sprint-integration`** — Merge passing work, flag failures, verify integrated codebase
-5. **`sprint-retrospective`** — Reflect, detect patterns, produce concrete changes
-6. **`sprint-evolution`** — Apply retro outputs, human checkpoint before next cycle
+Work goes through the asdlc plugin: an intent, then its spec, its plan and its tasks, each accepted as a pull request before the next is written.
 
 Model assignment:
-- **Opus** — Judgment, architecture, security review, retro synthesis
-- **Sonnet** — Implementation, code review, issue management
+- **Opus** — Judgment, architecture, security review
+- **Sonnet** — Implementation, code review
 - **Haiku** — Explore-only (codebase search, context gathering)
 
 ## Architecture
 
 The C4 model lives in `architecture/` — see `docs/architecture.md` for the full overview.
 
-Validate with: `npx likec4 validate ./architecture`
+Validate with: `./entrypoint check`
 
 ## Knowhere Marketplace Skills
 

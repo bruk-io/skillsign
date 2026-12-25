@@ -8,15 +8,6 @@
   },
   "plugins": [
     {
-      "name": "scrum",
-      "description": "Scrum workflow for Claude Code agent teams — sprint planning, execution, review, integration, retrospective, and evolution",
-      "author": {
-        "name": "bruk-io"
-      },
-      "category": "workflow",
-      "source": "./plugins/scrum"
-    },
-    {
       "name": "security",
       "description": "Security review agents and domain knowledge skills for SkillSign specification analysis",
       "author": {
@@ -24,15 +15,6 @@
       },
       "category": "security",
       "source": "./plugins/security"
-    },
-    {
-      "name": "product-management",
-      "description": "Product management agent and roadmap context skill for SkillSign",
-      "author": {
-        "name": "bruk-io"
-      },
-      "category": "workflow",
-      "source": "./plugins/product-management"
     }
   ]
 }
