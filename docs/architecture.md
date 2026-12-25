@@ -8,7 +8,7 @@ The interactive architecture site is available at [architecture/](../../architec
 
 The model covers four levels:
 
-- **System Context** — Actors (skill author, skill consumer, CI pipeline), the SkillSign system, and external systems (Sigstore, GitHub OIDC, TUF)
+- **System Context** — Actors (skill author, skill consumer), the SkillSign system, and external systems (Claude Code, GitHub Actions OIDC, Sigstore Dex, Fulcio, Rekor, TUF root)
 - **Containers** — CLI tool, skill files, TUF cache
 - **Components** — 11 components inside the CLI (auth handler, skill tree and digest, signing engine, Sigstore signer, verification engine, policy engine, sidecar manager, manifest reader, TUF client, Rekor client, Claude Code hook)
 - **Dynamic Views** — 14 flows covering signing, verification, policy evaluation and the error paths
